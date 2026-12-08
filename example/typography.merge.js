@@ -54,6 +54,9 @@ export const typesailMerge = {
       "typesail-type-mod-link": [
         "type-mod-link"
       ],
+      "typesail-type-mod-u": [
+        "type-mod-u"
+      ],
       "typesail-type-mod-caps": [
         "type-mod-caps"
       ],
@@ -106,6 +109,11 @@ export const typesailMerge = {
         "text-color",
         "text-decoration",
         "underline-offset",
+        "text-decoration-color"
+      ],
+      "typesail-type-mod-u": [
+        "text-decoration",
+        "text-decoration-style",
         "text-decoration-color"
       ],
       "typesail-type-mod-caps": [

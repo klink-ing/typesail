@@ -392,7 +392,7 @@ test("a custom mod that sets nothing and a use without sizes fail", () => {
   );
   // Every built-in mod has a class, mark included.
   const css = generateCss(cfg({ body: body() }));
-  for (const mod of ["strong", "em", "code", "small", "mark", "link"]) {
+  for (const mod of ["strong", "em", "code", "small", "mark", "link", "u"]) {
     assert.include(css, `@utility type-mod-${mod} {`);
   }
 });

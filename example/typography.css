@@ -29,6 +29,9 @@
 @property --type-x-link-text-underline-offset { syntax: "*"; inherits: false; }
 @property --type-x-link-text-decoration-color { syntax: "*"; inherits: false; }
 @property --type-x-link-hover-text-decoration-color { syntax: "*"; inherits: false; }
+@property --type-x-u-text-decoration-line { syntax: "*"; inherits: false; }
+@property --type-x-u-text-decoration-style { syntax: "*"; inherits: false; }
+@property --type-x-u-text-decoration-color { syntax: "*"; inherits: false; }
 @property --type-x-caps-text-transform { syntax: "*"; inherits: false; }
 @property --type-x-caps-letter-spacing { syntax: "*"; inherits: false; }
 @property --type-x-quiet-color { syntax: "*"; inherits: false; }
@@ -50,6 +53,7 @@
     --type-code-font-family: var(--font-mono);
     --type-mark-background-color: var(--color-yellow-200);
     --type-mark-color: var(--color-yellow-950);
+    --type-u-text-decoration-line: underline;
     --type-u-text-decoration-style: wavy;
     --type-u-text-decoration-color: var(--color-red-500);
     --type-caps-text-transform: uppercase;
@@ -127,6 +131,7 @@
   }
 
   u {
+    text-decoration-line: var(--type-u-text-decoration-line, revert-layer);
     text-decoration-style: var(--type-u-text-decoration-style, revert-layer);
     text-decoration-color: var(--type-u-text-decoration-color, revert-layer);
   }
@@ -169,6 +174,12 @@
   --type-x-link-text-underline-offset: var(--type-link-text-underline-offset);
   --type-x-link-text-decoration-color: var(--type-link-text-decoration-color);
   --type-x-link-hover-text-decoration-color: var(--type-link-hover-text-decoration-color);
+}
+
+@utility type-mod-u {
+  --type-x-u-text-decoration-line: var(--type-u-text-decoration-line);
+  --type-x-u-text-decoration-style: var(--type-u-text-decoration-style);
+  --type-x-u-text-decoration-color: var(--type-u-text-decoration-color);
 }
 
 @utility type-mod-caps {
@@ -895,8 +906,9 @@
     --type-m-letter-spacing: var(--type-x-caps-letter-spacing);
     letter-spacing: var(--type-m-letter-spacing, revert-layer);
     padding: var(--type-x-code-padding, revert-layer);
-    text-decoration-color: var(--type-x-link-text-decoration-color, revert-layer);
-    text-decoration-line: var(--type-x-link-text-decoration-line, revert-layer);
+    text-decoration-color: var(--type-x-u-text-decoration-color, var(--type-x-link-text-decoration-color, revert-layer));
+    text-decoration-line: var(--type-x-u-text-decoration-line, var(--type-x-link-text-decoration-line, revert-layer));
+    text-decoration-style: var(--type-x-u-text-decoration-style, revert-layer);
     --type-m-text-transform: var(--type-x-caps-text-transform);
     text-transform: var(--type-m-text-transform, revert-layer);
     text-underline-offset: var(--type-x-link-text-underline-offset, revert-layer);

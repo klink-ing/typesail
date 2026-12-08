@@ -101,7 +101,7 @@ Inline elements and mods that differ from the page default:
 
 ## Inline elements and mods
 
-Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-u`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
 
 Page-default values (`initial` leaves the browser's own style):
 
@@ -111,7 +111,7 @@ Page-default values (`initial` leaves the browser's own style):
 - `<code>`: font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
 - `<small>`: font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
 - `<mark>`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
-- `<u>`: text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
+- `<u>`: text-decoration-line `underline`, text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
 - `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
 - `type-mod-quiet`: color `var(--color-gray-500)`, &:hover color `currentColor`
 

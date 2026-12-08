@@ -85,6 +85,15 @@
       "parentRelativeSize": []
     },
     {
+      "class": "type-mod-u",
+      "properties": [
+        "text-decoration-line",
+        "text-decoration-style",
+        "text-decoration-color"
+      ],
+      "parentRelativeSize": []
+    },
+    {
       "class": "type-mod-caps",
       "properties": [
         "text-transform",

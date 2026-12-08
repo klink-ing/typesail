@@ -57,7 +57,7 @@ export default defineConfig({
   },
 
   // Custom mods, as type-mod-caps and type-mod-quiet. Built-in mods (type-mod-strong,
-  // -em, -code, -small, -mark, -link) copy the inline elements. Where two mods set the
+  // -em, -code, -small, -mark, -link, -u) copy the inline elements. Where two mods set the
   // same property, the one declared later wins.
   mods: {
     caps: { textTransform: "uppercase", letterSpacing: "0.05em" },

@@ -129,7 +129,7 @@ test("built-in inline defaults", async ({ page }) => {
     {
       uses: { body: { style: { fontFamily: "sans-serif" }, sizes: { 300: { fontSize: "16px" } } } },
     },
-    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code> <mark id="mk">x</mark> <span id="mm" class="type-mod-mark">x</span></p>`,
+    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code> <mark id="mk">x</mark> <span id="mm" class="type-mod-mark">x</span> <u id="u">x</u> <span id="mu" class="type-mod-u">x</span></p>`,
   );
   await expectStyles(page, {
     l: { color: "rgb(9, 9, 9)", textDecorationLine: "underline" },
@@ -140,6 +140,9 @@ test("built-in inline defaults", async ({ page }) => {
     // type-mod-mark looks like the browser's <mark>.
     mk: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
     mm: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
+    // type-mod-u underlines like <u>.
+    u: { textDecorationLine: "underline" },
+    mu: { textDecorationLine: "underline" },
   });
 });
 

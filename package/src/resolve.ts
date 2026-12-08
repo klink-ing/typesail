@@ -66,7 +66,7 @@ export const TYPE_PROPS = [
 ];
 
 /** Inline elements with a built-in mod, in precedence order (later wins). */
-export const BUILTIN_MODS: InlineName[] = ["strong", "em", "code", "small", "mark", "link"];
+export const BUILTIN_MODS: InlineName[] = ["strong", "em", "code", "small", "mark", "link", "u"];
 const RESERVED_MODS = new Set<string>(["base", "m", "x", ...INLINE]);
 const FACE_PROPS = ["fontFamily", "fontWeight", "fontVariationSettings"];
 
@@ -79,7 +79,7 @@ const BUILTIN_INLINE: Record<InlineName, PartV> = {
   small: { style: { fontSize: scale(0.8) } },
   // The browser's own <mark> colors, so type-mod-mark looks like one.
   mark: { style: { backgroundColor: "Mark", color: "MarkText" } },
-  u: { style: {} },
+  u: { style: { textDecorationLine: "underline" } },
 };
 
 /** Tailwind v4's theme namespaces. Variables under them would replace theme values. */
