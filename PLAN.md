@@ -1,14 +1,14 @@
 # typesail plan
 
-Decisions from the 2026-12-07 design session. This is the spec the code and the
-`typography` skill follow until the README replaces it.
+Decisions from the design sessions of 2026-12-07 and 2026-12-08. This is the spec
+the code and the `typography` skill follow until the README replaces it.
 
 ## What it is
 
 `@klinking/typesail`: a shared typography _system_ for Tailwind v4. It fixes the
-structure (naming, element rules, prose scope, lint, docs). Each project owns
-every value (fonts, sizes, leading, tracking, weights). Fresh implementation; colander is
-fair to borrow from. Nothing is copied from housecat, housecat-www or planetris.
+structure (naming, element rules, modifiers, rich text, lint, docs). Each project
+owns every value. Fresh implementation; colander is fair to borrow from. Nothing is
+copied from housecat, housecat-www or planetris.
 
 Repo at `/Users/dev/localdev/typesail` (github.com/klink-ing/typesail), with
 tooling copied from squircle and releases on release-kit:
@@ -22,106 +22,209 @@ tooling copied from squircle and releases on release-kit:
 
 Tailwind v4 only.
 
-## Fixed by the system
+The internals work on plain CSS property bags and named variant axes; typography
+(weight faces, strong/em, inline tags, rich text, the shared type properties) is a
+preset on top. No generic package is published until a second real system (boxes,
+surfaces) exists to test the abstraction.
 
-- Utilities are `type-<use>-<step>[-<weight>]`. Steps are numeric (`100`, `200`,
-  …) and `body-300` is the page default.
-- Weight scale, in order: `thin`, `xlight`, `light`, `regular`, `medium`,
-  `semibold`, `bold`, `xbold`, `black`. Mapped to 100–900 by default. A project may
-  remap any name to a different family, weight number or variation settings (for
-  example a font sold as separate files per weight).
-- The unsuffixed class uses the use's default weight, which need not be `regular`.
-  Each use lists the weights it offers. A suffix equal to the default is not
-  generated.
-- Inline element rules read variables that each style sets:
-  - `b`/`strong` read `--type-strong-*`, and `i`/`em` read `--type-emphasis-*`.
-  - `a`, `u`, `small`, `mark` and inline `code` read their own variables.
-  - `<b>` never resolves lighter than the text around it. The generator fails if
-    it would.
-- Modifiers adjust whichever style is active, under `type-mod-*`. The built-ins are
-  `type-mod-strong` and `type-mod-em`, which apply the context's `<strong>`/`<em>`
-  look without the tag. They're independent of class order and don't leak into
-  children. Each modifier has its own tailwind-merge group.
-- Naming: `bold` is only ever a weight. `<b>`/`<strong>` handling is `strong` (config
-  field, `type-mod-strong`, `--type-strong-*`), and `<i>`/`<em>` handling is `em`.
-- `h1`–`h6` get no global style. They're styled with `type-*` classes, and the lint
-  flags unclassed headings.
-- Rich text (Tailwind's "prose") comes as named presets: `rich: { prose: {…}, chat: {…} }`
-  generates `type-rich-prose` and `type-rich-chat`, and the key `default` generates
-  the bare `type-rich`. Each preset sets:
-  - a base style
-  - the block gap and list and blockquote basics
-  - optionally, h1–h6 mapped to the project's styles (`headings: false` to opt out)
-  - optionally, `plain: true`, which makes `<b>`/`<i>` plain browser bolder/italic
-    (for mail)
-    Presets are generated into `@layer components`, so a `type-*` utility wins
-    everywhere the preset styles something: on the container, on any styled child,
-    and through `[&_h1]:` variants. A preset's rules apply when the nearest rich
-    ancestor (a preset or a `type-rich-none` boundary) is that preset. `scoping`
-    decides how that's enforced:
-  - `compat` (the default, or `{ mode: "compat", depth }`): plain selectors that work
-    in every browser. They're exact up to `depth` re-entries of a preset below a
-    boundary or another preset (default 1). Deeper chains fall through unstyled and
-    inherit, so they never pick up the wrong preset. Each level adds one selector
-    per rule.
-  - `native`: CSS `@scope`, exact at any depth. Browsers without `@scope` drop the
-    preset rules entirely.
-  - `off`: no boundary handling, for the leanest CSS. Nested presets resolve by
-    source order.
+## Classes
+
+- Styles are `type-<use>-<step>[-<weight>]`. Steps are numeric (`100`, `200`, …) and
+  `body-300` is the page default, applied to `html`.
+- Weight scale, in order: `thin`, `xlight`, `light`, `regular`, `medium`, `semibold`,
+  `bold`, `xbold`, `black`, mapped to 100–900 by default. `faces` remaps any name to a
+  different family, weight number or variation settings.
+- The unsuffixed class uses the use's default face, which need not be `regular`.
+  `offers` lists the extra weight suffixes. A suffix equal to the default isn't generated.
+- Modifiers are `type-mod-<name>`, rich-text presets `type-rich-<name>` (`default` gives
+  the bare `type-rich`), and `type-rich-none` is the rich-text boundary.
 - Prefixes are configurable: `prefix: { type, mod, rich }`, defaulting to `type`, `mod`
   and `rich`. Every class and CSS variable follows them. The `mod` and `rich` words are
   reserved as use names.
-- Fluid sizing is opt-in per size step (`clamp` on `vw`, or `cqi` for container
-  queries).
+- `h1`–`h6` get no global style. They're styled with `type-*` classes or a rich preset,
+  and the lint flags unclassed headings.
 
-## Owned by each project (`typography.config.ts`)
+## Config shape
 
-- All values.
-- The list of uses. Suggested names: `body`, `caption`, `label`, `title`, `code`,
-  `paragraph`, `display`, `hero`, `headline`, `lead`. Projects may add their own.
-- Families: within a use, sizes and weights inherit the use's fields, and any single
-  style can override any field.
+`typography.config.ts`, typed by `defineConfig`.
+
+- **Nodes.** Uses, sizes, weights, inline elements, mods, snippets and rich presets
+  are all nodes. A node keeps instruction keys outside and CSS inside `style`.
+  A node with only CSS may be written bare, without `style`. An object mixing the two
+  forms fails to type-check and fails in the generator.
+- **CSS** inside `style` is camelCase properties typed by csstype, `"--custom"`
+  properties and `"&:hover"`-style nesting keys. The only translation is camelCase to
+  kebab-case. There's no `css` escape hatch.
+- **Instruction keys:** `extends`, `face`, `faces`, `fluid`, `inline`, `mods`, `offers`,
+  `purpose`, `sizes`, `weights`. Rich presets add `base`, `headings`, `blockSpacing`
+  and `plain`.
+- **Top level:** `faces`, `default`, `fluid`, `scoping`, `prefix`, `inline`, `mods`,
+  `snippets`, `rich`, `uses`, `legacy`, `tailwind`. No root style fields.
+- **typesail values:**
+  - `face: "semibold"` picks a weight face: `font-family`, `font-weight` and
+    `font-variation-settings` from `faces`. Raw `fontWeight` in a style is an error.
+  - `fontSize: fluid(min, max, range?)` makes a `clamp()` over the range's unit.
+  - `base` is the active style's size, for mod and inline sizes; `scale(n)` is
+    `calc(base * n)`. Both are errors in a style's own `fontSize`.
+  - `keep` (`Symbol.for("@klinking/typesail/keep")`) means "this version leaves the
+    property alone".
+
+## Resolution
+
+- The chain for a style is top-level `inline`/`mods` → use → size → weight. A rich
+  preset resolves from its `base` style.
+- Each node starts from the outer layer's resolved value, merges the snippets named
+  in `extends` left to right, then applies its own fields. Merging is additive.
+- `snippets` live at the top level only and have a layer's shape (`style`, `face`,
+  `inline`, `mods`). They can extend snippets; a cycle is an error. An inline or mod
+  node can only extend snippets without `inline`/`mods`.
+- `fluid` at the top level is a record of named ranges (`{ from, to, unit? }`, in rem,
+  unit `vw` or `cqi`), with `default` the page-wide one. A node's `fluid: "card"` picks
+  the range its sizes use, and `fluid()`'s third argument overrides it, including a
+  one-off `{ from, to, unit }`.
+
+## Inline elements
+
+- `inline` holds `strong` (`b`, `strong`), `em` (`i`, `em`), `link` (`a`), `code`
+  (`code`, `kbd`, `samp` outside `pre`), `small`, `mark` and `u`, resolvable at every
+  layer.
+- `strong` and `em` take `face`. `<strong>` auto-raises one step above the text when
+  its face is inherited, and an explicit strong lighter than the text is an error. `em`
+  leaves weight and family alone unless configured.
+- The top level fixes each element's property set; built-in defaults are part of it.
+  Overrides change values or say `keep`. A property outside the set is an error.
+- Built-in defaults: strong `bolder`, em `italic`, link `color: inherit` and
+  underline, code `ui-monospace, monospace` at `scale(0.9)`, small `scale(0.8)`.
+  `keep` falls back to these, or to the browser's own styles.
+- Variables: any variable that some style overrides, or that refers to `base`, is
+  written by every style, the `html` default and every rich preset. Variables nobody
+  overrides go on `:root` once. CSS variables inherit through the DOM, not through the
+  config, so writing only differences would leak one use's values into another.
+
+## Mods
+
+- Built-in mods mirror the inline elements except `u`: `type-mod-strong`, `-em`,
+  `-code`, `-small`, `-mark`, `-link`. Custom mods are declared in the top-level `mods`;
+  their names can't reuse built-in names. Each mod has a fixed property set and the
+  same `keep` rule as inline elements.
+- A mod utility only sets non-inheriting variables. Style classes read one variable
+  per shared property: the eight type properties (family, size, leading, tracking,
+  weight, variation, style, transform), plus any property both a style and a mod set.
+  One reader rule in `@layer components` resolves which mod wins and applies every
+  property for elements without a style class.
+- Precedence: plain Tailwind utilities always beat mods. Two mods setting the same
+  property resolve by config order (declared later wins, built-ins first). Class
+  order never matters.
+- `fontSize` is any CSS, written verbatim. `base` is the size of the nearest element
+  with a style class, itself included; `em` keeps its CSS meaning (the parent's size).
+- Style classes reset type properties only. Color, background and decoration from
+  an outer mod still inherit.
+
+## Rich presets
+
+`rich: { prose: {…}, chat: {…} }` generates `type-rich-prose` and `type-rich-chat`.
+Each preset has a `base` style, any style fields and `inline`/`mods` overrides on top,
+plus `headings` (h1–h6 mapped to style refs, or `false`), `blockSpacing` (default
+`1em`) and `plain` (`<b>`/`<i>` as plain browser bolder/italic). Presets are generated
+into `@layer components`, so a `type-*` utility wins everywhere a preset styles
+something. A preset writes its variables on its container and on the headings it
+styles. `scoping` decides how presets stop at `type-rich-none` and at other presets:
+
+- `compat` (the default, or `{ mode: "compat", depth }`): plain selectors, exact up to
+  `depth` re-entries (default 1). Deeper chains fall through unstyled and inherit.
+- `native`: CSS `@scope`, exact at any depth. Browsers without `@scope` drop the rules.
+- `off`: no boundary handling. Nested presets resolve by source order.
+
+## tailwind-merge
+
+`typography.merge.js` extends tailwind-merge:
+
+- styles are one group, conflicting with the font utilities they replace
+- rich presets are one group
+- each mod is its own group. A later mod removes earlier Tailwind classes for its
+  declared properties; a later Tailwind class keeps the mod. Mods never remove each
+  other, and styles never remove mods.
+
+## Tailwind theme reset
+
+`tailwind: { reset: ["text", "leading", "tracking", "fontWeight", "font"] }` (any
+subset) emits `@theme { --text-*: initial; … }`. It removes the theme-scale utilities
+(`text-sm`, `leading-tight`, `font-bold`, `font-sans` …) but not arbitrary values,
+`leading-<n>`, `leading-none`, `italic` or the text-transform utilities; the lint covers
+those. A config value referencing a variable in a reset namespace is an error: define
+it in `:root` instead. Import order: `tailwindcss`, then `typography.css`, then the
+project's own `@theme`.
 
 ## Generator (`typesail generate`)
 
-Writes these files, which are checked in:
+Writes these files, which are checked in: `typography.css`, `typography.md`,
+`typography.classes.json` (the manifest: styles, mods with their properties and
+font-size units, presets, boundaries, the legacy map) and `typography.merge.js`.
 
-- `typography.css`
-- `typography.md`, documenting that project's values
-- the lint allowlist
-- JS tailwind-merge groups
+- `typography.md` lists the global inline and mod values once, then each use's
+  differences and where they come from.
+- Errors: `base`/`scale()` in a style's own size; a malformed fluid range (`min > max`,
+  `from ≥ to`); mixed node forms; a property outside an inline element's or mod's set;
+  a custom mod with a built-in or reserved name; a snippet cycle; raw `fontWeight`;
+  a legacy entry that's a valid class; a reference into a reset theme namespace.
+- Warnings: fixed-unit leading or tracking under a mod or inline element that changes
+  size; a fluid range with `max / min > 2.5`, which can fail WCAG 1.4.4 under zoom.
 
 Go output is left out until a Go project adopts typesail.
 
 ## Lint
 
-An oxlint plugin, using oxlint's ESLint-compatible JS plugin support. It flags raw
-`text-<size>`, `font-<weight|family>` and `italic` classes, and h1–h6 without a
-`type-*` class. It reads the generated class manifest. Which files it checks is
-set per project.
+An oxlint plugin in the ESLint plugin format, so it loads in oxlint and ESLint; tests
+run in both. It reads the generated manifest. Which files it checks is set per project.
+
+- `typesail/no-raw-type-utilities` (recommended, `warn`): every way Tailwind sets the
+  eight type properties (`text-<size>` and its `/leading` form, `leading-*`,
+  `tracking-*`, `font-<weight|family>`, `italic`, `not-italic`, the text-transform
+  utilities, and their arbitrary values), with per-group `allow` options. Messages
+  suggest the matching mod or style.
+- Unclassed `h1`–`h6`.
+- `typesail/legacy-class`: classes in the config's `legacy` map. Entries are literal
+  class names; a string replacement (one or several classes) autofixes, and
+  `{ message }` explains.
+- Optional, off by default: `mod-relative-size` (a mod with a parent-relative font size
+  beside a style class: `em`, `%`, `ex`, `ch`, `cap`, `ic`, `lh`, `smaller`, `larger`),
+  `mod-overlap` (two mods in one class list setting the same property; names the
+  winner) and `inline-style-class` (a style class on an inline element inside text).
 
 ## Docs
 
-The README is the single reference: system rules, suggested names and their uses,
-the config reference, and the element-variable contract. It must say that `rich`
-covers what Tailwind's typography plugin calls "prose", and that projects are free
-to set `prefix.rich` to `prose`.
+The README is the single reference: system rules, suggested names and their uses, the
+config reference and the variable contract. It must say:
+
+- `rich` covers what Tailwind's typography plugin calls "prose", and projects can set
+  `prefix.rich` to `prose`
+- a mod with an `em` font size on the same element as a style class sizes against the
+  parent; prefer `scale()` or `base`
+- `keep`, `base` versus `em` for inline tags, and that `em` compounds in nested tags
+- `cqi` ranges fall back to the viewport outside a container
+- Tailwind utilities beat mods, and style classes don't reset color
+- presets nested deeper than `compat` depth fall through unstyled
+- the theme reset's import order and what it can't remove
 
 ## Skill
 
-`typography` in klink-skills, with four modes: `init`, `sync` (version bump,
-regenerate, apply migrations), `audit` and `add-use`.
+`typography` in klink-skills, with four modes: `init` (including a drafted `legacy`
+map), `sync` (version bump, regenerate, apply migrations), `audit` (including legacy
+classes left) and `add-use`.
 
-## Migration
+## Release and migration
 
-planetris docs-site first, replacing its housecat-derived copy, then colander.
-housecat and housecat-www are out of scope.
+- Breaking changes are free until the first release. The first `feat:` merged to
+  `main` publishes `1.0.0-alpha.1`; each migration revises the alpha.
+- Migrated repos pin an exact alpha and move up with the skill's `sync`.
+- `1.0.0` goes to `stable` after planetris and colander have migrated and the README
+  and skill are done.
 
 ## Build order
 
-1. Prototype the generator and config shape.
-2. Core CSS and the generator.
-3. Lint.
-4. README.
-5. Skill.
-6. Migrate planetris, then colander.
+1. Config rework and its tests.
+2. Lint.
+3. README.
+4. Skill.
+5. Migrate the planetris docs-site (also fixes its heavy-text `<b>` bug), then colander
+   (replace its hand-written tailwind-merge group, move italic out of class names).
