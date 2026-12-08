@@ -9,7 +9,7 @@ import {
   generateMergeModule,
   resolveStyles,
   TypesailError,
-} from "../src/generate.ts";
+} from "./generate";
 
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (name: string, dflt: string) => {

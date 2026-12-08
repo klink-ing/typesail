@@ -1,14 +1,21 @@
-import { defineConfig } from "../package/src/config.ts";
+// In a project this is `import { defineConfig } from "@klinking/typesail"`. The example
+// imports the type directly so it runs from the repo without a build.
+import type { TypesailConfig } from "../package/src/config";
 
 // Example values only. Each project owns its values; typesail owns the shape.
-export default defineConfig({
+export default {
   fluid: { from: 28, to: 80 },
   faces: {
     // A display font sold as separate files per weight.
   },
   elements: {
     link: { color: "var(--color-primary)", offset: "0.15em" },
-    code: { size: "0.9em", background: "var(--color-muted)", padding: "0.1em 0.3em", radius: "0.25em" },
+    code: {
+      size: "0.9em",
+      background: "var(--color-muted)",
+      padding: "0.1em 0.3em",
+      radius: "0.25em",
+    },
   },
   // Rich text: what Tailwind's typography plugin calls "prose". One preset per context.
   rich: {
@@ -78,4 +85,4 @@ export default defineConfig({
       sizes: { 200: { size: "0.8125rem", leading: 1.6 } },
     },
   },
-});
+} satisfies TypesailConfig;

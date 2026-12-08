@@ -1,12 +1,51 @@
 {
   "name": "@klinking/typesail",
   "version": "0.0.0",
-  "type": "module",
-  "description": "A shared typography system for Tailwind v4: per-context <b>/<i>, type-* utilities, prose, lint.",
-  "bin": { "typesail": "./bin/typesail.ts" },
-  "exports": {
-    ".": "./src/config.ts"
+  "description": "A shared typography system for Tailwind CSS v4: per-context <strong>/<em>, type-* utilities, rich text and a lint",
+  "keywords": [
+    "prose",
+    "tailwind-plugin",
+    "tailwindcss",
+    "type-scale",
+    "typography"
+  ],
+  "homepage": "https://github.com/klink-ing/typesail",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/klink-ing/typesail.git"
   },
-  "scripts": { "test": "node --test 'test/*.test.ts'" },
-  "engines": { "node": ">=24" }
+  "bin": {
+    "typesail": "./dist/cli.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "scripts": {
+    "prepublishOnly": "vp run build"
+  },
+  "devDependencies": {
+    "@playwright/test": "catalog:",
+    "@tailwindcss/cli": "catalog:",
+    "@types/node": "catalog:",
+    "tailwind-merge": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "tailwindcss": ">=4.0.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
 }

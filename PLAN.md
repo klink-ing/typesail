@@ -10,8 +10,16 @@ structure (naming, element rules, prose scope, lint, docs). Each project owns
 every value (fonts, sizes, leading, tracking, weights). Fresh implementation; colander is
 fair to borrow from. Nothing is copied from housecat, housecat-www or planetris.
 
-Repo at `/Users/dev/localdev/typesail`, release pipeline copied from squircle
-(GitHub Actions publishing). Tailwind v4 only.
+Repo at `/Users/dev/localdev/typesail` (github.com/klink-ing/typesail), with
+tooling and release pipeline copied from squircle:
+
+- a pnpm workspace with a catalog, `vite-plus` and its core pinned as a pair
+- `vp run ready` checks formatting, lint, types and unit tests
+- `test:browser` runs Playwright in Chromium and WebKit
+- `vp pack` builds `dist/`
+- semantic-release runs with squircle's alpha/beta/main promotion flow
+
+Tailwind v4 only.
 
 ## Fixed by the system
 
@@ -45,11 +53,11 @@ Repo at `/Users/dev/localdev/typesail`, release pipeline copied from squircle
   - optionally, h1–h6 mapped to the project's styles (`headings: false` to opt out)
   - optionally, `plain: true`, which makes `<b>`/`<i>` plain browser bolder/italic
     (for mail)
-  Presets are generated into `@layer components`, so a `type-*` utility wins
-  everywhere the preset styles something: on the container, on any styled child,
-  and through `[&_h1]:` variants. A preset's rules apply when the nearest rich
-  ancestor (a preset or a `type-rich-none` boundary) is that preset. `scoping`
-  decides how that's enforced:
+    Presets are generated into `@layer components`, so a `type-*` utility wins
+    everywhere the preset styles something: on the container, on any styled child,
+    and through `[&_h1]:` variants. A preset's rules apply when the nearest rich
+    ancestor (a preset or a `type-rich-none` boundary) is that preset. `scoping`
+    decides how that's enforced:
   - `compat` (the default, or `{ mode: "compat", depth }`): plain selectors that work
     in every browser. They're exact up to `depth` re-entries of a preset below a
     boundary or another preset (default 1). Deeper chains fall through unstyled and
@@ -86,8 +94,10 @@ Go output is left out until a Go project adopts typesail.
 
 ## Lint
 
-Flags raw `text-<size>`, `font-<weight|family>` and `italic` classes, and h1–h6
-without a `type-*` class. Which files it checks is set per project.
+An oxlint plugin, using oxlint's ESLint-compatible JS plugin support. It flags raw
+`text-<size>`, `font-<weight|family>` and `italic` classes, and h1–h6 without a
+`type-*` class. It reads the generated class manifest. Which files it checks is
+set per project.
 
 ## Docs
 
