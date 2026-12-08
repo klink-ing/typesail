@@ -69,7 +69,13 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
 <span id="me" class="type-mod-em">it</span>
 <span id="se" class="type-mod-strong type-mod-em">both</span>
 <div class="type-title-400-bold" id="t4b">t</div>
-<pre><code id="pre">block</code></pre>`,
+<pre><code id="pre">block</code></pre>
+<p class="type-body-100"><small id="sm">floor</small> <code id="c100">x</code></p>
+<div class="type-code-300"><code id="cc">x</code></div>
+<h1 id="tc" class="type-title-400 type-mod-caps">caps</h1>
+<h1 id="t5" class="type-title-500">hero</h1>
+<div style="container-type: inline-size; width: 400px"><p id="st" class="type-stat-400">42</p></div>
+<p class="type-body-300"><span id="tsm" class="text-sm">reset</span></p>`,
   );
   await expectStyles(page, {
     p1: { fontWeight: "400" },
@@ -81,15 +87,17 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
     p2: { fontWeight: "600" },
     b2: { fontWeight: "700" },
     h1: { fontWeight: "600", fontSize: 24, letterSpacing: -0.48 },
-    b3: { fontWeight: "700" },
+    // Titles take strong from the display snippet: the black face.
+    b3: { fontWeight: "900" },
     i3: { fontStyle: "italic" },
     lb: { textTransform: "uppercase" },
-    i4: { fontStyle: "normal" },
+    // Labels emphasise with weight instead of italics.
+    i4: { fontStyle: "normal", fontWeight: "700" },
     // Mods work in either class order, and don't leak into children with their own style.
     ms1: { fontWeight: "500" },
     ms2: { fontWeight: "500" },
     noleak: { fontWeight: "400" },
-    inherit: { fontWeight: "700" },
+    inherit: { fontWeight: "900" },
     me: { fontStyle: "italic" },
     // em leaves weight alone, so strong + em is bold italic.
     se: { fontWeight: "500", fontStyle: "italic" },
@@ -97,6 +105,20 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
     t4b: { fontWeight: "700", fontSize: 48, letterSpacing: -1.44 },
     // Code blocks aren't inline code.
     pre: { paddingLeft: 0 },
+    // max(base * 0.8, 0.75rem): 12px text doesn't make 9.6px small text.
+    sm: { fontSize: 12 },
+    // Per-size inline values: code in body-100 keeps the text's size.
+    c100: { fontSize: 12 },
+    // keep: no chip on code inside code text.
+    cc: { paddingLeft: 0, backgroundColor: "rgba(0, 0, 0, 0)", fontSize: 16 },
+    // Per-size mod values: caps tracks wider on title-400.
+    tc: { textTransform: "uppercase", letterSpacing: 5.76 },
+    // A one-off fluid range: 2.5–4.5rem over 40–90rem, at an 80rem viewport.
+    t5: { fontSize: 65.6 },
+    // The card range follows the container: 2–3rem over 16–36rem, in a 25rem box.
+    st: { fontSize: 39.2 },
+    // tailwind.reset removed text-sm.
+    tsm: { fontSize: 16 },
   });
 });
 
@@ -222,7 +244,9 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul></article>
 <article class="type-rich-mail"><p>para <b id="mb">b</b> <i id="mi">i</i></p></article>
 <article class="type-rich-prose type-body-100" id="ov"><h1 id="ovh" class="type-title-100">small h1</h1><p id="ovp">p</p></article>
-<article class="type-rich-prose [&_h1]:type-title-200"><h1 id="arb">h1</h1></article>`,
+<article class="type-rich-prose [&_h1]:type-title-200"><h1 id="arb">h1</h1></article>
+<article class="type-rich"><h1 id="rh1">default preset</h1></article>
+<article class="type-rich-chat" id="chat"><p>x</p></article>`,
   );
   await expectStyles(page, {
     ph1: { fontWeight: "600", fontSize: 48 },
@@ -235,6 +259,9 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     ovh: { fontSize: 16, fontWeight: "600" },
     ovp: { fontSize: 12 },
     arb: { fontSize: 18 },
+    // `default` is the bare type-rich class.
+    rh1: { fontSize: 24 },
+    chat: { overflowWrap: "anywhere", fontSize: 14 },
   });
 });
 

@@ -9,15 +9,19 @@ UI text: controls, lists, table cells.
 
 | Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-body-100` | `var(--text-xs)` | 1.4 | normal | regular (400) | medium (500) |
-| `type-body-100-medium` | `var(--text-xs)` | 1.4 | normal | medium (500) | bold (700) |
-| `type-body-100-semibold` | `var(--text-xs)` | 1.4 | normal | semibold (600) | bold (700) |
-| `type-body-200` | `var(--text-sm)` | 1.45 | normal | regular (400) | medium (500) |
-| `type-body-200-medium` | `var(--text-sm)` | 1.45 | normal | medium (500) | bold (700) |
-| `type-body-200-semibold` | `var(--text-sm)` | 1.45 | normal | semibold (600) | bold (700) |
-| `type-body-300` | `var(--text-base)` | 1.5 | normal | regular (400) | medium (500) |
-| `type-body-300-medium` | `var(--text-base)` | 1.5 | normal | medium (500) | bold (700) |
-| `type-body-300-semibold` | `var(--text-base)` | 1.5 | normal | semibold (600) | bold (700) |
+| `type-body-100` | `0.75rem` | 1.4 | normal | regular (400) | medium (500) |
+| `type-body-100-medium` | `0.75rem` | 1.4 | normal | medium (500) | bold (700) |
+| `type-body-100-semibold` | `0.75rem` | 1.4 | normal | semibold (600) | bold (700) |
+| `type-body-200` | `0.875rem` | 1.45 | normal | regular (400) | medium (500) |
+| `type-body-200-medium` | `0.875rem` | 1.45 | normal | medium (500) | bold (700) |
+| `type-body-200-semibold` | `0.875rem` | 1.45 | normal | semibold (600) | bold (700) |
+| `type-body-300` | `1rem` | 1.5 | normal | regular (400) | medium (500) |
+| `type-body-300-medium` | `1rem` | 1.5 | normal | medium (500) | bold (700) |
+| `type-body-300-semibold` | `1rem` | 1.5 | normal | semibold (600) | bold (700) |
+
+Inline elements and mods that differ from the page default:
+
+- `code-font-size`: `calc(var(--type-base, 1em) * 1)` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
 
 ## paragraph
 
@@ -25,8 +29,8 @@ Long-form reading text.
 
 | Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-paragraph-200` | `var(--text-sm)` | 1.625 | normal | regular (400) | semibold (600) |
-| `type-paragraph-300` | `var(--text-base)` | 1.75 | normal | regular (400) | semibold (600) |
+| `type-paragraph-200` | `0.875rem` | 1.625 | normal | regular (400) | semibold (600) |
+| `type-paragraph-300` | `1rem` | 1.75 | normal | regular (400) | semibold (600) |
 
 ## title
 
@@ -34,18 +38,21 @@ Titles of pages, dialogs, cards and sections.
 
 | Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-title-100` | `var(--text-base)` | 1.25 | -0.01em | semibold (600) | bold (700) |
-| `type-title-100-bold` | `var(--text-base)` | 1.25 | -0.01em | bold (700) | xbold (800) |
-| `type-title-200` | `var(--text-lg)` | 1.25 | -0.01em | semibold (600) | bold (700) |
-| `type-title-200-bold` | `var(--text-lg)` | 1.25 | -0.01em | bold (700) | xbold (800) |
-| `type-title-300` | `var(--text-2xl)` | 1.2 | -0.02em | semibold (600) | bold (700) |
-| `type-title-300-bold` | `var(--text-2xl)` | 1.2 | -0.02em | bold (700) | xbold (800) |
-| `type-title-400` | `clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem)` | 1.1 | -0.025em | semibold (600) | bold (700) |
+| `type-title-100` | `1rem` | 1.25 | -0.01em | semibold (600) | black (900) |
+| `type-title-100-bold` | `1rem` | 1.25 | -0.01em | bold (700) | xbold (800) |
+| `type-title-200` | `1.125rem` | 1.25 | -0.01em | semibold (600) | black (900) |
+| `type-title-200-bold` | `1.125rem` | 1.25 | -0.01em | bold (700) | xbold (800) |
+| `type-title-300` | `1.5rem` | 1.2 | -0.02em | semibold (600) | black (900) |
+| `type-title-300-bold` | `1.5rem` | 1.2 | -0.02em | bold (700) | xbold (800) |
+| `type-title-400` | `clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 | `type-title-400-bold` | `clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem)` | 1.1 | -0.03em | bold (700) | xbold (800) |
+| `type-title-500` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
+| `type-title-500-bold` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | bold (700) | xbold (800) |
 
 Inline elements and mods that differ from the page default:
 
-- `caps-letter-spacing`: `0.08em`
+- `caps-letter-spacing`: `0.08em` (`type-title-100`, `type-title-100-bold`, `type-title-200`, `type-title-200-bold`, `type-title-300`, `type-title-300-bold`, `type-title-500`, `type-title-500-bold`)
+- `caps-letter-spacing`: `0.12em` (`type-title-400`, `type-title-400-bold`)
 
 ## label
 
@@ -53,11 +60,15 @@ Small uppercase labels and eyebrows.
 
 | Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-label-100` | `var(--text-xs)` | 1.3 | 0.05em | semibold (600) | bold (700) |
+| `type-label-100` | `0.75rem` | 1.3 | 0.05em | semibold (650) | bold (700) |
 
 Inline elements and mods that differ from the page default:
 
 - `em-font-style`: `normal`
+- `em-font-family`: `var(--font-sans)`
+- `em-font-weight`: `700`
+- `em-font-variation-settings`: `normal`
+- `caps-letter-spacing`: `initial`
 
 ## code
 
@@ -65,28 +76,44 @@ Code blocks and other monospaced text.
 
 | Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-code-200` | `var(--text-sm)` | 1.6 | normal | regular (400) | bold (700) |
-| `type-code-300` | `var(--text-base)` | 1.6 | normal | regular (400) | bold (700) |
+| `type-code-200` | `0.875rem` | 1.6 | normal | regular (400) | bold (700) |
+| `type-code-300` | `1rem` | 1.6 | normal | regular (400) | bold (700) |
 
 Inline elements and mods that differ from the page default:
 
 - `code-font-size`: `calc(var(--type-base, 1em) * 1)`
-- `code-background-color`: `transparent`
-- `code-padding`: `0`
+- `code-background-color`: `initial`
+- `code-padding`: `initial`
+- `code-border-radius`: `initial`
+
+## stat
+
+Big numbers in dashboard cards, sized by the card rather than the page.
+
+| Class | Size | Leading | Tracking | Face | `<strong>` |
+|---|---|---|---|---|---|
+| `type-stat-300` | `clamp(1.5rem, calc(3.75cqi + 0.9rem), 2.25rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
+| `type-stat-400` | `clamp(2rem, calc(5cqi + 1.2rem), 3rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
+
+Inline elements and mods that differ from the page default:
+
+- `caps-letter-spacing`: `0.08em`
 
 ## Inline elements and mods
 
-Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-caps`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
 
 Page-default values (`initial` leaves the browser's own style):
 
 - `<strong>`: font-family `var(--font-sans)`, font-weight `500`, font-variation-settings `normal`
 - `<em>`: font-style `italic`, font-family `initial`, font-weight `initial`, font-variation-settings `initial`
-- `<link>`: color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`
-- `<code>`: font-family `ui-monospace, monospace`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
-- `<small>`: font-size `calc(var(--type-base, 1em) * 0.8)`
-- `<mark>`: background-color `Mark`, color `MarkText`
+- `<link>`: color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`, text-decoration-color `color-mix(in oklab, currentColor 40%, transparent)`, &:hover text-decoration-color `currentColor`
+- `<code>`: font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
+- `<small>`: font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
+- `<mark>`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
+- `<u>`: text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
 - `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
+- `type-mod-quiet`: color `var(--color-gray-500)`, &:hover color `currentColor`
 
 ## Rich text
 
@@ -94,6 +121,7 @@ Rich-text presets style rendered markdown or HTML: what Tailwind's typography pl
 
 | Class | Base | Headings | Block spacing | `<b>`/`<i>` |
 |---|---|---|---|---|
+| `type-rich` | `type-body-300` | h1→title-300, h2→title-200, h3→title-100 | 1em | context strong/em |
 | `type-rich-prose` | `type-paragraph-300` | h1→title-400, h2→title-300, h3→title-200, h4→title-100 | 1em | context strong/em |
 | `type-rich-chat` | `type-body-200` | unstyled | 0.5em | context strong/em |
 | `type-rich-mail` | `type-body-300` | unstyled | 1em | plain browser |

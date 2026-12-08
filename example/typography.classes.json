@@ -19,9 +19,13 @@
     "type-title-300-bold",
     "type-title-400",
     "type-title-400-bold",
+    "type-title-500",
+    "type-title-500-bold",
     "type-label-100",
     "type-code-200",
-    "type-code-300"
+    "type-code-300",
+    "type-stat-300",
+    "type-stat-400"
   ],
   "mods": [
     {
@@ -74,7 +78,9 @@
       "properties": [
         "color",
         "text-decoration-line",
-        "text-underline-offset"
+        "text-underline-offset",
+        "text-decoration-color",
+        "&:hover text-decoration-color"
       ],
       "parentRelativeSize": []
     },
@@ -85,9 +91,18 @@
         "letter-spacing"
       ],
       "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-quiet",
+      "properties": [
+        "color",
+        "&:hover color"
+      ],
+      "parentRelativeSize": []
     }
   ],
   "rich": [
+    "type-rich",
     "type-rich-prose",
     "type-rich-chat",
     "type-rich-mail"

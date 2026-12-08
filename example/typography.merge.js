@@ -22,11 +22,16 @@ export const typesailMerge = {
         "type-title-300-bold",
         "type-title-400",
         "type-title-400-bold",
+        "type-title-500",
+        "type-title-500-bold",
         "type-label-100",
         "type-code-200",
-        "type-code-300"
+        "type-code-300",
+        "type-stat-300",
+        "type-stat-400"
       ],
       "typesail-rich": [
+        "type-rich",
         "type-rich-prose",
         "type-rich-chat",
         "type-rich-mail"
@@ -51,6 +56,9 @@ export const typesailMerge = {
       ],
       "typesail-type-mod-caps": [
         "type-mod-caps"
+      ],
+      "typesail-type-mod-quiet": [
+        "type-mod-quiet"
       ]
     },
     "conflictingClassGroups": {
@@ -97,11 +105,15 @@ export const typesailMerge = {
       "typesail-type-mod-link": [
         "text-color",
         "text-decoration",
-        "underline-offset"
+        "underline-offset",
+        "text-decoration-color"
       ],
       "typesail-type-mod-caps": [
         "text-transform",
         "tracking"
+      ],
+      "typesail-type-mod-quiet": [
+        "text-color"
       ]
     }
   }

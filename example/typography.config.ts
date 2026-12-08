@@ -1,30 +1,85 @@
-// In a project this is `import { defineConfig, fluid, keep } from "@klinking/typesail"`. The
-// example imports the source directly so it runs from the repo without a build.
-import { fluid, scale, type TypesailConfig } from "../package/src/config.ts";
+// In a project this is `import { base, defineConfig, fluid, keep, scale } from "@klinking/typesail"`.
+// The example imports the source directly so it runs from the repo without a build.
+import { base, defineConfig, fluid, keep, scale } from "../package/src/config.ts";
 
-// Example values only. Each project owns its values; typesail owns the shape.
-export default {
+// Example values only. Each project owns its values; typesail owns the shape. This file
+// uses every option at least once.
+export default defineConfig({
+  // Class and variable names, written out with their defaults. `rich: "prose"` would
+  // give `type-prose-*`, Tailwind's word for rich text.
+  prefix: { type: "type", mod: "mod", rich: "rich" },
+
+  // The style on `html`. Defaults to body-300.
+  default: "body-300",
+
+  // Weight names map to 100–900. Here `black` comes from a separate display family.
+  faces: { black: { weight: 900, family: "var(--font-display, var(--font-sans))" } },
+
+  // Named ranges for fluid() sizes, in rem. `default` follows the page; `card` follows the
+  // nearest container.
   fluid: {
     default: { from: 28, to: 80 },
     card: { from: 16, to: 36, unit: "cqi" },
   },
+
+  // How rich presets stop at `type-rich-none` and at each other. compat is the default;
+  // `native` uses @scope, `off` skips boundaries.
+  scoping: { mode: "compat", depth: 1 },
+
+  // Removes Tailwind's text-*, leading-*, tracking-* and font-<weight> scale utilities, so
+  // type-* classes are the way to set them. `font` stays: the families below read
+  // Tailwind's --font-sans and --font-mono.
+  tailwind: { reset: ["text", "leading", "tracking", "fontWeight"] },
+
+  // How inline tags look everywhere unless a use says otherwise. This also fixes each
+  // element's properties: deeper layers change these values but can't add properties.
   inline: {
-    link: { color: "var(--color-primary)", textUnderlineOffset: "0.15em" },
-    code: {
-      backgroundColor: "var(--color-muted)",
-      padding: "0.1em 0.3em",
-      borderRadius: "0.25em",
+    link: {
+      color: "var(--color-primary)",
+      textUnderlineOffset: "0.15em",
+      textDecorationColor: "color-mix(in oklab, currentColor 40%, transparent)",
+      "&:hover": { textDecorationColor: "currentColor" },
     },
+    // Long form, because it also extends a snippet.
+    code: {
+      extends: ["mono"],
+      style: {
+        backgroundColor: "var(--color-muted)",
+        padding: "0.1em 0.3em",
+        borderRadius: "0.25em",
+      },
+    },
+    // `base` is the nearest style's size: smaller text, but never under 12px.
+    small: { fontSize: `max(${base} * 0.8, 0.75rem)` },
+    mark: { backgroundColor: "var(--color-yellow-200)", color: "var(--color-yellow-950)" },
+    u: { textDecorationStyle: "wavy", textDecorationColor: "var(--color-red-500)" },
   },
+
+  // Custom mods, as type-mod-caps and type-mod-quiet. Built-in mods (type-mod-strong,
+  // -em, -code, -small, -mark, -link) copy the inline elements. Where two mods set the
+  // same property, the one declared later wins.
   mods: {
     caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
+    quiet: { color: "var(--color-gray-500)", "&:hover": { color: "currentColor" } },
   },
+
+  // Reusable pieces, pulled in with `extends`. They generate nothing on their own.
   snippets: {
     sans: { fontFamily: "var(--font-sans)" },
+    mono: { fontFamily: "var(--font-mono)" },
     tight: { lineHeight: 1.1, letterSpacing: "-0.025em" },
+    // A snippet can extend snippets and carry inline and mod values.
+    display: {
+      extends: ["sans", "tight"],
+      inline: { strong: { face: "black" } },
+      mods: { caps: { letterSpacing: "0.08em" } },
+    },
   },
+
   // Rich text: what Tailwind's typography plugin calls "prose". One preset per context.
   rich: {
+    // `default` is the bare `type-rich` class. Without `base`, it uses the page default.
+    default: { headings: { h1: "title-300", h2: "title-200", h3: "title-100" } },
     prose: {
       base: "paragraph-300",
       headings: { h1: "title-400", h2: "title-300", h3: "title-200", h4: "title-100" },
@@ -33,10 +88,14 @@ export default {
       base: "body-200",
       headings: false,
       blockSpacing: "0.5em",
+      // Long URLs wrap instead of widening the bubble.
+      style: { overflowWrap: "anywhere" },
       inline: { link: { color: "currentColor" } },
     },
+    // Outgoing mail: plain browser <b> and <i>.
     mail: { base: "body-300", plain: true },
   },
+
   uses: {
     body: {
       purpose: "UI text: controls, lists, table cells.",
@@ -45,56 +104,84 @@ export default {
       inline: { strong: { face: "medium" } },
       offers: ["medium", "semibold"],
       sizes: {
-        100: { fontSize: "var(--text-xs)", lineHeight: 1.4 },
-        200: { fontSize: "var(--text-sm)", lineHeight: 1.45 },
-        300: { fontSize: "var(--text-base)", lineHeight: 1.5 },
+        // At the smallest size, inline code keeps the text's size instead of shrinking.
+        100: {
+          style: { fontSize: "0.75rem", lineHeight: 1.4 },
+          inline: { code: { fontSize: scale(1) } },
+        },
+        200: { fontSize: "0.875rem", lineHeight: 1.45 },
+        300: { fontSize: "1rem", lineHeight: 1.5 },
       },
     },
     paragraph: {
       purpose: "Long-form reading text.",
       extends: ["sans"],
       inline: { strong: { face: "semibold" } },
+      // A custom property layouts can read for line length.
+      style: { "--measure": "65ch" },
       sizes: {
-        200: { fontSize: "var(--text-sm)", lineHeight: 1.625 },
-        300: { fontSize: "var(--text-base)", lineHeight: 1.75 },
+        200: { fontSize: "0.875rem", lineHeight: 1.625 },
+        300: { fontSize: "1rem", lineHeight: 1.75 },
       },
     },
     title: {
       purpose: "Titles of pages, dialogs, cards and sections.",
-      extends: ["sans"],
+      extends: ["display"],
       face: "semibold",
-      inline: { strong: { face: "bold" } },
-      mods: { caps: { letterSpacing: "0.08em" } },
       offers: ["bold"],
-      style: { lineHeight: 1.25, letterSpacing: "-0.01em" },
+      style: { lineHeight: 1.25, letterSpacing: "-0.01em", textWrap: "balance" },
       sizes: {
-        100: { fontSize: "var(--text-base)" },
-        200: { fontSize: "var(--text-lg)" },
-        300: { fontSize: "var(--text-2xl)", lineHeight: 1.2, letterSpacing: "-0.02em" },
-        // Fully customised member of the family: fluid, tight, and tighter still when bold.
+        100: { fontSize: "1rem" },
+        200: { fontSize: "1.125rem" },
+        300: { fontSize: "1.5rem", lineHeight: 1.2, letterSpacing: "-0.02em" },
+        // Fluid over the page range, tight again, wider caps, and tighter still when bold.
         400: {
           extends: ["tight"],
           style: { fontSize: fluid(2, 3) },
+          mods: { caps: { letterSpacing: "0.12em" } },
           weights: { bold: { letterSpacing: "-0.03em" } },
         },
+        // A hero headline with a one-off range.
+        500: { extends: ["tight"], style: { fontSize: fluid(2.5, 4.5, { from: 40, to: 90 }) } },
       },
     },
     label: {
       purpose: "Small uppercase labels and eyebrows.",
       extends: ["sans"],
       face: "semibold",
-      inline: { em: { fontStyle: "normal" } },
+      // This font's semibold is a little heavier in labels.
+      faces: { semibold: 650 },
+      // Italic reads badly in capitals, so emphasis is bold instead.
+      inline: { em: { face: "bold", style: { fontStyle: "normal" } } },
+      // Labels already track out; type-mod-caps keeps the label's tracking.
+      mods: { caps: { letterSpacing: keep } },
       style: { textTransform: "uppercase", letterSpacing: "0.05em" },
-      sizes: { 100: { fontSize: "var(--text-xs)", lineHeight: 1.3 } },
+      sizes: { 100: { fontSize: "0.75rem", lineHeight: 1.3 } },
     },
     code: {
       purpose: "Code blocks and other monospaced text.",
-      style: { fontFamily: "var(--font-mono)" },
-      inline: { code: { fontSize: scale(1), backgroundColor: "transparent", padding: 0 } },
+      extends: ["mono"],
+      // Inline code inside code text: the same size, and no chip. `keep` leaves the
+      // browser's own background, padding and radius.
+      inline: {
+        code: { fontSize: scale(1), backgroundColor: keep, padding: keep, borderRadius: keep },
+      },
+      style: { "&::selection": { backgroundColor: "var(--color-sky-200)" } },
       sizes: {
-        200: { fontSize: "var(--text-sm)", lineHeight: 1.6 },
-        300: { fontSize: "var(--text-base)", lineHeight: 1.6 },
+        200: { fontSize: "0.875rem", lineHeight: 1.6 },
+        300: { fontSize: "1rem", lineHeight: 1.6 },
+      },
+    },
+    stat: {
+      purpose: "Big numbers in dashboard cards, sized by the card rather than the page.",
+      extends: ["display"],
+      fluid: "card",
+      face: "semibold",
+      style: { fontVariantNumeric: "tabular-nums" },
+      sizes: {
+        300: { fontSize: fluid(1.5, 2.25) },
+        400: { fontSize: fluid(2, 3) },
       },
     },
   },
-} satisfies TypesailConfig;
+});
