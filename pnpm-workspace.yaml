@@ -1,0 +1,39 @@
+packages:
+  - package
+
+catalog:
+  "@playwright/test": ^1.65.2
+  "@tailwindcss/cli": ^4.3.5
+  "@types/node": ^26.6.11
+  tailwind-merge: ^3.7.3
+  tailwindcss: ^4.3.5
+  typescript: ^7.0.2
+  # Pinned as a pair: vite-plus expects this exact core.
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
+  vitest: 5.1.2
+
+catalogMode: prefer
+
+# @parcel/watcher only backs Tailwind's --watch, which tests don't use, and ships
+# prebuilt binaries. Same call as colander.
+allowBuilds:
+  "@parcel/watcher": false
+
+overrides:
+  "@vitest/expect": 5.1.2
+  "@vitest/mocker": 5.1.2
+  "@vitest/pretty-format": 5.1.2
+  "@vitest/snapshot": 5.1.2
+  "@vitest/spy": 5.1.2
+  "@vitest/utils": 5.1.2
+  vite: "catalog:"
+  vitest: "catalog:"
+
+peerDependencyRules:
+  allowAny:
+    - vite
+    - vitest
+  allowedVersions:
+    vite: "*"
+    vitest: "*"

@@ -7,7 +7,7 @@ import {
   type TypesailConfig,
   type UseConfig,
   type WeightName,
-} from "./config.ts";
+} from "./config";
 
 const DEFAULT_WEIGHT_NUMBERS: Record<WeightName, number> = {
   thin: 100,
@@ -60,7 +60,7 @@ export interface ResolvedStyle {
   size: string;
   leading: string;
   tracking: string;
-  transform?: string;
+  transform?: string | undefined;
   face: ResolvedFace;
   strongName: WeightName;
   strong: ResolvedFace;
@@ -121,7 +121,9 @@ export function resolveStyles(cfg: TypesailConfig): ResolvedStyle[] {
       throw new TypesailError(`use name "${useName}" must be kebab-case and not end in a weight`);
     }
     if (useName === n.mod || useName === n.rich) {
-      throw new TypesailError(`use name "${useName}" is reserved by prefix.${useName === n.mod ? "mod" : "rich"}`);
+      throw new TypesailError(
+        `use name "${useName}" is reserved by prefix.${useName === n.mod ? "mod" : "rich"}`,
+      );
     }
     for (const [stepKey, size] of Object.entries(use.sizes)) {
       const step = Number(stepKey);
@@ -344,8 +346,13 @@ export function richClass(n: Names, preset: string): string {
 }
 
 const STRONG_EM_VARS = [
-  "strong-family", "strong-weight", "strong-variation",
-  "em-family", "em-style", "em-weight", "em-variation",
+  "strong-family",
+  "strong-weight",
+  "strong-variation",
+  "em-family",
+  "em-style",
+  "em-weight",
+  "em-variation",
 ];
 
 /**
@@ -380,7 +387,10 @@ function richCss(
     ],
     [":where(ul)", "list-style: disc; padding-inline-start: 1.5em;"],
     [":where(ol)", "list-style: decimal; padding-inline-start: 1.5em;"],
-    [":where(blockquote)", "border-inline-start: 3px solid currentColor; padding-inline-start: 1em; opacity: 0.8;"],
+    [
+      ":where(blockquote)",
+      "border-inline-start: 3px solid currentColor; padding-inline-start: 1em; opacity: 0.8;",
+    ],
   ];
   if (rc.headings) {
     for (const h of HEADINGS) {
@@ -488,7 +498,10 @@ export function generateMarkdown(cfg: TypesailConfig, styles = resolveStyles(cfg
   for (const [useName, use] of Object.entries(cfg.uses)) {
     lines.push(`## ${useName}`, "");
     if (use.purpose) lines.push(use.purpose, "");
-    lines.push("| Class | Size | Leading | Tracking | Weight | `<strong>` |", "|---|---|---|---|---|---|");
+    lines.push(
+      "| Class | Size | Leading | Tracking | Weight | `<strong>` |",
+      "|---|---|---|---|---|---|",
+    );
     for (const s of styles.filter((x) => x.use === useName)) {
       lines.push(
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.weightName} (${s.face.weight}) | ${s.strongName} (${s.strong.weight}) |`,
@@ -511,7 +524,9 @@ export function generateMarkdown(cfg: TypesailConfig, styles = resolveStyles(cfg
     );
     for (const [preset, rc] of presets) {
       const hs = rc.headings
-        ? Object.entries(rc.headings).map(([h, r]) => `${h}→${r}`).join(", ")
+        ? Object.entries(rc.headings)
+            .map(([h, r]) => `${h}→${r}`)
+            .join(", ")
         : "unstyled";
       lines.push(
         `| \`${richClass(n, preset)}\` | \`${n.cls(rc.base ?? cfg.default ?? "body-300")}\` | ${hs} | ${rc.gap ?? "1em"} | ${rc.plain ? "plain browser" : "context strong/em"} |`,
@@ -533,25 +548,42 @@ export function generateManifest(cfg: TypesailConfig, styles = resolveStyles(cfg
   };
 }
 
+/** Font utilities that a `type-*` style replaces, as tailwind-merge group ids. */
+const STYLE_CONFLICTS = [
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "leading",
+  "tracking",
+  "text-transform",
+];
+
 /**
- * A tailwind-merge config: `extendTailwindMerge(typesailMerge)`. Styles conflict with
- * each other and with raw font utilities. Each modifier and the rich presets get
- * their own groups, so they never knock out the style they sit beside.
+ * A tailwind-merge config for `extendTailwindMerge`. Styles conflict with each other
+ * and with raw font utilities. Rich presets conflict with each other, and each
+ * modifier is its own group, so neither knocks out the style it sits beside.
  */
-export function generateMergeModule(cfg: TypesailConfig, styles = resolveStyles(cfg)): string {
+export function mergeConfig(cfg: TypesailConfig, styles = resolveStyles(cfg)) {
   const m = generateManifest(cfg, styles);
-  const groups: Record<string, string[]> = { "typesail-style": m.styles, "typesail-rich": m.rich };
-  for (const mod of m.mods) groups[`typesail-${mod}`] = [mod];
+  const classGroups: Record<string, string[]> = {
+    "typesail-style": m.styles,
+    "typesail-rich": m.rich,
+  };
+  for (const mod of m.mods) classGroups[`typesail-${mod}`] = [mod];
+  return {
+    extend: {
+      classGroups,
+      conflictingClassGroups: { "typesail-style": STYLE_CONFLICTS } as Record<string, string[]>,
+    },
+  };
+}
+
+/** `typography.merge.js`: `extendTailwindMerge(typesailMerge)`. */
+export function generateMergeModule(cfg: TypesailConfig, styles = resolveStyles(cfg)): string {
   return [
     "// Generated by typesail from typography.config.ts. Do not edit.",
-    "export const typesailMerge = {",
-    "  extend: {",
-    `    classGroups: ${JSON.stringify(groups, null, 2).replace(/\n/g, "\n    ")},`,
-    "    conflictingClassGroups: {",
-    '      "typesail-style": ["font-family", "font-size", "font-weight", "font-style", "leading", "tracking", "text-transform"],',
-    "    },",
-    "  },",
-    "};",
+    `export const typesailMerge = ${JSON.stringify(mergeConfig(cfg, styles), null, 2)};`,
     "",
   ].join("\n");
 }

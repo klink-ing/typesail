@@ -1,0 +1,17 @@
+{
+  "name": "typesail-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "vp config"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=26.14.0"
+  },
+  "packageManager": "pnpm@12.26.0"
+}
