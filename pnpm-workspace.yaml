@@ -2,32 +2,37 @@ packages:
   - package
 
 catalog:
-  "@anolilab/semantic-release-pnpm": ^3.2.2
-  "@playwright/test": ^1.64.1
+  "@anolilab/semantic-release-pnpm": ^8.1.37
+  "@playwright/test": ^1.65.2
   "@semantic-release/commit-analyzer": ^13.0.1
-  "@semantic-release/github": ^11.0.1
-  "@semantic-release/release-notes-generator": ^14.0.3
+  "@semantic-release/github": ^12.0.11
+  "@semantic-release/release-notes-generator": ^14.1.1
   "@tailwindcss/cli": ^4.3.5
-  "@types/node": ^24
-  conventional-changelog-conventionalcommits: ^9.3.1
-  semantic-release: ^25.0.3
-  tailwind-merge: ^3.3.1
+  "@types/node": ^26.6.11
+  conventional-changelog-conventionalcommits: ^10.4.1
+  semantic-release: ^26.0.2
+  tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
-  typescript: ^5
+  typescript: ^7.0.2
   # Pinned as a pair: vite-plus expects this exact core.
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0
   vite-plus: 1.9.0
-  vitest: 5.0.3
+  vitest: 5.1.2
 
 catalogMode: prefer
 
+# @parcel/watcher only backs Tailwind's --watch, which tests don't use, and ships
+# prebuilt binaries. Same call as colander.
+allowBuilds:
+  "@parcel/watcher": false
+
 overrides:
-  "@vitest/expect": 5.0.3
-  "@vitest/mocker": 5.0.3
-  "@vitest/pretty-format": 5.0.3
-  "@vitest/snapshot": 5.0.3
-  "@vitest/spy": 5.0.3
-  "@vitest/utils": 5.0.3
+  "@vitest/expect": 5.1.2
+  "@vitest/mocker": 5.1.2
+  "@vitest/pretty-format": 5.1.2
+  "@vitest/snapshot": 5.1.2
+  "@vitest/spy": 5.1.2
+  "@vitest/utils": 5.1.2
   vite: "catalog:"
   vitest: "catalog:"
 
