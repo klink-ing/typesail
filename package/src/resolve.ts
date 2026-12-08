@@ -77,7 +77,8 @@ const BUILTIN_INLINE: Record<InlineName, PartV> = {
   link: { style: { color: "currentColor", textDecorationLine: "underline" } },
   code: { style: { fontFamily: "ui-monospace, monospace", fontSize: scale(0.9) } },
   small: { style: { fontSize: scale(0.8) } },
-  mark: { style: {} },
+  // The browser's own <mark> colors, so type-mod-mark looks like one.
+  mark: { style: { backgroundColor: "Mark", color: "MarkText" } },
   u: { style: {} },
 };
 
@@ -288,6 +289,9 @@ class Resolver {
     }));
     if (hasFace) {
       for (const p of FACE_PROPS) vars.push({ slug: kebab(p), sel: "", prop: kebab(p), camel: p });
+    }
+    if (kind === "mod" && !vars.length) {
+      throw new TypesailError(`${where}: sets nothing, so its class would do nothing`);
     }
     const seen = new Set<string>();
     for (const v of vars) {
@@ -564,7 +568,11 @@ export function resolveConfig(cfg: TypesailConfig): Model {
     }
     const useLayer = r.snippets.layer(rawUse, `uses.${useName}`);
     const sizes = keysOf(rawUse).sizes;
-    if (!isBlock(sizes)) throw new TypesailError(`uses.${useName}: needs sizes`);
+    if (!isBlock(sizes) || !Object.keys(sizes).length) {
+      throw new TypesailError(
+        `uses.${useName}: needs sizes; a use without them generates no classes`,
+      );
+    }
     const offers = (keysOf(rawUse).offers as WeightName[] | undefined) ?? [];
     for (const [stepKey, rawSize] of Object.entries(sizes)) {
       const step = Number(stepKey);

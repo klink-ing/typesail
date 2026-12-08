@@ -107,7 +107,7 @@ test("built-in inline defaults", async ({ page }) => {
     {
       uses: { body: { style: { fontFamily: "sans-serif" }, sizes: { 300: { fontSize: "16px" } } } },
     },
-    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code></p>`,
+    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code> <mark id="mk">x</mark> <span id="mm" class="type-mod-mark">x</span></p>`,
   );
   await expectStyles(page, {
     l: { color: "rgb(9, 9, 9)", textDecorationLine: "underline" },
@@ -115,6 +115,9 @@ test("built-in inline defaults", async ({ page }) => {
     i: { fontStyle: "italic", fontWeight: "400" },
     s: { fontSize: 12.8 },
     c: { fontSize: 14.4, fontFamily: "monospace" },
+    // type-mod-mark looks like the browser's <mark>.
+    mk: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
+    mm: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
   });
 });
 

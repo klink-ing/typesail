@@ -240,7 +240,7 @@ test("mods: style classes read shared properties through variables; later mods w
   // color isn't a style property here, so the reader applies it directly.
   assert.match(
     reader,
-    /color: var\(--type-x-loud-color, var\(--type-x-link-color, revert-layer\)\);/,
+    /color: var\(--type-x-loud-color, var\(--type-x-link-color, var\(--type-x-mark-color, revert-layer\)\)\);/,
   );
   assert.throws(() => resolveConfig(cfg({ body: body() }, { mods: { code: {} } })), /mod names/);
 });
@@ -367,6 +367,22 @@ test("the manifest records each mod's properties and parent-relative sizes", () 
   assert.deepEqual(tiny.parentRelativeSize, ["em"]);
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small2")!.parentRelativeSize, []);
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small")!.parentRelativeSize, []);
+});
+
+test("a custom mod that sets nothing and a use without sizes fail", () => {
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { mods: { caps: {} } })),
+    /mods\.caps: sets nothing, so its class would do nothing/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body(), title: body({ sizes: {} }) })),
+    /uses\.title: needs sizes; a use without them generates no classes/,
+  );
+  // Every built-in mod has a class, mark included.
+  const css = generateCss(cfg({ body: body() }));
+  for (const mod of ["strong", "em", "code", "small", "mark", "link"]) {
+    assert.include(css, `@utility type-mod-${mod} {`);
+  }
 });
 
 test("unknown inline elements and mods fail with the config path", () => {

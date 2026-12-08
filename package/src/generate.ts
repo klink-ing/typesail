@@ -141,7 +141,6 @@ function systemCss(m: Model): string[] {
 
   for (const mod of m.mods) {
     const info = m.parts.get(mod)!;
-    if (!info.vars.length) continue;
     out.push(
       `@utility ${modClass(n, mod)} {`,
       ...info.vars.map((pv) => `  ${v(`x-${mod}-${pv.slug}`)}: var(${v(`${mod}-${pv.slug}`)});`),

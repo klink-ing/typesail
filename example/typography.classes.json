@@ -63,7 +63,10 @@
     },
     {
       "class": "type-mod-mark",
-      "properties": [],
+      "properties": [
+        "background-color",
+        "color"
+      ],
       "parentRelativeSize": []
     },
     {

@@ -85,6 +85,7 @@ Page-default values (`initial` leaves the browser's own style):
 - `<link>`: color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`
 - `<code>`: font-family `ui-monospace, monospace`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
 - `<small>`: font-size `calc(var(--type-base, 1em) * 0.8)`
+- `<mark>`: background-color `Mark`, color `MarkText`
 - `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
 
 ## Rich text

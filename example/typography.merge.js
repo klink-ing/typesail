@@ -90,6 +90,10 @@ export const typesailMerge = {
       "typesail-type-mod-small": [
         "font-size"
       ],
+      "typesail-type-mod-mark": [
+        "bg-color",
+        "text-color"
+      ],
       "typesail-type-mod-link": [
         "text-color",
         "text-decoration",

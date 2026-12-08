@@ -22,6 +22,8 @@
 @property --type-x-code-padding { syntax: "*"; inherits: false; }
 @property --type-x-code-border-radius { syntax: "*"; inherits: false; }
 @property --type-x-small-font-size { syntax: "*"; inherits: false; }
+@property --type-x-mark-background-color { syntax: "*"; inherits: false; }
+@property --type-x-mark-color { syntax: "*"; inherits: false; }
 @property --type-x-link-color { syntax: "*"; inherits: false; }
 @property --type-x-link-text-decoration-line { syntax: "*"; inherits: false; }
 @property --type-x-link-text-underline-offset { syntax: "*"; inherits: false; }
@@ -37,6 +39,8 @@
     --type-link-text-underline-offset: 0.15em;
     --type-code-font-family: ui-monospace, monospace;
     --type-code-border-radius: 0.25em;
+    --type-mark-background-color: Mark;
+    --type-mark-color: MarkText;
     --type-caps-text-transform: uppercase;
   }
 
@@ -95,6 +99,11 @@
     font-size: var(--type-small-font-size, revert-layer);
   }
 
+  mark {
+    background-color: var(--type-mark-background-color, revert-layer);
+    color: var(--type-mark-color, revert-layer);
+  }
+
 }
 
 @utility type-mod-strong {
@@ -120,6 +129,11 @@
 
 @utility type-mod-small {
   --type-x-small-font-size: var(--type-small-font-size);
+}
+
+@utility type-mod-mark {
+  --type-x-mark-background-color: var(--type-mark-background-color);
+  --type-x-mark-color: var(--type-mark-color);
 }
 
 @utility type-mod-link {
@@ -619,9 +633,9 @@
 
 @layer components {
   :where([class*="type-mod-"]) {
-    background-color: var(--type-x-code-background-color, revert-layer);
+    background-color: var(--type-x-mark-background-color, var(--type-x-code-background-color, revert-layer));
     border-radius: var(--type-x-code-border-radius, revert-layer);
-    color: var(--type-x-link-color, revert-layer);
+    color: var(--type-x-link-color, var(--type-x-mark-color, revert-layer));
     --type-m-font-family: var(--type-x-code-font-family, var(--type-x-em-font-family, var(--type-x-strong-font-family)));
     font-family: var(--type-m-font-family, revert-layer);
     --type-m-font-size: var(--type-x-small-font-size, var(--type-x-code-font-size));
