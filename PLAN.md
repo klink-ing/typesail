@@ -11,13 +11,14 @@ every value (fonts, sizes, leading, tracking, weights). Fresh implementation; co
 fair to borrow from. Nothing is copied from housecat, housecat-www or planetris.
 
 Repo at `/Users/dev/localdev/typesail` (github.com/klink-ing/typesail), with
-tooling and release pipeline copied from squircle:
+tooling copied from squircle and releases on release-kit:
 
 - a pnpm workspace with a catalog, `vite-plus` and its core pinned as a pair
 - `vp run ready` checks formatting, lint, types and unit tests
 - `test:browser` runs Playwright in Chromium and WebKit
 - `vp pack` builds `dist/`
-- semantic-release runs with squircle's alpha/beta/main promotion flow
+- releases run on `klink-ing/release-kit` (pinned at v1.4.0): `main` publishes `@alpha`,
+  `beta` publishes `@beta` and `stable` publishes `@latest`, promoted with the `promote` label
 
 Tailwind v4 only.
 
