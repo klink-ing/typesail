@@ -8,7 +8,7 @@ workflows. `main` publishes `X.Y.Z-alpha.N` to `@alpha` on every `feat`/`fix`/`p
 PR. There is no `release.config.mjs`: the kit owns the config.
 
 **Status: pre-release.** Nothing is published yet, and the design is still settling (see
-`PLAN.md`). Open a promotion into `stable`, or a PR into it, only when asked: that is the first
+[#4](https://github.com/klink-ing/typesail/issues/4)). Open a promotion into `stable`, or a PR into it, only when asked: that is the first
 stable release.
 
 Before writing a PR title or description, opening a promotion or hotfix, or writing release
