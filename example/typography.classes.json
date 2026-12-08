@@ -1,0 +1,37 @@
+{
+  "styles": [
+    "type-body-100",
+    "type-body-100-medium",
+    "type-body-100-semibold",
+    "type-body-200",
+    "type-body-200-medium",
+    "type-body-200-semibold",
+    "type-body-300",
+    "type-body-300-medium",
+    "type-body-300-semibold",
+    "type-paragraph-200",
+    "type-paragraph-300",
+    "type-title-100",
+    "type-title-100-bold",
+    "type-title-200",
+    "type-title-200-bold",
+    "type-title-300",
+    "type-title-300-bold",
+    "type-title-400",
+    "type-title-400-bold",
+    "type-label-100",
+    "type-code-200"
+  ],
+  "mods": [
+    "type-mod-strong",
+    "type-mod-em"
+  ],
+  "rich": [
+    "type-rich-prose",
+    "type-rich-chat",
+    "type-rich-mail"
+  ],
+  "boundaries": [
+    "type-rich-none"
+  ]
+}

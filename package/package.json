@@ -1,0 +1,12 @@
+{
+  "name": "@klinking/typesail",
+  "version": "0.0.0",
+  "type": "module",
+  "description": "A shared typography system for Tailwind v4: per-context <b>/<i>, type-* utilities, prose, lint.",
+  "bin": { "typesail": "./bin/typesail.ts" },
+  "exports": {
+    ".": "./src/config.ts"
+  },
+  "scripts": { "test": "node --test 'test/*.test.ts'" },
+  "engines": { "node": ">=24" }
+}
