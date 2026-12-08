@@ -20,11 +20,69 @@
     "type-title-400",
     "type-title-400-bold",
     "type-label-100",
-    "type-code-200"
+    "type-code-200",
+    "type-code-300"
   ],
   "mods": [
-    "type-mod-strong",
-    "type-mod-em"
+    {
+      "class": "type-mod-strong",
+      "properties": [
+        "font-family",
+        "font-weight",
+        "font-variation-settings"
+      ],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-em",
+      "properties": [
+        "font-style",
+        "font-family",
+        "font-weight",
+        "font-variation-settings"
+      ],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-code",
+      "properties": [
+        "font-family",
+        "font-size",
+        "background-color",
+        "padding",
+        "border-radius"
+      ],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-small",
+      "properties": [
+        "font-size"
+      ],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-mark",
+      "properties": [],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-link",
+      "properties": [
+        "color",
+        "text-decoration-line",
+        "text-underline-offset"
+      ],
+      "parentRelativeSize": []
+    },
+    {
+      "class": "type-mod-caps",
+      "properties": [
+        "text-transform",
+        "letter-spacing"
+      ],
+      "parentRelativeSize": []
+    }
   ],
   "rich": [
     "type-rich-prose",
@@ -33,5 +91,6 @@
   ],
   "boundaries": [
     "type-rich-none"
-  ]
+  ],
+  "legacy": {}
 }

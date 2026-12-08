@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import example from "../../../example/typography.config";
-import type { TypesailConfig } from "../../src/config";
+import example from "../../../example/typography.config.ts";
+import { keep, type TypesailConfig } from "../../src/config";
 import { generateCss } from "../../src/generate";
 
 const pkg = path.resolve(import.meta.dirname, "../..");
@@ -32,54 +32,29 @@ async function load(page: Page, name: string, cfg: TypesailConfig, html: string)
   );
 }
 
-type Styles = Record<
-  string,
-  Partial<
-    Record<
-      | "fontWeight"
-      | "fontStyle"
-      | "fontSize"
-      | "letterSpacing"
-      | "textTransform"
-      | "textDecorationLine"
-      | "listStyleType"
-      | "fontFamily",
-      string | number
-    >
-  >
->;
+type Styles = Record<string, Record<string, string | number>>;
 
 /** Compares computed styles; numbers are px and allow rounding differences between engines. */
 async function expectStyles(page: Page, expected: Styles) {
-  const actual = await page.evaluate((ids) => {
+  const actual = await page.evaluate((want) => {
     const out: Record<string, Record<string, string>> = {};
-    for (const id of ids) {
+    for (const [id, props] of Object.entries(want)) {
       const cs = getComputedStyle(document.getElementById(id)!);
-      out[id] = Object.fromEntries(
-        [
-          "fontWeight",
-          "fontStyle",
-          "fontSize",
-          "letterSpacing",
-          "textTransform",
-          "textDecorationLine",
-          "listStyleType",
-          "fontFamily",
-        ].map((k) => [k, cs[k as never] as string]),
-      );
+      out[id] = Object.fromEntries(Object.keys(props).map((k) => [k, cs[k as never] as string]));
     }
     return out;
-  }, Object.keys(expected));
+  }, expected);
   for (const [id, props] of Object.entries(expected)) {
     for (const [prop, want] of Object.entries(props)) {
       const got = actual[id]![prop]!;
-      if (typeof want === "number") expect(parseFloat(got), `${id} ${prop}`).toBeCloseTo(want, 0);
-      else expect(got, `${id} ${prop}`).toContain(want);
+      if (typeof want === "number") {
+        expect(got === "normal" ? 0 : parseFloat(got), `${id} ${prop}`).toBeCloseTo(want, 0);
+      } else expect(got, `${id} ${prop}`).toContain(want);
     }
   }
 }
 
-test("inline elements, styles and modifiers", async ({ page }) => {
+test("inline elements, styles and mods (example config)", async ({ page }) => {
   await load(
     page,
     "inline",
@@ -92,7 +67,9 @@ test("inline elements, styles and modifiers", async ({ page }) => {
 <div class="type-body-300-semibold"><span id="noleak" class="type-body-300">child</span></div>
 <div class="type-title-300 type-mod-strong"><span id="inherit">inherits</span></div>
 <span id="me" class="type-mod-em">it</span>
-<div class="type-title-400-bold" id="t4b">t</div>`,
+<span id="se" class="type-mod-strong type-mod-em">both</span>
+<div class="type-title-400-bold" id="t4b">t</div>
+<pre><code id="pre">block</code></pre>`,
   );
   await expectStyles(page, {
     p1: { fontWeight: "400" },
@@ -108,14 +85,129 @@ test("inline elements, styles and modifiers", async ({ page }) => {
     i3: { fontStyle: "italic" },
     lb: { textTransform: "uppercase" },
     i4: { fontStyle: "normal" },
-    // Modifiers work in either class order, and don't leak into children with their own style.
+    // Mods work in either class order, and don't leak into children with their own style.
     ms1: { fontWeight: "500" },
     ms2: { fontWeight: "500" },
     noleak: { fontWeight: "400" },
     inherit: { fontWeight: "700" },
     me: { fontStyle: "italic" },
+    // em leaves weight alone, so strong + em is bold italic.
+    se: { fontWeight: "500", fontStyle: "italic" },
     // Fluid size at a 1280px viewport, and per-weight tracking.
     t4b: { fontWeight: "700", fontSize: 48, letterSpacing: -1.44 },
+    // Code blocks aren't inline code.
+    pre: { paddingLeft: 0 },
+  });
+});
+
+test("built-in inline defaults", async ({ page }) => {
+  await load(
+    page,
+    "builtin",
+    {
+      uses: { body: { style: { fontFamily: "sans-serif" }, sizes: { 300: { fontSize: "16px" } } } },
+    },
+    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code></p>`,
+  );
+  await expectStyles(page, {
+    l: { color: "rgb(9, 9, 9)", textDecorationLine: "underline" },
+    b: { fontWeight: "700" },
+    i: { fontStyle: "italic", fontWeight: "400" },
+    s: { fontSize: 12.8 },
+    c: { fontSize: 14.4, fontFamily: "monospace" },
+  });
+});
+
+/** A config with concrete values, to check each rule's result exactly. */
+const system: TypesailConfig = {
+  inline: { code: { backgroundColor: "rgb(1, 2, 3)" }, link: { color: "rgb(0, 0, 255)" } },
+  mods: {
+    caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
+    wide: { letterSpacing: "0.2em", backgroundColor: "rgb(7, 8, 9)" },
+  },
+  rich: {
+    chat: { base: "body-300", headings: false, inline: { link: { color: "currentColor" } } },
+  },
+  uses: {
+    body: {
+      style: { fontFamily: "sans-serif" },
+      inline: { strong: { face: "medium" } },
+      sizes: { 300: { fontSize: "16px", lineHeight: 1.5 } },
+    },
+    title: {
+      style: { fontFamily: "sans-serif" },
+      face: "semibold",
+      mods: { caps: { letterSpacing: "0.1em" } },
+      sizes: { 300: { fontSize: "24px" } },
+    },
+    plain: {
+      style: { fontFamily: "sans-serif" },
+      inline: { code: { backgroundColor: "rgb(4, 5, 6)" } },
+      sizes: { 300: { fontSize: "20px" } },
+    },
+    bare: {
+      style: { fontFamily: "sans-serif" },
+      inline: { code: { backgroundColor: keep } },
+      mods: { caps: { letterSpacing: keep } },
+      sizes: { 300: { fontSize: "18px", letterSpacing: "1px" } },
+    },
+  },
+};
+
+test("mods: sizes, precedence, keep, and no leaks between contexts", async ({ page }) => {
+  await load(
+    page,
+    "mods",
+    system,
+    `<p class="type-body-300"><span id="sm1" class="type-mod-small">x</span></p>
+<p id="sm2" class="type-body-300 type-mod-small">x</p>
+<p id="sm3" class="type-mod-small type-body-300">x</p>
+<p class="type-body-300"><span style="font-size: 2em"><small id="sm4">x</small><span id="sm5" class="type-mod-small">x</span></span></p>
+<h2 id="cap1" class="type-title-300 type-mod-caps">x</h2>
+<p class="type-body-300"><span id="cap2" class="type-mod-caps">x</span></p>
+<p class="type-body-300"><span id="tw1" class="type-mod-caps tracking-wide">x</span><span id="tw2" class="tracking-wide type-mod-caps">x</span></p>
+<p class="type-body-300"><span id="ov1" class="type-mod-caps type-mod-wide">x</span><span id="ov2" class="type-mod-wide type-mod-caps">x</span></p>
+<span class="type-mod-caps"><span id="reset" class="type-body-300">x</span><b id="capb">x</b></span>
+<p id="kp" class="type-bare-300 type-mod-caps">x</p>
+<div class="type-plain-300"><code id="pc">x</code><span class="type-body-300"><code id="leak">x</code></span></div>
+<div class="type-bare-300"><code id="kc">x</code></div>
+<p class="type-body-300"><a id="a1" href="#">x</a><span id="ml" class="type-mod-link">x</span><code id="cc" class="type-mod-caps">x</code></p>
+<div class="type-rich-chat" style="color: rgb(9, 9, 9)"><a id="ca" href="#">x</a><span class="type-body-300"><a id="cb" href="#">x</a></span></div>`,
+  );
+  await expectStyles(page, {
+    // scale(0.8) is 80% of the active style, in either class order.
+    sm1: { fontSize: 12.8 },
+    sm2: { fontSize: 12.8 },
+    sm3: { fontSize: 12.8 },
+    // …even inside a bigger span: base is the nearest style, not the parent.
+    sm4: { fontSize: 12.8 },
+    sm5: { fontSize: 12.8 },
+    // Per-use mod values.
+    cap1: { textTransform: "uppercase", letterSpacing: 2.4 },
+    cap2: { textTransform: "uppercase", letterSpacing: 0.8 },
+    // Plain Tailwind utilities beat mods, whatever the order.
+    tw1: { letterSpacing: 0.4, textTransform: "uppercase" },
+    tw2: { letterSpacing: 0.4 },
+    // The mod declared later wins where two overlap, whatever the class order.
+    ov1: { letterSpacing: 3.2, textTransform: "uppercase", backgroundColor: "rgb(7, 8, 9)" },
+    ov2: { letterSpacing: 3.2 },
+    // A nested style class resets type properties; unclassed text inherits the mod.
+    reset: { textTransform: "none", letterSpacing: 0 },
+    capb: { textTransform: "uppercase" },
+    // keep: the style's own tracking stays.
+    kp: { letterSpacing: 1, textTransform: "uppercase" },
+    // Per-context inline values, written on every style so they don't leak.
+    pc: { backgroundColor: "rgb(4, 5, 6)" },
+    leak: { backgroundColor: "rgb(1, 2, 3)" },
+    // keep on an inline element: the browser's own style.
+    kc: { backgroundColor: "rgba(0, 0, 0, 0)" },
+    a1: { color: "rgb(0, 0, 255)" },
+    ml: { color: "rgb(0, 0, 255)" },
+    // A mod on an element styled in the base layer keeps the rest of that styling.
+    cc: { backgroundColor: "rgb(1, 2, 3)", textTransform: "uppercase" },
+    // A rich preset's inline values, reset by a style inside it.
+    ca: { color: "rgb(9, 9, 9)" },
+    cb: { color: "rgb(0, 0, 255)" },
   });
 });
 
@@ -125,7 +217,7 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     "rich",
     example,
     `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul></article>
-<article class="type-rich-mail"><p>para <b id="mb">b</b></p></article>
+<article class="type-rich-mail"><p>para <b id="mb">b</b> <i id="mi">i</i></p></article>
 <article class="type-rich-prose type-body-100" id="ov"><h1 id="ovh" class="type-title-100">small h1</h1><p id="ovp">p</p></article>
 <article class="type-rich-prose [&_h1]:type-title-200"><h1 id="arb">h1</h1></article>`,
   );
@@ -133,8 +225,9 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     ph1: { fontWeight: "600", fontSize: 48 },
     pb: { fontWeight: "600" },
     pul: { listStyleType: "disc" },
-    // plain: browser bolder from 400.
+    // plain: browser bolder from 400, and italic.
     mb: { fontWeight: "700" },
+    mi: { fontStyle: "italic" },
     ov: { fontSize: 12 },
     ovh: { fontSize: 16, fontWeight: "600" },
     ovp: { fontSize: 12 },

@@ -1,6 +1,6 @@
 import { extendTailwindMerge } from "tailwind-merge";
 import { expect, test } from "vitest";
-import example from "../../example/typography.config";
+import example from "../../example/typography.config.ts";
 import { mergeConfig } from "./generate";
 
 const twMerge = extendTailwindMerge<string>(mergeConfig(example));
@@ -13,20 +13,24 @@ test.each([
   ],
   ["styles replace each other", "type-body-300 type-title-200", "type-title-200"],
   ["weight variants are styles too", "type-title-300 type-title-300-bold", "type-title-300-bold"],
+  ["mods sit beside a style", "type-body-300 type-mod-strong", "type-body-300 type-mod-strong"],
+  ["a later style keeps the mod", "type-mod-strong type-body-300", "type-mod-strong type-body-300"],
+  ["mods don't replace each other", "type-mod-strong type-mod-em", "type-mod-strong type-mod-em"],
+  ["custom mods don't replace built-ins", "type-mod-em type-mod-caps", "type-mod-em type-mod-caps"],
   [
-    "modifiers sit beside a style",
-    "type-body-300 type-mod-strong",
-    "type-body-300 type-mod-strong",
+    "a later mod removes earlier utilities for its properties",
+    "tracking-wide uppercase text-red-500 type-mod-caps",
+    "text-red-500 type-mod-caps",
   ],
   [
-    "a later style keeps the modifier",
-    "type-mod-strong type-body-300",
-    "type-mod-strong type-body-300",
+    "a later utility keeps the mod, and wins for its own property",
+    "type-mod-caps tracking-wide",
+    "type-mod-caps tracking-wide",
   ],
   [
-    "modifiers don't replace each other",
-    "type-mod-strong type-mod-em",
-    "type-mod-strong type-mod-em",
+    "the code mod removes earlier backgrounds and padding",
+    "bg-red-500 px-2 type-mod-code",
+    "type-mod-code",
   ],
   [
     "a style overrides a rich preset's base without removing it",

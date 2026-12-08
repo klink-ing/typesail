@@ -192,6 +192,9 @@ catalogs:
     '@types/node':
       specifier: ^26.6.11
       version: 26.6.11
+    csstype:
+      specifier: ^3.2.4
+      version: 3.2.4
     tailwind-merge:
       specifier: ^3.7.3
       version: 3.7.3
@@ -227,6 +230,10 @@ importers:
         version: 1.9.0(@types/node@26.6.11)(@vitest/ui@5.1.2)(jiti@2.7.0)(playwright@1.65.2)(typescript@7.0.2)
 
   package:
+    dependencies:
+      csstype:
+        specifier: 'catalog:'
+        version: 3.2.4
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -1133,6 +1140,9 @@ packages:
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
+
+  csstype@3.2.4:
+    resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
 
   dequal@2.0.3:
     resolution: {integrity: sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA==}
@@ -2057,6 +2067,8 @@ snapshots:
   chai@6.3.0: {}
 
   convert-source-map@2.0.0: {}
+
+  csstype@3.2.4: {}
 
   dequal@2.0.3: {}
 

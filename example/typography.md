@@ -3,38 +3,36 @@
 
 Page default: `type-body-300`.
 
-Modifiers adjust whichever style is active: `type-mod-strong` and `type-mod-em` apply that context's `<strong>` and `<em>` look without the tag.
-
 ## body
 
 UI text: controls, lists, table cells.
 
-| Class | Size | Leading | Tracking | Weight | `<strong>` |
+| Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-body-100` | `var(--text-xs)` | 1.4 | 0em | regular (400) | medium (500) |
-| `type-body-100-medium` | `var(--text-xs)` | 1.4 | 0em | medium (500) | semibold (600) |
-| `type-body-100-semibold` | `var(--text-xs)` | 1.4 | 0em | semibold (600) | bold (700) |
-| `type-body-200` | `var(--text-sm)` | 1.45 | 0em | regular (400) | medium (500) |
-| `type-body-200-medium` | `var(--text-sm)` | 1.45 | 0em | medium (500) | semibold (600) |
-| `type-body-200-semibold` | `var(--text-sm)` | 1.45 | 0em | semibold (600) | bold (700) |
-| `type-body-300` | `var(--text-base)` | 1.5 | 0em | regular (400) | medium (500) |
-| `type-body-300-medium` | `var(--text-base)` | 1.5 | 0em | medium (500) | semibold (600) |
-| `type-body-300-semibold` | `var(--text-base)` | 1.5 | 0em | semibold (600) | bold (700) |
+| `type-body-100` | `var(--text-xs)` | 1.4 | normal | regular (400) | medium (500) |
+| `type-body-100-medium` | `var(--text-xs)` | 1.4 | normal | medium (500) | bold (700) |
+| `type-body-100-semibold` | `var(--text-xs)` | 1.4 | normal | semibold (600) | bold (700) |
+| `type-body-200` | `var(--text-sm)` | 1.45 | normal | regular (400) | medium (500) |
+| `type-body-200-medium` | `var(--text-sm)` | 1.45 | normal | medium (500) | bold (700) |
+| `type-body-200-semibold` | `var(--text-sm)` | 1.45 | normal | semibold (600) | bold (700) |
+| `type-body-300` | `var(--text-base)` | 1.5 | normal | regular (400) | medium (500) |
+| `type-body-300-medium` | `var(--text-base)` | 1.5 | normal | medium (500) | bold (700) |
+| `type-body-300-semibold` | `var(--text-base)` | 1.5 | normal | semibold (600) | bold (700) |
 
 ## paragraph
 
 Long-form reading text.
 
-| Class | Size | Leading | Tracking | Weight | `<strong>` |
+| Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-paragraph-200` | `var(--text-sm)` | 1.625 | 0em | regular (400) | semibold (600) |
-| `type-paragraph-300` | `var(--text-base)` | 1.75 | 0em | regular (400) | semibold (600) |
+| `type-paragraph-200` | `var(--text-sm)` | 1.625 | normal | regular (400) | semibold (600) |
+| `type-paragraph-300` | `var(--text-base)` | 1.75 | normal | regular (400) | semibold (600) |
 
 ## title
 
 Titles of pages, dialogs, cards and sections.
 
-| Class | Size | Leading | Tracking | Weight | `<strong>` |
+| Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
 | `type-title-100` | `var(--text-base)` | 1.25 | -0.01em | semibold (600) | bold (700) |
 | `type-title-100-bold` | `var(--text-base)` | 1.25 | -0.01em | bold (700) | xbold (800) |
@@ -45,27 +43,55 @@ Titles of pages, dialogs, cards and sections.
 | `type-title-400` | `clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem)` | 1.1 | -0.025em | semibold (600) | bold (700) |
 | `type-title-400-bold` | `clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem)` | 1.1 | -0.03em | bold (700) | xbold (800) |
 
+Inline elements and mods that differ from the page default:
+
+- `caps-letter-spacing`: `0.08em`
+
 ## label
 
 Small uppercase labels and eyebrows.
 
-| Class | Size | Leading | Tracking | Weight | `<strong>` |
+| Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
 | `type-label-100` | `var(--text-xs)` | 1.3 | 0.05em | semibold (600) | bold (700) |
 
+Inline elements and mods that differ from the page default:
+
+- `em-font-style`: `normal`
+
 ## code
 
-Code blocks and monospace UI.
+Code blocks and other monospaced text.
 
-| Class | Size | Leading | Tracking | Weight | `<strong>` |
+| Class | Size | Leading | Tracking | Face | `<strong>` |
 |---|---|---|---|---|---|
-| `type-code-200` | `0.8125rem` | 1.6 | 0em | regular (400) | semibold (600) |
+| `type-code-200` | `var(--text-sm)` | 1.6 | normal | regular (400) | bold (700) |
+| `type-code-300` | `var(--text-base)` | 1.6 | normal | regular (400) | bold (700) |
+
+Inline elements and mods that differ from the page default:
+
+- `code-font-size`: `calc(var(--type-base, 1em) * 1)`
+- `code-background-color`: `transparent`
+- `code-padding`: `0`
+
+## Inline elements and mods
+
+Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-caps`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+
+Page-default values (`initial` leaves the browser's own style):
+
+- `<strong>`: font-family `var(--font-sans)`, font-weight `500`, font-variation-settings `normal`
+- `<em>`: font-style `italic`, font-family `initial`, font-weight `initial`, font-variation-settings `initial`
+- `<link>`: color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`
+- `<code>`: font-family `ui-monospace, monospace`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
+- `<small>`: font-size `calc(var(--type-base, 1em) * 0.8)`
+- `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
 
 ## Rich text
 
 Rich-text presets style rendered markdown or HTML: what Tailwind's typography plugin calls "prose". Each sets a base style and styles the elements inside it. Any `type-*` class wins over a preset, whether it's on the container, on a child, or applied through a `[&_h1]:` variant. Presets stop at a `type-rich-none` boundary and at other presets nested inside them.
 
-| Class | Base | Headings | Gap | `<b>`/`<i>` |
+| Class | Base | Headings | Block spacing | `<b>`/`<i>` |
 |---|---|---|---|---|
 | `type-rich-prose` | `type-paragraph-300` | h1→title-400, h2→title-300, h3→title-200, h4→title-100 | 1em | context strong/em |
 | `type-rich-chat` | `type-body-200` | unstyled | 0.5em | context strong/em |

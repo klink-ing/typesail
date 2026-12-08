@@ -7,7 +7,7 @@ import {
   generateManifest,
   generateMarkdown,
   generateMergeModule,
-  resolveStyles,
+  resolveConfig,
   TypesailError,
 } from "./generate";
 
@@ -27,15 +27,16 @@ const out = path.resolve(flag("out", path.dirname(configPath)));
 const cfg = (await import(pathToFileURL(configPath).href)).default;
 
 try {
-  const styles = resolveStyles(cfg);
+  const model = resolveConfig(cfg);
   const files: Record<string, string> = {
-    "typography.css": generateCss(cfg, styles),
-    "typography.md": generateMarkdown(cfg, styles),
-    "typography.classes.json": JSON.stringify(generateManifest(cfg, styles), null, 2) + "\n",
-    "typography.merge.js": generateMergeModule(cfg, styles),
+    "typography.css": generateCss(cfg, model),
+    "typography.md": generateMarkdown(cfg, model),
+    "typography.classes.json": JSON.stringify(generateManifest(cfg, model), null, 2) + "\n",
+    "typography.merge.js": generateMergeModule(cfg, model),
   };
   for (const [name, body] of Object.entries(files)) writeFileSync(path.join(out, name), body);
-  console.log(`typesail: ${styles.length} styles → ${Object.keys(files).join(", ")}`);
+  for (const w of model.warnings) console.warn(`typesail: warning: ${w}`);
+  console.log(`typesail: ${model.styles.length} styles → ${Object.keys(files).join(", ")}`);
 } catch (e) {
   if (e instanceof TypesailError) {
     console.error(`typesail: ${e.message}`);

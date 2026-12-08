@@ -93,9 +93,12 @@ surfaces) exists to test the abstraction.
   leaves weight and family alone unless configured.
 - The top level fixes each element's property set; built-in defaults are part of it.
   Overrides change values or say `keep`. A property outside the set is an error.
-- Built-in defaults: strong `bolder`, em `italic`, link `color: inherit` and
+- Built-in defaults: strong `bolder`, em `italic`, link `color: currentColor` and
   underline, code `ui-monospace, monospace` at `scale(0.9)`, small `scale(0.8)`.
   `keep` falls back to these, or to the browser's own styles.
+- Inline and mod values travel in variables, so CSS-wide keywords (`inherit`,
+  `initial`, `unset`, `revert`, `revert-layer`) would apply to the variable. The
+  generator rejects them and points to `keep`, `currentColor` or `1em`.
 - Variables: any variable that some style overrides, or that refers to `base`, is
   written by every style, the `html` default and every rich preset. Variables nobody
   overrides go on `:root` once. CSS variables inherit through the DOM, not through the

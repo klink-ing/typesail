@@ -31,6 +31,9 @@
   "scripts": {
     "prepublishOnly": "vp run build"
   },
+  "dependencies": {
+    "csstype": "catalog:"
+  },
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@tailwindcss/cli": "catalog:",
