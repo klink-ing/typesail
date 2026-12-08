@@ -101,17 +101,18 @@ Inline elements and mods that differ from the page default:
 
 ## Inline elements and mods
 
-Mods apply a context's look without the tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-code`, `type-mod-small`, `type-mod-mark`, `type-mod-link`, `type-mod-u`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+Inline elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
 
 Page-default values (`initial` leaves the browser's own style):
 
-- `<strong>`: font-family `var(--font-sans)`, font-weight `500`, font-variation-settings `normal`
-- `<em>`: font-style `italic`, font-family `initial`, font-weight `initial`, font-variation-settings `initial`
-- `<link>`: color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`, text-decoration-color `color-mix(in oklab, currentColor 40%, transparent)`, &:hover text-decoration-color `currentColor`
-- `<code>`: font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
-- `<small>`: font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
-- `<mark>`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
-- `<u>`: text-decoration-line `underline`, text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
+- `strong` (`b`, `strong`; `type-mod-strong`): font-family `var(--font-sans)`, font-weight `500`, font-variation-settings `normal`
+- `em` (`i`, `em`; `type-mod-em`): font-style `italic`, font-family `initial`, font-weight `initial`, font-variation-settings `initial`
+- `link` (`a`; `type-mod-link`): color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`, text-decoration-color `color-mix(in oklab, currentColor 40%, transparent)`, &:hover text-decoration-color `currentColor`
+- `code` (`code:not(pre *)`, `samp:not(pre *)`; `type-mod-code`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
+- `kbd` (`kbd:not(pre *)`; `type-mod-kbd`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.85)`, padding `0.1em 0.35em`, border `1px solid color-mix(in oklab, currentColor 30%, transparent)`, border-bottom-width `2px`, border-radius `0.3em`
+- `small` (`small`; `type-mod-small`): font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
+- `u` (`u`): text-decoration-line `underline`, text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
+- `type-mod-mark`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
 - `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
 - `type-mod-quiet`: color `var(--color-gray-500)`, &:hover color `currentColor`
 

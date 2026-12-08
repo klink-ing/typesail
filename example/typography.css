@@ -16,22 +16,25 @@
 @property --type-x-em-font-family { syntax: "*"; inherits: false; }
 @property --type-x-em-font-weight { syntax: "*"; inherits: false; }
 @property --type-x-em-font-variation-settings { syntax: "*"; inherits: false; }
-@property --type-x-code-font-family { syntax: "*"; inherits: false; }
-@property --type-x-code-font-size { syntax: "*"; inherits: false; }
-@property --type-x-code-background-color { syntax: "*"; inherits: false; }
-@property --type-x-code-padding { syntax: "*"; inherits: false; }
-@property --type-x-code-border-radius { syntax: "*"; inherits: false; }
-@property --type-x-small-font-size { syntax: "*"; inherits: false; }
-@property --type-x-mark-background-color { syntax: "*"; inherits: false; }
-@property --type-x-mark-color { syntax: "*"; inherits: false; }
 @property --type-x-link-color { syntax: "*"; inherits: false; }
 @property --type-x-link-text-decoration-line { syntax: "*"; inherits: false; }
 @property --type-x-link-text-underline-offset { syntax: "*"; inherits: false; }
 @property --type-x-link-text-decoration-color { syntax: "*"; inherits: false; }
 @property --type-x-link-hover-text-decoration-color { syntax: "*"; inherits: false; }
-@property --type-x-u-text-decoration-line { syntax: "*"; inherits: false; }
-@property --type-x-u-text-decoration-style { syntax: "*"; inherits: false; }
-@property --type-x-u-text-decoration-color { syntax: "*"; inherits: false; }
+@property --type-x-code-font-family { syntax: "*"; inherits: false; }
+@property --type-x-code-font-size { syntax: "*"; inherits: false; }
+@property --type-x-code-background-color { syntax: "*"; inherits: false; }
+@property --type-x-code-padding { syntax: "*"; inherits: false; }
+@property --type-x-code-border-radius { syntax: "*"; inherits: false; }
+@property --type-x-kbd-font-family { syntax: "*"; inherits: false; }
+@property --type-x-kbd-font-size { syntax: "*"; inherits: false; }
+@property --type-x-kbd-padding { syntax: "*"; inherits: false; }
+@property --type-x-kbd-border { syntax: "*"; inherits: false; }
+@property --type-x-kbd-border-bottom-width { syntax: "*"; inherits: false; }
+@property --type-x-kbd-border-radius { syntax: "*"; inherits: false; }
+@property --type-x-small-font-size { syntax: "*"; inherits: false; }
+@property --type-x-mark-background-color { syntax: "*"; inherits: false; }
+@property --type-x-mark-color { syntax: "*"; inherits: false; }
 @property --type-x-caps-text-transform { syntax: "*"; inherits: false; }
 @property --type-x-caps-letter-spacing { syntax: "*"; inherits: false; }
 @property --type-x-quiet-color { syntax: "*"; inherits: false; }
@@ -51,11 +54,16 @@
     --type-link-text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
     --type-link-hover-text-decoration-color: currentColor;
     --type-code-font-family: var(--font-mono);
-    --type-mark-background-color: var(--color-yellow-200);
-    --type-mark-color: var(--color-yellow-950);
+    --type-kbd-font-family: var(--font-mono);
+    --type-kbd-padding: 0.1em 0.35em;
+    --type-kbd-border: 1px solid color-mix(in oklab, currentColor 30%, transparent);
+    --type-kbd-border-bottom-width: 2px;
+    --type-kbd-border-radius: 0.3em;
     --type-u-text-decoration-line: underline;
     --type-u-text-decoration-style: wavy;
     --type-u-text-decoration-color: var(--color-red-500);
+    --type-mark-background-color: var(--color-yellow-200);
+    --type-mark-color: var(--color-yellow-950);
     --type-caps-text-transform: uppercase;
     --type-quiet-color: var(--color-gray-500);
     --type-quiet-hover-color: currentColor;
@@ -83,6 +91,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
@@ -113,7 +122,8 @@
     text-decoration-color: var(--type-link-hover-text-decoration-color, revert-layer);
   }
 
-  :where(code, kbd, samp):not(pre *) {
+  code:not(pre *),
+  samp:not(pre *) {
     font-family: var(--type-code-font-family, revert-layer);
     font-size: var(--type-code-font-size, revert-layer);
     background-color: var(--type-code-background-color, revert-layer);
@@ -121,13 +131,17 @@
     border-radius: var(--type-code-border-radius, revert-layer);
   }
 
-  small {
-    font-size: var(--type-small-font-size, revert-layer);
+  kbd:not(pre *) {
+    font-family: var(--type-kbd-font-family, revert-layer);
+    font-size: var(--type-kbd-font-size, revert-layer);
+    padding: var(--type-kbd-padding, revert-layer);
+    border: var(--type-kbd-border, revert-layer);
+    border-bottom-width: var(--type-kbd-border-bottom-width, revert-layer);
+    border-radius: var(--type-kbd-border-radius, revert-layer);
   }
 
-  mark {
-    background-color: var(--type-mark-background-color, revert-layer);
-    color: var(--type-mark-color, revert-layer);
+  small {
+    font-size: var(--type-small-font-size, revert-layer);
   }
 
   u {
@@ -151,12 +165,29 @@
   --type-x-em-font-variation-settings: var(--type-em-font-variation-settings);
 }
 
+@utility type-mod-link {
+  --type-x-link-color: var(--type-link-color);
+  --type-x-link-text-decoration-line: var(--type-link-text-decoration-line);
+  --type-x-link-text-underline-offset: var(--type-link-text-underline-offset);
+  --type-x-link-text-decoration-color: var(--type-link-text-decoration-color);
+  --type-x-link-hover-text-decoration-color: var(--type-link-hover-text-decoration-color);
+}
+
 @utility type-mod-code {
   --type-x-code-font-family: var(--type-code-font-family);
   --type-x-code-font-size: var(--type-code-font-size);
   --type-x-code-background-color: var(--type-code-background-color);
   --type-x-code-padding: var(--type-code-padding);
   --type-x-code-border-radius: var(--type-code-border-radius);
+}
+
+@utility type-mod-kbd {
+  --type-x-kbd-font-family: var(--type-kbd-font-family);
+  --type-x-kbd-font-size: var(--type-kbd-font-size);
+  --type-x-kbd-padding: var(--type-kbd-padding);
+  --type-x-kbd-border: var(--type-kbd-border);
+  --type-x-kbd-border-bottom-width: var(--type-kbd-border-bottom-width);
+  --type-x-kbd-border-radius: var(--type-kbd-border-radius);
 }
 
 @utility type-mod-small {
@@ -166,20 +197,6 @@
 @utility type-mod-mark {
   --type-x-mark-background-color: var(--type-mark-background-color);
   --type-x-mark-color: var(--type-mark-color);
-}
-
-@utility type-mod-link {
-  --type-x-link-color: var(--type-link-color);
-  --type-x-link-text-decoration-line: var(--type-link-text-decoration-line);
-  --type-x-link-text-underline-offset: var(--type-link-text-underline-offset);
-  --type-x-link-text-decoration-color: var(--type-link-text-decoration-color);
-  --type-x-link-hover-text-decoration-color: var(--type-link-hover-text-decoration-color);
-}
-
-@utility type-mod-u {
-  --type-x-u-text-decoration-line: var(--type-u-text-decoration-line);
-  --type-x-u-text-decoration-style: var(--type-u-text-decoration-style);
-  --type-x-u-text-decoration-color: var(--type-u-text-decoration-color);
 }
 
 @utility type-mod-caps {
@@ -214,6 +231,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -240,6 +258,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -266,6 +285,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -292,6 +312,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -318,6 +339,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -344,6 +366,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -370,6 +393,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -396,6 +420,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -422,6 +447,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -449,6 +475,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -476,6 +503,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
 }
@@ -503,6 +531,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -530,6 +559,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -557,6 +587,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -584,6 +615,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -611,6 +643,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -638,6 +671,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -665,6 +699,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.12em;
 }
@@ -692,6 +727,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.12em;
 }
@@ -719,6 +755,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -746,6 +783,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -772,6 +810,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: initial;
 }
@@ -798,6 +837,7 @@
   --type-code-background-color: initial;
   --type-code-padding: initial;
   --type-code-border-radius: initial;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
   &::selection {
@@ -827,6 +867,7 @@
   --type-code-background-color: initial;
   --type-code-padding: initial;
   --type-code-border-radius: initial;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.05em;
   &::selection {
@@ -857,6 +898,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -884,6 +926,7 @@
   --type-code-background-color: var(--color-muted);
   --type-code-padding: 0.1em 0.3em;
   --type-code-border-radius: 0.25em;
+  --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
   --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
   --type-caps-letter-spacing: 0.08em;
 }
@@ -891,11 +934,13 @@
 @layer components {
   :where([class*="type-mod-"]) {
     background-color: var(--type-x-mark-background-color, var(--type-x-code-background-color, revert-layer));
-    border-radius: var(--type-x-code-border-radius, revert-layer);
-    color: var(--type-x-quiet-color, var(--type-x-link-color, var(--type-x-mark-color, revert-layer)));
-    --type-m-font-family: var(--type-x-code-font-family, var(--type-x-em-font-family, var(--type-x-strong-font-family)));
+    border: var(--type-x-kbd-border, revert-layer);
+    border-bottom-width: var(--type-x-kbd-border-bottom-width, revert-layer);
+    border-radius: var(--type-x-kbd-border-radius, var(--type-x-code-border-radius, revert-layer));
+    color: var(--type-x-quiet-color, var(--type-x-mark-color, var(--type-x-link-color, revert-layer)));
+    --type-m-font-family: var(--type-x-kbd-font-family, var(--type-x-code-font-family, var(--type-x-em-font-family, var(--type-x-strong-font-family))));
     font-family: var(--type-m-font-family, revert-layer);
-    --type-m-font-size: var(--type-x-small-font-size, var(--type-x-code-font-size));
+    --type-m-font-size: var(--type-x-small-font-size, var(--type-x-kbd-font-size, var(--type-x-code-font-size)));
     font-size: var(--type-m-font-size, revert-layer);
     --type-m-font-style: var(--type-x-em-font-style);
     font-style: var(--type-m-font-style, revert-layer);
@@ -905,10 +950,9 @@
     font-weight: var(--type-m-font-weight, revert-layer);
     --type-m-letter-spacing: var(--type-x-caps-letter-spacing);
     letter-spacing: var(--type-m-letter-spacing, revert-layer);
-    padding: var(--type-x-code-padding, revert-layer);
-    text-decoration-color: var(--type-x-u-text-decoration-color, var(--type-x-link-text-decoration-color, revert-layer));
-    text-decoration-line: var(--type-x-u-text-decoration-line, var(--type-x-link-text-decoration-line, revert-layer));
-    text-decoration-style: var(--type-x-u-text-decoration-style, revert-layer);
+    padding: var(--type-x-kbd-padding, var(--type-x-code-padding, revert-layer));
+    text-decoration-color: var(--type-x-link-text-decoration-color, revert-layer);
+    text-decoration-line: var(--type-x-link-text-decoration-line, revert-layer);
     --type-m-text-transform: var(--type-x-caps-text-transform);
     text-transform: var(--type-m-text-transform, revert-layer);
     text-underline-offset: var(--type-x-link-text-underline-offset, revert-layer);
@@ -941,6 +985,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
@@ -988,6 +1033,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1015,6 +1061,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1042,6 +1089,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1069,6 +1117,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
@@ -1116,6 +1165,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.12em;
   }
@@ -1143,6 +1193,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1170,6 +1221,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1197,6 +1249,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
@@ -1224,6 +1277,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
@@ -1270,6 +1324,7 @@
     --type-code-background-color: var(--color-muted);
     --type-code-padding: 0.1em 0.3em;
     --type-code-border-radius: 0.25em;
+    --type-kbd-font-size: calc(var(--type-base, 1em) * 0.85);
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }

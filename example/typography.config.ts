@@ -32,34 +32,65 @@ export default defineConfig({
   // Tailwind's --font-sans and --font-mono.
   tailwind: { reset: ["text", "leading", "tracking", "fontWeight"] },
 
-  // How inline tags look everywhere unless a use says otherwise. This also fixes each
-  // element's properties: deeper layers change these values but can't add properties.
+  // Inline elements: only the ones listed here are generated. Each styles its tags and
+  // makes a type-mod-<name> class from the same values, so `type-mod-code` looks like
+  // <code> in every context. The values here also fix each element's properties: deeper
+  // layers change them but can't add properties.
   inline: {
+    // `face` sets family, weight and variation. With a face, <strong> goes one step
+    // above heavier text and is never lighter than it.
+    strong: { face: "bold" },
+    // `keep` leaves the weight to the browser: em is italic at the text's weight.
+    em: { face: keep, style: { fontStyle: "italic" } },
     link: {
       color: "var(--color-primary)",
+      textDecorationLine: "underline",
       textUnderlineOffset: "0.15em",
       textDecorationColor: "color-mix(in oklab, currentColor 40%, transparent)",
       "&:hover": { textDecorationColor: "currentColor" },
     },
-    // Long form, because it also extends a snippet.
+    // Built-ins style default tags; `tags` replaces them. Here <kbd> moves to its own
+    // element. Long form, because it also extends a snippet.
     code: {
+      tags: ["code:not(pre *)", "samp:not(pre *)"],
       extends: ["mono"],
       style: {
+        fontSize: scale(0.9),
         backgroundColor: "var(--color-muted)",
         padding: "0.1em 0.3em",
         borderRadius: "0.25em",
       },
     },
+    // Any other name styles the tags it lists: keycaps, with a type-mod-kbd class too.
+    kbd: {
+      tags: ["kbd:not(pre *)"],
+      extends: ["mono"],
+      style: {
+        fontSize: scale(0.85),
+        padding: "0.1em 0.35em",
+        border: "1px solid color-mix(in oklab, currentColor 30%, transparent)",
+        borderBottomWidth: "2px",
+        borderRadius: "0.3em",
+      },
+    },
     // `base` is the nearest style's size: smaller text, but never under 12px.
     small: { fontSize: `max(${base} * 0.8, 0.75rem)` },
-    mark: { backgroundColor: "var(--color-yellow-200)", color: "var(--color-yellow-950)" },
-    u: { textDecorationStyle: "wavy", textDecorationColor: "var(--color-red-500)" },
+    // `mod: false` styles the tag without making a class: no type-mod-u.
+    u: {
+      mod: false,
+      style: {
+        textDecorationLine: "underline",
+        textDecorationStyle: "wavy",
+        textDecorationColor: "var(--color-red-500)",
+      },
+    },
   },
 
-  // Custom mods, as type-mod-caps and type-mod-quiet. Built-in mods (type-mod-strong,
-  // -em, -code, -small, -mark, -link, -u) copy the inline elements. Where two mods set the
-  // same property, the one declared later wins.
+  // Mods only make a class. A built-in name works here too: type-mod-mark exists, and
+  // <mark> keeps the browser's look. Where two mods set the same property, the later
+  // one wins: inline elements as written, then these.
   mods: {
+    mark: { backgroundColor: "var(--color-yellow-200)", color: "var(--color-yellow-950)" },
     caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
     quiet: { color: "var(--color-gray-500)", "&:hover": { color: "currentColor" } },
   },

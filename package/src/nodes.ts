@@ -13,11 +13,16 @@ export interface Block {
   [key: string]: Val | Block;
 }
 
-/** One version of an inline element or mod. */
+/** One version of an inline element or mod. `tags` and `mod` exist at the top level only. */
 export interface PartV {
   face?: WeightName | Keep | undefined;
   style: Block;
+  tags?: unknown;
+  mod?: unknown;
 }
+
+/** Where a part sits: top-level `inline`, top-level `mods`, or any other layer. */
+export type PartPlace = "inline" | "mods" | "layer";
 
 /** A resolved layer: a use, size, weight, snippet or rich preset, with snippets applied. */
 export interface Layer {
@@ -46,7 +51,7 @@ const LAYER_KEYS = new Set([
   "blockSpacing",
   "plain",
 ]);
-const PART_KEYS = new Set(["extends", "face", "style"]);
+const PART_KEYS = new Set(["extends", "face", "style", "tags", "mod"]);
 
 export { LAYER_KEYS };
 
@@ -65,6 +70,8 @@ export interface RawNode {
   sizes?: unknown;
   offers?: unknown;
   weights?: unknown;
+  tags?: unknown;
+  mod?: unknown;
   [key: string]: unknown;
 }
 
@@ -192,8 +199,15 @@ export class Snippets {
   }
 
   /** An inline element or mod version. Its snippets may only carry `face` and `style`. */
-  part(raw: unknown, where: string, stack: string[] = []): PartV {
+  part(raw: unknown, where: string, stack: string[] = [], place: PartPlace = "layer"): PartV {
     const node = nodeForm(raw, PART_KEYS, where);
+    if (place !== "inline" && (node.tags !== undefined || node.mod !== undefined)) {
+      throw new TypesailError(
+        place === "mods"
+          ? `${where}: mods only make a class, so they take no tags or mod; move it to inline to style tags`
+          : `${where}: tags and mod are set on the top-level inline element only`,
+      );
+    }
     let acc: PartV = { style: {} };
     for (const name of this.extendsOf(node, where)) {
       const s = this.get(name, stack, where);
@@ -204,10 +218,11 @@ export class Snippets {
       }
       acc = mergePart(acc, { face: s.face, style: s.style });
     }
-    return mergePart(acc, {
+    const own = mergePart(acc, {
       face: node.face as WeightName | Keep | undefined,
       style: block(node.style, `${where}.style`),
     });
+    return place === "inline" ? { ...own, tags: node.tags, mod: node.mod } : own;
   }
 }
 

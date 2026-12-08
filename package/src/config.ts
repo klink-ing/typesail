@@ -109,14 +109,33 @@ export interface PartKeys {
 }
 export type Part = Node<PartKeys>;
 
+/** Inline elements with default tags: listing one under `inline` enables it. */
 export const INLINE = ["strong", "em", "link", "code", "small", "mark", "u"] as const;
 export type InlineName = (typeof INLINE)[number];
 
-/** How inline tags look in this context. Built-in mods (`type-mod-code` …) copy them. */
-export type InlineConfig = Partial<Record<InlineName, Part>>;
+/** A top-level inline element: the tags it styles, and whether it also makes a class. */
+export interface InlineKeys extends PartKeys {
+  /**
+   * CSS selectors the element styles, used as written. Built-ins have defaults (strong:
+   * `b`, `strong`; code: `code:not(pre *)`, `kbd:not(pre *)`, `samp:not(pre *)` …);
+   * other names must list theirs.
+   */
+  tags?: string[];
+  /** `false` styles the tags without making a `type-mod-*` class. */
+  mod?: boolean;
+}
 
-/** Custom mods, or per-context values for them. */
-export type ModsConfig = Record<string, Part>;
+/** Top-level inline elements. Only the ones listed are generated. */
+export type InlineConfig = { [K in InlineName]?: Node<InlineKeys> } & Record<
+  string,
+  Node<InlineKeys>
+>;
+
+/** Per-context values for inline elements declared at the top level. */
+export type InlineValues = { [K in InlineName]?: Part } & Record<string, Part>;
+
+/** Class-only mods, or per-context values for them. Built-in names work here too. */
+export type ModsConfig = { [K in InlineName]?: Part } & Record<string, Part>;
 
 /** The keys every layer shares: uses, sizes, weights, snippets and rich presets. */
 export interface LayerKeys {
@@ -128,7 +147,7 @@ export interface LayerKeys {
   faces?: Faces;
   /** The fluid range `fluid()` sizes use here. */
   fluid?: string;
-  inline?: InlineConfig;
+  inline?: InlineValues;
   mods?: ModsConfig;
   style?: StyleBlock;
 }
@@ -197,9 +216,15 @@ export interface TypesailConfig {
    */
   scoping?: "compat" | "native" | "off" | { mode: "compat"; depth?: number };
   prefix?: PrefixConfig;
-  /** How inline tags look by default. Fixes each element's property set. */
+  /**
+   * Inline elements: each styles its tags and makes a `type-mod-<name>` class (unless
+   * `mod: false`), from one set of values. Fixes each element's property set.
+   */
   inline?: InlineConfig;
-  /** Custom mods. Fixes each mod's property set. Declared later wins where two overlap. */
+  /**
+   * Class-only mods. Fixes each mod's property set. Where mods overlap, the later one
+   * wins: `inline` elements as written, then `mods` as written.
+   */
   mods?: ModsConfig;
   /** Reusable pieces of config, applied with `extends`. They make no CSS of their own. */
   snippets?: Record<string, Node<LayerKeys>>;

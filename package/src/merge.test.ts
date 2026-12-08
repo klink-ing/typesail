@@ -32,7 +32,16 @@ test.each([
     "bg-red-500 px-2 type-mod-code",
     "type-mod-code",
   ],
-  ["the u mod removes an earlier underline", "underline decoration-wavy type-mod-u", "type-mod-u"],
+  [
+    "the link mod removes an earlier underline and color, not the decoration style it doesn't set",
+    "underline decoration-wavy text-red-500 type-mod-link",
+    "decoration-wavy type-mod-link",
+  ],
+  [
+    "a class-only built-in mod removes what it sets",
+    "bg-yellow-100 type-mod-mark",
+    "type-mod-mark",
+  ],
   [
     "a style overrides a rich preset's base without removing it",
     "type-rich-prose type-body-200",

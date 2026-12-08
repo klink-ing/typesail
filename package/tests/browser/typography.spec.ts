@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import example from "../../../example/typography.config.ts";
-import { keep, type TypesailConfig } from "../../src/config";
+import { keep, scale, type TypesailConfig } from "../../src/config";
 import { generateCss } from "../../src/generate";
 
 const pkg = path.resolve(import.meta.dirname, "../..");
@@ -75,7 +75,8 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
 <h1 id="tc" class="type-title-400 type-mod-caps">caps</h1>
 <h1 id="t5" class="type-title-500">hero</h1>
 <div style="container-type: inline-size; width: 400px"><p id="st" class="type-stat-400">42</p></div>
-<p class="type-body-300"><span id="tsm" class="text-sm">reset</span></p>`,
+<p class="type-body-300"><span id="tsm" class="text-sm">reset</span></p>
+<p class="type-body-300"><kbd id="kb">K</kbd> <mark id="mk1">m</mark> <span id="mk2" class="type-mod-mark">m</span> <u id="u1">u</u></p>`,
   );
   await expectStyles(page, {
     p1: { fontWeight: "400" },
@@ -119,36 +120,50 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
     st: { fontSize: 39.2 },
     // tailwind.reset removed text-sm.
     tsm: { fontSize: 16 },
+    // A custom inline element: <kbd>, split out of code's tags.
+    kb: { fontSize: 13.6, borderBottomWidth: 2 },
+    // mark is class-only: <mark> keeps the browser's look, type-mod-mark gets the values.
+    mk1: { backgroundColor: "rgb(255, 255, 0)" },
+    mk2: { backgroundColor: "oklch" },
+    // u styles its tag with mod: false.
+    u1: { textDecorationStyle: "wavy" },
   });
 });
 
-test("built-in inline defaults", async ({ page }) => {
+test("only listed inline elements and mods are styled", async ({ page }) => {
   await load(
     page,
-    "builtin",
+    "opt-in",
     {
+      inline: {
+        link: { color: "currentColor", textDecorationLine: "underline" },
+        small: { fontSize: scale(0.8) },
+      },
+      mods: { strong: { face: "semibold" } },
       uses: { body: { style: { fontFamily: "sans-serif" }, sizes: { 300: { fontSize: "16px" } } } },
     },
-    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <i id="i">x</i> <small id="s">x</small> <code id="c">x</code> <mark id="mk">x</mark> <span id="mm" class="type-mod-mark">x</span> <u id="u">x</u> <span id="mu" class="type-mod-u">x</span></p>`,
+    `<p style="color: rgb(9, 9, 9)"><a id="l" href="#">x</a> <b id="b">x</b> <span id="sb" class="type-mod-strong">x</span> <small id="s">x</small> <code id="c">x</code> <mark id="mk">x</mark></p>`,
   );
   await expectStyles(page, {
     l: { color: "rgb(9, 9, 9)", textDecorationLine: "underline" },
+    // strong is class-only: <b> keeps Tailwind's preflight bolder, the class gets semibold.
     b: { fontWeight: "700" },
-    i: { fontStyle: "italic", fontWeight: "400" },
+    sb: { fontWeight: "600" },
     s: { fontSize: 12.8 },
-    c: { fontSize: 14.4, fontFamily: "monospace" },
-    // type-mod-mark looks like the browser's <mark>.
-    mk: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
-    mm: { backgroundColor: "rgb(255, 255, 0)", color: "rgb(0, 0, 0)" },
-    // type-mod-u underlines like <u>.
-    u: { textDecorationLine: "underline" },
-    mu: { textDecorationLine: "underline" },
+    // Unlisted: Tailwind's preflight and the browser.
+    c: { fontSize: 16, fontFamily: "monospace" },
+    mk: { backgroundColor: "rgb(255, 255, 0)" },
   });
 });
 
 /** A config with concrete values, to check each rule's result exactly. */
 const system: TypesailConfig = {
-  inline: { code: { backgroundColor: "rgb(1, 2, 3)" }, link: { color: "rgb(0, 0, 255)" } },
+  inline: {
+    strong: { face: "bold" },
+    code: { backgroundColor: "rgb(1, 2, 3)" },
+    link: { color: "rgb(0, 0, 255)" },
+    small: { fontSize: scale(0.8) },
+  },
   mods: {
     caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
     wide: { letterSpacing: "0.2em", backgroundColor: "rgb(7, 8, 9)" },

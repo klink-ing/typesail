@@ -42,20 +42,20 @@ export const typesailMerge = {
       "typesail-type-mod-em": [
         "type-mod-em"
       ],
+      "typesail-type-mod-link": [
+        "type-mod-link"
+      ],
       "typesail-type-mod-code": [
         "type-mod-code"
+      ],
+      "typesail-type-mod-kbd": [
+        "type-mod-kbd"
       ],
       "typesail-type-mod-small": [
         "type-mod-small"
       ],
       "typesail-type-mod-mark": [
         "type-mod-mark"
-      ],
-      "typesail-type-mod-link": [
-        "type-mod-link"
-      ],
-      "typesail-type-mod-u": [
-        "type-mod-u"
       ],
       "typesail-type-mod-caps": [
         "type-mod-caps"
@@ -83,10 +83,30 @@ export const typesailMerge = {
         "font-family",
         "font-weight"
       ],
+      "typesail-type-mod-link": [
+        "text-color",
+        "text-decoration",
+        "underline-offset",
+        "text-decoration-color"
+      ],
       "typesail-type-mod-code": [
         "font-family",
         "font-size",
         "bg-color",
+        "p",
+        "px",
+        "py",
+        "ps",
+        "pe",
+        "pt",
+        "pr",
+        "pb",
+        "pl",
+        "rounded"
+      ],
+      "typesail-type-mod-kbd": [
+        "font-family",
+        "font-size",
         "p",
         "px",
         "py",
@@ -104,17 +124,6 @@ export const typesailMerge = {
       "typesail-type-mod-mark": [
         "bg-color",
         "text-color"
-      ],
-      "typesail-type-mod-link": [
-        "text-color",
-        "text-decoration",
-        "underline-offset",
-        "text-decoration-color"
-      ],
-      "typesail-type-mod-u": [
-        "text-decoration",
-        "text-decoration-style",
-        "text-decoration-color"
       ],
       "typesail-type-mod-caps": [
         "text-transform",
