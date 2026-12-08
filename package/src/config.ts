@@ -174,6 +174,8 @@ export interface PrefixConfig {
   mod?: string;
   /** Rich-text namespace: `type-rich-article`. Default `rich`. Set it to `prose` if you prefer Tailwind's term. */
   rich?: string;
+  /** Root of every CSS variable: `--type-base`. Kebab-case. Defaults to the `type` prefix. */
+  var?: string;
 }
 
 export type ThemeNamespace = "text" | "leading" | "tracking" | "fontWeight" | "font";

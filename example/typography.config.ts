@@ -6,8 +6,9 @@ import { base, defineConfig, fluid, keep, scale } from "../package/src/config.ts
 // uses every option at least once.
 export default defineConfig({
   // Class and variable names, written out with their defaults. `rich: "prose"` would
-  // give `type-prose-*`, Tailwind's word for rich text.
-  prefix: { type: "type", mod: "mod", rich: "rich" },
+  // give `type-prose-*`, Tailwind's word for rich text. `var` names the CSS variables
+  // (--type-base) and defaults to the `type` prefix.
+  prefix: { type: "type", mod: "mod", rich: "rich", var: "type" },
 
   // The style on `html`. Defaults to body-300.
   default: "body-300",

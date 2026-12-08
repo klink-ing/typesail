@@ -82,11 +82,34 @@ const BUILTIN_INLINE: Record<InlineName, PartV> = {
   u: { style: {} },
 };
 
-/** The three configurable prefixes, and helpers built on them. */
+/** Tailwind v4's theme namespaces. Variables under them would replace theme values. */
+const TAILWIND_NAMESPACES = new Set([
+  "color",
+  "font",
+  "text",
+  "font-weight",
+  "tracking",
+  "leading",
+  "breakpoint",
+  "container",
+  "spacing",
+  "radius",
+  "shadow",
+  "inset-shadow",
+  "drop-shadow",
+  "blur",
+  "perspective",
+  "aspect",
+  "ease",
+  "animate",
+]);
+
+/** The configurable prefixes, and helpers built on them. */
 export interface Names {
   type: string;
   mod: string;
   rich: string;
+  var: string;
   cls: (rest: string) => string;
   v: (rest: string) => string;
 }
@@ -100,7 +123,24 @@ export function names(cfg: TypesailConfig): Names {
       throw new TypesailError(`prefix.${k} "${val}" must be lowercase letters and digits`);
     }
   }
-  return { type, mod, rich, cls: (r) => `${type}-${r}`, v: (r) => `--${type}-${r}` };
+  const vars = cfg.prefix?.var ?? type;
+  const key = cfg.prefix?.var === undefined ? "type" : "var";
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(vars)) {
+    throw new TypesailError(`prefix.var "${vars}" must be kebab-case`);
+  }
+  if (TAILWIND_NAMESPACES.has(vars)) {
+    throw new TypesailError(
+      `prefix.${key} "${vars}" puts variables like --${vars}-base in Tailwind's --${vars}-* theme namespace, where they'd replace theme values; set prefix.var to something else`,
+    );
+  }
+  return {
+    type,
+    mod,
+    rich,
+    var: vars,
+    cls: (r) => `${type}-${r}`,
+    v: (r) => `--${vars}-${r}`,
+  };
 }
 
 export interface ResolvedFace {

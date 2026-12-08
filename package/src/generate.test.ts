@@ -280,6 +280,18 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
     /:where\(\.ts-prose-article\) :where\(ul\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
   );
   assert.notMatch(css, /--type-|\btype-/);
+  // Variables follow the type prefix unless prefix.var says otherwise.
+  const vars = generateCss(cfg({ body: body() }, { prefix: { type: "ts", var: "acme-type" } }));
+  assert.match(rule(vars, "@utility ts-body-300"), /--acme-type-base: 1rem;/);
+  assert.notMatch(vars, /--ts-/);
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { prefix: { type: "text" } })),
+    /prefix\.type "text" puts variables like --text-base in Tailwind's --text-\* theme namespace/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { prefix: { var: "Type" } })),
+    /prefix\.var "Type" must be kebab-case/,
+  );
   assert.throws(() => resolveConfig(cfg({ mod: body() })), /reserved by prefix.mod/);
   assert.throws(() => resolveConfig(cfg({ rich: body() })), /reserved by prefix.rich/);
 });
