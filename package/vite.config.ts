@@ -36,6 +36,12 @@ export default defineConfig({
         dependsOn: ["build"],
         cache: false,
       },
+      // Fails when example/ isn't what the current code generates.
+      "example:check": {
+        command: "node dist/cli.mjs generate --config ../example/typography.config.ts --check",
+        dependsOn: ["build"],
+        cache: false,
+      },
     },
   },
 });

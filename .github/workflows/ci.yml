@@ -25,6 +25,9 @@ jobs:
 
       - run: vp run ready
 
+      - name: Check the example's generated files are current
+        run: vp run @klinking/typesail#example:check
+
       - name: Install browsers
         run: vp exec --filter @klinking/typesail playwright install --with-deps chromium webkit
 

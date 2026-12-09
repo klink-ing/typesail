@@ -27,10 +27,12 @@ export default defineConfig({
   // `native` uses @scope, `off` skips boundaries.
   scoping: { mode: "compat", depth: 1 },
 
-  // Removes Tailwind's text-*, leading-*, tracking-* and font-<weight> scale utilities, so
-  // type-* classes are the way to set them. `font` stays: the families below read
-  // Tailwind's --font-sans and --font-mono.
-  tailwind: { reset: ["text", "leading", "tracking", "fontWeight"] },
+  // `css` is the project's Tailwind entry. Generate reads it to learn which Tailwind classes
+  // set type properties, so the lint knows font-display is a family. `reset` removes
+  // Tailwind's text-*, leading-*, tracking-* and font-<weight> scale utilities, so type-*
+  // classes are the way to set them. `font` stays: the families below read Tailwind's
+  // --font-sans and --font-mono.
+  tailwind: { css: "./app.css", reset: ["text", "leading", "tracking", "fontWeight"] },
 
   // Text-level elements: only the ones listed here are generated. Each styles its tags
   // and makes a type-mod-<name> class from the same values, so `type-mod-code` looks like
