@@ -1,0 +1,305 @@
+/**
+ * Every case runs through ESLint's RuleTester and oxlint's, so the rules behave the same
+ * in both. Cases that need TypeScript syntax run in oxlint only: ESLint's TypeScript
+ * parser doesn't support this repo's TypeScript version.
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { RuleTester as ESLintTester } from "eslint";
+import { RuleTester as OxlintTester } from "oxlint/plugins-dev";
+import { assert, describe, it, test } from "vitest";
+import type { Manifest } from "../manifest";
+import typesail from "./index";
+
+for (const T of [ESLintTester, OxlintTester]) {
+  T.describe = describe;
+  T.it = it;
+  T.itOnly = it.only;
+}
+
+const example = fileURLToPath(new URL("../../../example/typography.classes.json", import.meta.url));
+const tmp = fileURLToPath(new URL("../../tests/.tmp/lint/", import.meta.url));
+mkdirSync(tmp, { recursive: true });
+
+/** A manifest with one style and no elements or mods, so nothing sets decoration. */
+const plain = `${tmp}plain.classes.json`;
+writeFileSync(
+  plain,
+  JSON.stringify({
+    format: 1,
+    styles: ["type-body"],
+    elements: [],
+    mods: [],
+    rich: [],
+    boundaries: [],
+    legacy: {},
+    reset: [],
+  } satisfies Manifest),
+);
+
+type Case = { code: string; options?: unknown[]; manifest?: string };
+type Invalid = Case & {
+  errors: { message: string; line?: number; column?: number; endColumn?: number }[];
+  output?: string | null;
+};
+interface Cases {
+  valid: Case[];
+  invalid: Invalid[];
+  /** Cases that use TypeScript syntax. */
+  ts?: { valid?: Case[]; invalid?: Invalid[] };
+}
+
+const eslint = new ESLintTester({
+  languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+const oxlint = new OxlintTester({
+  eslintCompat: true,
+  languageOptions: { parserOptions: { lang: "tsx" } },
+});
+
+const withSettings = <T extends Case>({ manifest = example, ...c }: T) => ({
+  ...c,
+  settings: { typesail: { manifest } },
+});
+
+function run(name: keyof typeof typesail.rules, cases: Cases) {
+  const rule = typesail.rules[name]!;
+  const valid = cases.valid.map(withSettings);
+  const invalid = cases.invalid.map(withSettings);
+  describe("eslint", () => eslint.run(name, rule as never, { valid, invalid } as never));
+  describe("oxlint", () =>
+    oxlint.run(name, rule, {
+      valid: [...valid, ...(cases.ts?.valid ?? []).map(withSettings)],
+      invalid: [...invalid, ...(cases.ts?.invalid ?? []).map(withSettings)],
+    } as never));
+}
+
+const owned = (cls: string, prop: string, instead: string, removed = false) =>
+  `\`${cls}\` sets ${prop}, which typesail owns. Use ${instead} instead.` +
+  (removed ? " tailwind.reset removed it, so it does nothing here." : "");
+const size = "a `type-*` style such as `type-body-100`, `<small>` or `type-mod-small`";
+const family = "a `type-*` style such as `type-body-100`";
+const weight = "a weight class like `type-body-100-medium`, `<b>`, `<strong>` or `type-mod-strong`";
+const leading = "a `type-*` style such as `type-body-100`";
+
+describe("no-raw-type-utilities", () => {
+  run("no-raw-type-utilities", {
+    valid: [
+      { code: `<p className="type-body-100 type-mod-caps text-red-500 mt-2" />` },
+      { code: `<p className="text-(--brand) text-[#333]" />` },
+      // Not fixed text, or only part of a class.
+      { code: `<p className={size} />` },
+      { code: "<p className={`text-${size} font-${w}`} />" },
+      { code: `<p className={other("text-sm")} />` },
+      // Not a class attribute, helper or class-named constant.
+      { code: `<p data-x="text-sm" title="font-bold" />` },
+      { code: `const label = "text-sm";` },
+      { code: `const x = { title: "font-bold" };` },
+      { code: `<p className="text-sm font-bold" />`, options: [{ allow: ["size", "font-bold"] }] },
+      // Nothing in this manifest sets decoration, so decoration utilities are free.
+      { code: `<p className="underline decoration-2" />`, manifest: plain },
+      // cva: variant names and defaultVariants aren't classes.
+      {
+        code: `const b = cva("p-2", { variants: { italic: { true: "mt-1" } }, defaultVariants: { italic: "uppercase" } });`,
+      },
+    ],
+    invalid: [
+      {
+        code: `<p className="mt-2 text-sm" />`,
+        errors: [
+          {
+            message: owned("text-sm", "font-size", size, true),
+            line: 1,
+            column: 20,
+            endColumn: 27,
+          },
+        ],
+      },
+      {
+        code: `<p className="md:hover:font-bold!" />`,
+        errors: [
+          { message: owned("font-bold", "font-weight", weight, true), column: 15, endColumn: 34 },
+        ],
+      },
+      {
+        code: `<em class="italic uppercase underline" />`,
+        errors: [
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`") },
+          { message: owned("uppercase", "text-transform", "`type-mod-caps`") },
+          {
+            message: owned("underline", "text-decoration-line", "`<a>`, `type-mod-link` or `<u>`"),
+          },
+        ],
+      },
+      {
+        code: `<p className="font-display text-[13px] text-red-500 type-body-100" />`,
+        errors: [
+          { message: owned("font-display", "font-family", family) },
+          { message: owned("text-[13px]", "font-size", size) },
+        ],
+      },
+      {
+        code: `const x = cn("p-2", active && "text-lg", off ? "opacity-50" : "leading-tight");`,
+        errors: [
+          { message: owned("text-lg", "font-size", size, true) },
+          { message: owned("leading-tight", "line-height", leading, true) },
+        ],
+      },
+      {
+        code: `const x = utils.clsx({ "text-lg": big, italic: em, "p-2": pad });`,
+        errors: [
+          { message: owned("text-lg", "font-size", size, true) },
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`"), column: 40 },
+        ],
+      },
+      {
+        code: [
+          `const button = cva("px-2 text-sm", {`,
+          `  variants: { size: { sm: "text-xs", lg: ["text-lg", "px-4"] } },`,
+          `  compoundVariants: [{ size: "sm", class: "uppercase" }],`,
+          `  defaultVariants: { size: "sm" },`,
+          `});`,
+        ].join("\n"),
+        errors: [
+          { message: owned("text-sm", "font-size", size, true), line: 1 },
+          { message: owned("text-xs", "font-size", size, true), line: 2 },
+          { message: owned("text-lg", "font-size", size, true), line: 2 },
+          { message: owned("uppercase", "text-transform", "`type-mod-caps`"), line: 3 },
+        ],
+      },
+      {
+        // A constant used twice reports once, at its definition.
+        code: [
+          `const sizes = { sm: "text-sm", lg: "p-4" };`,
+          `const A = ({ s }) => <p className={sizes[s]} />;`,
+          `const B = ({ s }) => <span className={cn(sizes[s], "mt-1")} />;`,
+        ].join("\n"),
+        errors: [{ message: owned("text-sm", "font-size", size, true), line: 1, column: 22 }],
+      },
+      {
+        // Exported constants named like classes are checked without a use in the file.
+        code: `export const cardClasses = "rounded text-sm";`,
+        errors: [{ message: owned("text-sm", "font-size", size, true) }],
+      },
+      {
+        code: `const props = { className: "font-display" };`,
+        errors: [{ message: owned("font-display", "font-family", family) }],
+      },
+      {
+        // Classes beside `${…}` count; the class it's part of doesn't.
+        code: "<p className={`mt-2 text-sm ${x} leading-tight font-${w}`} />",
+        errors: [
+          { message: owned("text-sm", "font-size", size, true), column: 21 },
+          { message: owned("leading-tight", "line-height", leading, true), column: 34 },
+        ],
+      },
+      {
+        code: `<p className="text-sm font-bold" />`,
+        options: [{ allow: ["weight"] }],
+        errors: [{ message: owned("text-sm", "font-size", size, true) }],
+      },
+    ],
+    ts: {
+      invalid: [
+        {
+          code: `const sizes = { sm: "text-sm" } as const;\nconst A = () => <p className={sizes.sm} />;`,
+          errors: [{ message: owned("text-sm", "font-size", size, true), line: 1 }],
+        },
+        {
+          code: `export const buttonClasses = { base: "font-display" } satisfies Record<string, string>;`,
+          errors: [{ message: owned("font-display", "font-family", family) }],
+        },
+      ],
+    },
+  });
+});
+
+const unstyled = (tag: string) =>
+  `<${tag}> has no typesail style. Give it a style class such as \`type-body-100\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
+
+describe("heading-needs-style", () => {
+  run("heading-needs-style", {
+    valid: [
+      { code: `<h1 className="type-title-400 mt-2">x</h1>` },
+      { code: `<h1 className="type-title-300 md:type-title-500">x</h1>` },
+      { code: `<h2 className={cn("type-title-200", big && "mt-4")}>x</h2>` },
+      // Classes it can't read, or props it can't see.
+      { code: `<h1 className={cls}>x</h1>` },
+      { code: `<h1 {...props}>x</h1>` },
+      // A component, not a raw heading.
+      { code: `<Heading as="h1">x</Heading>` },
+      // A rich preset styles the headings inside it.
+      { code: `<article className="type-rich-prose"><section><h2>x</h2></section></article>` },
+      { code: `<div className="type-rich-none"><h3 className="type-title-100">x</h3></div>` },
+    ],
+    invalid: [
+      { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1"), column: 2, endColumn: 4 }] },
+      {
+        code: `<h2 className="md:type-title-400 mt-2">x</h2>`,
+        errors: [{ message: unstyled("h2") }],
+      },
+      {
+        code: `<h4 className={cn("mt-2", big && "text-lg")}>x</h4>`,
+        errors: [{ message: unstyled("h4") }],
+      },
+      // A boundary between the rich preset and the heading turns the preset off.
+      {
+        code: `<div className="type-rich"><div className="type-rich-none"><h3>x</h3></div></div>`,
+        errors: [{ message: unstyled("h3") }],
+      },
+      // A parent's style doesn't style the heading.
+      {
+        code: `<div className="type-title-400"><h5>x</h5></div>`,
+        errors: [{ message: unstyled("h5") }],
+      },
+    ],
+  });
+});
+
+const legacy = "`heading-xl` is a legacy class. Use `type-title-400 type-mod-caps`.";
+
+describe("legacy-class", () => {
+  run("legacy-class", {
+    valid: [
+      { code: `<p className="type-title-400 heading-xl-wide captions" />` },
+      { code: `const label = "caption";` },
+    ],
+    invalid: [
+      {
+        code: `<p className="mt-2 md:heading-xl! text-red-500" />`,
+        output: `<p className="mt-2 md:type-title-400! md:type-mod-caps! text-red-500" />`,
+        errors: [{ message: legacy, column: 20, endColumn: 34 }],
+      },
+      {
+        code: `const x = cn("heading-xl", on && "hover:!heading-xl");`,
+        output: `const x = cn("type-title-400 type-mod-caps", on && "hover:!type-title-400 hover:!type-mod-caps");`,
+        errors: [{ message: legacy }, { message: legacy }],
+      },
+      {
+        code: `<p className="caption" />`,
+        output: null,
+        errors: [
+          {
+            message:
+              "`caption` is a legacy class: use type-label-100, or type-body-100 for sentences",
+          },
+        ],
+      },
+      {
+        // An escape in the string moves offsets, so the whole string is reported and not fixed.
+        code: `const x = cn("heading-xl\\tmt-2");`,
+        output: null,
+        errors: [{ message: legacy, column: 14, endColumn: 32 }],
+      },
+    ],
+  });
+});
+
+test("the plugin exposes every rule to ESLint and a recommended config", () => {
+  for (const [name, rule] of Object.entries(typesail.rules)) {
+    assert.isFunction((rule as { create?: unknown }).create, name);
+    assert.equal(typesail.configs.recommended.rules[`typesail/${name}` as never], "warn");
+  }
+  assert.equal(typesail.configs.recommended.plugins.typesail, typesail);
+  assert.equal(Object.keys(typesail.configs.recommended.rules).length, 3);
+});

@@ -130,6 +130,13 @@ export default defineConfig({
     mail: { base: "body-300", plain: true },
   },
 
+  // Old class names from before typesail. The lint's legacy-class rule flags them: a string
+  // is the replacement it autofixes to, `{ message }` only explains.
+  legacy: {
+    "heading-xl": "type-title-400 type-mod-caps",
+    caption: { message: "use type-label-100, or type-body-100 for sentences" },
+  },
+
   uses: {
     body: {
       purpose: "UI text: controls, lists, table cells.",

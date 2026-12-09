@@ -12,6 +12,7 @@ import {
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
+import { MANIFEST_FORMAT, type Manifest } from "./manifest";
 import type { TailwindClasses } from "./tailwind";
 
 export { TypesailError, names, resolveConfig };
@@ -360,9 +361,6 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
 /** Font sizes that resolve against the parent, not the active style. */
 const PARENT_RELATIVE = /(?:\d|\.)(em|%|ex|ch|cap|ic|lh)\b|\b(smaller|larger)\b/;
 
-/** The manifest's shape version. The lint refuses a format it doesn't know. */
-export const MANIFEST_FORMAT = 1;
-
 /** A part's properties, with nested selectors written as `&:hover color`. */
 const partProps = (info: PartInfo) => [
   ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
@@ -376,7 +374,7 @@ export function generateManifest(
   cfg: TypesailConfig,
   m = resolveConfig(cfg),
   tailwind?: TailwindClasses,
-) {
+): Manifest {
   const { n } = m;
   const all: Resolved[] = [m.defaultStyle, ...m.styles];
   return {

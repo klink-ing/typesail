@@ -218,7 +218,12 @@
   "boundaries": [
     "type-rich-none"
   ],
-  "legacy": {},
+  "legacy": {
+    "heading-xl": "type-title-400 type-mod-caps",
+    "caption": {
+      "message": "use type-label-100, or type-body-100 for sentences"
+    }
+  },
   "reset": [
     "text",
     "leading",

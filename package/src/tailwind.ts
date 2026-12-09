@@ -6,25 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { LINT_PROPS } from "./manifest";
 import { TypesailError } from "./resolve";
-
-/** The properties the lint checks: the type properties and text decoration. */
-export const LINT_PROPS = new Set([
-  "font-size",
-  "line-height",
-  "letter-spacing",
-  "font-weight",
-  "font-family",
-  "font-variation-settings",
-  "font-style",
-  "text-transform",
-  "text-decoration",
-  "text-decoration-line",
-  "text-decoration-style",
-  "text-decoration-color",
-  "text-decoration-thickness",
-  "text-underline-offset",
-]);
 
 export interface TailwindClasses {
   /** Named classes that set lint properties, with those properties in declaration order. */
