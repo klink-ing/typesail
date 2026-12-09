@@ -1,133 +1,349 @@
 import { assert, test } from "vitest";
-import { defineConfig, type UseConfig } from "./config";
-import { generateCss, resolveStyles, TypesailError } from "./generate";
+import {
+  base,
+  defineConfig,
+  fluid,
+  keep,
+  scale,
+  type TypesailConfig,
+  type UseConfig,
+} from "./config";
+import { generateCss, generateManifest, resolveConfig, TypesailError } from "./generate";
 
-const cfg = (uses: Record<string, UseConfig>) => defineConfig({ uses });
-const body = (extra: Partial<UseConfig> = {}): UseConfig => ({
-  family: "sans",
-  sizes: { 300: { size: "1rem" } },
-  ...extra,
-});
-const byClass = (uses: Record<string, UseConfig>) =>
-  Object.fromEntries(resolveStyles(cfg(uses)).map((s) => [s.className, s]));
+const body = (extra: Partial<UseConfig> = {}): UseConfig =>
+  ({ style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } }, ...extra }) as UseConfig;
+const cfg = (uses: Record<string, UseConfig>, rest: Partial<TypesailConfig> = {}) =>
+  defineConfig({ uses, ...rest });
+const byClass = (c: TypesailConfig) =>
+  Object.fromEntries(resolveConfig(c).styles.map((s) => [s.className, s]));
+/** The body of one rule or utility in generated CSS. */
+const rule = (css: string, head: string) => {
+  const i = css.indexOf(`${head} {`);
+  assert.ok(i >= 0, `no rule "${head}"`);
+  return css.slice(i, css.indexOf("\n}", i) + 2);
+};
 
-test("unsuffixed class uses the default weight; offers add suffixes, skipping the default", () => {
-  const s = byClass({ title: body({ weight: "semibold", offers: ["semibold", "bold"] }) });
+test("unsuffixed class uses the default face; offers add suffixes, skipping the default", () => {
+  const s = byClass(
+    cfg(
+      { title: body({ face: "semibold", offers: ["semibold", "bold"] }) },
+      { default: "title-300" },
+    ),
+  );
   assert.deepEqual(Object.keys(s), ["type-title-300", "type-title-300-bold"]);
   assert.equal(s["type-title-300"]!.face.weight, 600);
 });
 
-test("<strong> inside a heavier variant goes one step above the text, never lighter", () => {
-  const s = byClass({ body: body({ strong: "medium", offers: ["semibold", "black"] }) });
+test("<strong> goes one step above heavier text, and an explicit lighter one fails", () => {
+  const strong = { elements: { strong: { face: "bold" as const } } };
+  const s = byClass(
+    cfg(
+      { body: body({ elements: { strong: { face: "medium" } }, offers: ["semibold", "black"] }) },
+      strong,
+    ),
+  );
   assert.equal(s["type-body-300"]!.strongName, "medium");
   assert.equal(s["type-body-300-semibold"]!.strongName, "bold");
   assert.equal(s["type-body-300-black"]!.strongName, "black");
-});
-
-test("an explicit strong lighter than its text fails at generate time", () => {
-  assert.throws(
-    () => resolveStyles(cfg({ body: body({ weight: "bold", strong: "medium" }) })),
-    TypesailError,
-  );
   assert.throws(
     () =>
-      resolveStyles(
-        cfg({
-          body: {
-            family: "sans",
-            offers: ["bold"],
-            sizes: { 300: { size: "1rem", weights: { bold: { strong: "medium" } } } },
-          },
-        }),
+      resolveConfig(
+        cfg({ body: body({ face: "bold", elements: { strong: { face: "medium" } } }) }, strong),
       ),
     /lighter than the text weight "bold"/,
   );
+  // Without a face, typesail leaves strong's weight to the browser.
+  const plain = byClass(cfg({ body: body() }, { elements: { strong: { color: "red" } } }));
+  assert.equal(plain["type-body-300"]!.strongName, undefined);
+  // Class-only strong auto-raises too.
+  const mod = byClass(
+    cfg({ body: body({ offers: ["bold"] }) }, { mods: { strong: { face: "semibold" } } }),
+  );
+  assert.equal(mod["type-body-300-bold"]!.strongName, "xbold");
 });
 
-test("family inheritance: size and weight layers override use fields", () => {
-  const s = byClass({
-    title: body({
-      tracking: -0.01,
-      offers: ["bold"],
-      sizes: { 400: { size: "2rem", tracking: -0.02, weights: { bold: { tracking: -0.03 } } } },
-    }),
-  });
+test("layers: snippets merge before a layer's own fields, sizes and weights override uses", () => {
+  const s = byClass(
+    cfg(
+      {
+        title: {
+          extends: ["sans", "tight"],
+          style: { letterSpacing: "-0.01em" },
+          offers: ["bold"],
+          sizes: {
+            400: {
+              style: { fontSize: "2rem", letterSpacing: "-0.02em" },
+              weights: { bold: { letterSpacing: "-0.03em" } },
+            },
+          },
+        },
+      },
+      {
+        default: "title-400",
+        snippets: { sans: { fontFamily: "sans" }, tight: { lineHeight: 1.1, letterSpacing: "0" } },
+      },
+    ),
+  );
   assert.equal(s["type-title-400"]!.tracking, "-0.02em");
+  assert.equal(s["type-title-400"]!.leading, "1.1");
   assert.equal(s["type-title-400-bold"]!.tracking, "-0.03em");
 });
 
+test("snippet cycles, mixed node forms and raw fontWeight fail", () => {
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg(
+          { body: body({ extends: ["a"] }) },
+          { snippets: { a: { extends: ["b"] }, b: { extends: ["a"] } } },
+        ),
+      ),
+    /snippet cycle: a → b → a/,
+  );
+  assert.throws(
+    () =>
+      resolveConfig(cfg({ body: { sizes: { 300: { extends: [], fontSize: "1rem" } } } as never })),
+    /mixes config keys \(extends\) with CSS \(fontSize\)/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body({ style: { fontFamily: "sans", fontWeight: 600 } }) })),
+    /use `face`, not fontWeight/,
+  );
+});
+
 test("faces remap a weight name to another family and number", () => {
-  const s = byClass({
-    display: body({ strong: "bold", faces: { bold: { weight: 400, family: '"Concourse 6"' } } }),
-  });
+  const s = byClass(
+    cfg(
+      { display: body({ faces: { bold: { weight: 400, family: '"Concourse 6"' } } }) },
+      { default: "display-300", elements: { strong: { face: "bold" } } },
+    ),
+  );
   assert.deepEqual(s["type-display-300"]!.strong, { weight: 400, family: '"Concourse 6"' });
 });
 
-test("fluid sizes become clamp() over vw or cqi", () => {
-  const s = byClass({
-    hero: {
-      family: "sans",
-      sizes: { 300: { size: { min: 2, max: 4, from: 20, to: 60, unit: "cqi" } } },
+test("fluid sizes use a named range, the node's range, or a one-off", () => {
+  const ranges = {
+    default: { from: 20, to: 60 },
+    card: { from: 20, to: 60, unit: "cqi" as const },
+  };
+  const s = byClass(
+    cfg(
+      {
+        hero: {
+          style: { fontFamily: "sans" },
+          sizes: {
+            100: { fontSize: fluid(2, 4) },
+            200: { fontSize: fluid(2, 4, "card") },
+            300: { fontSize: fluid(2, 4, { from: 40, to: 80 }) },
+          },
+        },
+        card: {
+          style: { fontFamily: "sans" },
+          fluid: "card",
+          sizes: { 100: { fontSize: fluid(2, 4) } },
+        },
+      },
+      { fluid: ranges, default: "hero-100" },
+    ),
+  );
+  assert.equal(s["type-hero-100"]!.size, "clamp(2rem, calc(5vw + 1rem), 4rem)");
+  assert.equal(s["type-hero-200"]!.size, "clamp(2rem, calc(5cqi + 1rem), 4rem)");
+  assert.equal(s["type-hero-300"]!.size, "clamp(2rem, calc(5vw + 0rem), 4rem)");
+  assert.equal(s["type-card-100"]!.size, "clamp(2rem, calc(5cqi + 1rem), 4rem)");
+  const sized = (size: ReturnType<typeof fluid>) =>
+    cfg(
+      { h: { style: { fontFamily: "sans" }, sizes: { 1: { fontSize: size } } } },
+      { fluid: ranges, default: "h-1" },
+    );
+  assert.throws(() => resolveConfig(sized(fluid(4, 2))), /min 4 is above max 2/);
+  assert.throws(() => resolveConfig(sized(fluid(2, 4, "nope"))), /no fluid range "nope"/);
+  assert.match(resolveConfig(sized(fluid(1, 3))).warnings[0]!, /×3\.00.*WCAG 1\.4\.4/);
+});
+
+test("elements resolve per context; keep becomes initial; the set is fixed at the top", () => {
+  const c = cfg(
+    {
+      body: body(),
+      label: body({ elements: { em: { fontStyle: "normal" }, code: { backgroundColor: keep } } }),
     },
-  });
-  assert.equal(s["type-hero-300"]!.size, "clamp(2rem, calc(5cqi + 1rem), 4rem)");
+    { elements: { code: { backgroundColor: "gray" }, em: { fontStyle: "italic" } } },
+  );
+  const css = generateCss(c);
+  assert.match(rule(css, "@utility type-label-300"), /--type-em-font-style: normal;/);
+  assert.match(rule(css, "@utility type-label-300"), /--type-code-background-color: initial;/);
+  assert.match(rule(css, "@utility type-body-300"), /--type-code-background-color: gray;/);
+  assert.match(
+    css,
+    /code:not\(pre \*\),\n {2}kbd:not\(pre \*\),\n {2}samp:not\(pre \*\) \{[^}]*background-color: var\(--type-code-background-color, revert-layer\)/,
+  );
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg(
+          { body: body({ elements: { code: { color: "red" } } }) },
+          { elements: { code: { backgroundColor: "gray" } } },
+        ),
+      ),
+    /color isn't in its property set; add it to the top-level elements.code first/,
+  );
 });
 
-test("em: false keeps a use upright", () => {
-  const css = generateCss(cfg({ body: body(), label: body({ em: false }) }));
-  const label = css.slice(css.indexOf("@utility type-label-300"));
-  assert.match(label, /--type-em-style: normal;/);
+test("CSS-wide keywords can't travel in an element's or mod's variable", () => {
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg(
+          { body: body({ elements: { link: { color: "inherit" } } }) },
+          { elements: { link: { color: "blue" } } },
+        ),
+      ),
+    /body-300 elements\.link: color "inherit" would apply to the variable.*use currentColor/,
+  );
+  assert.throws(
+    () =>
+      resolveConfig(cfg({ body: body() }, { mods: { caps: { textTransform: "revert-layer" } } })),
+    /mods\.caps: textTransform "revert-layer" would apply to the variable.*use `keep`/,
+  );
 });
 
-test("rich presets: headings can be turned off, and `default` is the bare class", () => {
-  const uses = { body: body(), title: body() };
+test("variables nobody overrides go on :root once; overridden or base-relative ones on every style", () => {
   const css = generateCss(
-    defineConfig({
-      uses,
-      rich: { default: { headings: { h1: "title-300" } }, chat: { headings: false } },
-    }),
+    cfg(
+      { body: body(), label: body({ elements: { link: { color: "red" } } }) },
+      {
+        elements: {
+          mark: { backgroundColor: "yellow" },
+          link: { color: "currentColor" },
+          small: { fontSize: scale(0.8) },
+        },
+      },
+    ),
+  );
+  const root = rule(css, "  :root");
+  assert.match(root, /--type-mark-background-color: yellow;/);
+  assert.notMatch(rule(css, "@utility type-body-300"), /--type-mark-background-color/);
+  // Overridden by label, so body writes its value too.
+  assert.match(rule(css, "@utility type-body-300"), /--type-link-color: currentColor;/);
+  // Refers to the active style's size.
+  assert.match(
+    rule(css, "@utility type-body-300"),
+    /--type-small-font-size: calc\(var\(--type-base, 1em\) \* 0\.8\);/,
+  );
+  assert.match(rule(css, "@utility type-body-300"), /--type-base: 1rem;/);
+});
+
+test("base and scale() size elements and mods, but not a style itself", () => {
+  assert.equal(scale(0.8), `calc(${base} * 0.8)`);
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg({ body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: scale(2) } } } }),
+      ),
+    /can't size itself/,
+  );
+});
+
+test("mods: style classes read shared properties through variables; later mods win", () => {
+  const c = cfg(
+    { body: body(), title: body({ mods: { caps: { letterSpacing: "0.08em" } } }) },
+    {
+      elements: { link: { color: "blue" } },
+      mods: {
+        caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
+        loud: { letterSpacing: "0.1em", color: "red" },
+      },
+    },
+  );
+  const css = generateCss(c);
+  assert.match(
+    rule(css, "@utility type-body-300"),
+    /letter-spacing: var\(--type-m-letter-spacing, normal\);/,
+  );
+  assert.match(rule(css, "@utility type-title-300"), /--type-caps-letter-spacing: 0\.08em;/);
+  assert.match(
+    rule(css, "@utility type-mod-caps"),
+    /--type-x-caps-letter-spacing: var\(--type-caps-letter-spacing\);/,
+  );
+  const reader = rule(css, '  :where([class*="type-mod-"])');
+  assert.match(
+    reader,
+    /--type-m-letter-spacing: var\(--type-x-loud-letter-spacing, var\(--type-x-caps-letter-spacing\)\);/,
+  );
+  assert.match(reader, /letter-spacing: var\(--type-m-letter-spacing, revert-layer\);/);
+  // color isn't a style property here, so the reader applies it directly.
+  // Elements come first, then mods: the later one wins.
+  assert.match(
+    reader,
+    /color: var\(--type-x-loud-color, var\(--type-x-link-color, revert-layer\)\);/,
+  );
+});
+
+test("rich presets: headings, plain, preset overrides and the bare default class", () => {
+  const css = generateCss(
+    cfg(
+      { body: body(), title: body() },
+      {
+        elements: {
+          strong: { face: "bold" },
+          em: { fontStyle: "italic" },
+          link: { color: "blue" },
+        },
+        rich: {
+          default: { headings: { h1: "title-300" } },
+          chat: { headings: false, elements: { link: { color: "currentColor" } } },
+          mail: { plain: true },
+        },
+      },
+    ),
   );
   assert.match(css, /:where\(\.type-rich\) :where\(h1\):not/);
   assert.notMatch(css, /\.type-rich-chat\) :where\(h1\)/);
-});
-
-test("plain presets reset strong/em to browser defaults", () => {
-  const css = generateCss(
-    defineConfig({ uses: { body: body() }, rich: { mail: { plain: true } } }),
-  );
-  const mail = css.slice(css.indexOf(".type-rich-mail {"));
-  assert.match(mail, /--type-strong-weight: initial;/);
-  assert.notMatch(mail.slice(0, mail.indexOf("}")), /--type-strong-weight: \d/);
+  const mail = rule(css, "  .type-rich-mail");
+  assert.match(mail, /--type-strong-font-weight: initial;/);
+  assert.match(mail, /--type-em-font-style: initial;/);
 });
 
 test("prefixes are configurable everywhere, and the mod/rich words are reserved", () => {
   const css = generateCss(
-    defineConfig({
-      prefix: { type: "ts", mod: "x", rich: "prose" },
-      uses: { body: body() },
-      rich: { article: {} },
-    }),
+    cfg(
+      { body: body() },
+      {
+        prefix: { type: "ts", mod: "x", rich: "prose" },
+        rich: { article: {} },
+        elements: { strong: { face: "bold" } },
+      },
+    ),
   );
   assert.match(css, /@utility ts-body-300 \{/);
   assert.match(css, /@utility ts-x-strong \{/);
+  assert.match(css, /:where\(\[class\*="ts-x-"\]\)/);
   assert.match(
     css,
     /:where\(\.ts-prose-article\) :where\(ul\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
   );
-  assert.match(css, /font-weight: var\(--ts-strong-weight, bolder\)/);
   assert.notMatch(css, /--type-|\btype-/);
-  assert.throws(() => resolveStyles(cfg({ mod: body() })), /reserved by prefix.mod/);
-  assert.throws(() => resolveStyles(cfg({ rich: body() })), /reserved by prefix.rich/);
+  // Variables follow the type prefix unless prefix.var says otherwise.
+  const vars = generateCss(cfg({ body: body() }, { prefix: { type: "ts", var: "acme-type" } }));
+  assert.match(rule(vars, "@utility ts-body-300"), /--acme-type-base: 1rem;/);
+  assert.notMatch(vars, /--ts-/);
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { prefix: { type: "text" } })),
+    /prefix\.type "text" puts variables like --text-base in Tailwind's --text-\* theme namespace/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { prefix: { var: "Type" } })),
+    /prefix\.var "Type" must be kebab-case/,
+  );
+  assert.throws(() => resolveConfig(cfg({ mod: body() })), /reserved by prefix.mod/);
+  assert.throws(() => resolveConfig(cfg({ rich: body() })), /reserved by prefix.rich/);
 });
 
 test("scoping: compat excludes boundaries and other presets, native uses @scope, off does neither", () => {
-  const base = {
-    uses: { body: body(), title: body() },
-    rich: { prose: { headings: { h1: "title-300" } }, chat: {} },
-  } as const;
-  const compat = generateCss(defineConfig({ ...base }));
-  const native = generateCss(defineConfig({ ...base, scoping: "native" }));
-  const off = generateCss(defineConfig({ ...base, scoping: "off" }));
+  const uses = { body: body(), title: body() };
+  const rich = { prose: { headings: { h1: "title-300" as const } }, chat: {} };
+  const compat = generateCss(cfg(uses, { rich }));
+  const native = generateCss(cfg(uses, { rich, scoping: "native" }));
+  const off = generateCss(cfg(uses, { rich, scoping: "off" }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   assert.ok(
     compat.includes(`:where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} *))`),
@@ -137,14 +353,183 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
       `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O} *))`,
     ),
   );
-  const deep = generateCss(defineConfig({ ...base, scoping: { mode: "compat", depth: 3 } }));
-  const h1Rule = deep.slice(
-    deep.indexOf(":where(.type-rich-prose) :where(h1)"),
-    deep.indexOf("{", deep.indexOf(":where(.type-rich-prose) :where(h1)")),
-  );
-  assert.equal(h1Rule.split(",\n").length, 4);
+  const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 3 } }));
+  const at = deep.indexOf(":where(.type-rich-prose) :where(h1)");
+  assert.equal(deep.slice(at, deep.indexOf("{", at)).split(",\n").length, 4);
   assert.notMatch(compat, /@scope/);
   assert.match(native, /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\)/);
   assert.match(off, /\.type-rich-prose :where\(h1\) \{/);
-  assert.notMatch(off.slice(off.indexOf("@layer components")), /rich-none|@scope|:not\(/);
+  assert.notMatch(off.slice(off.indexOf(".type-rich-prose {")), /rich-none|@scope|:not\(/);
+});
+
+test("tailwind.reset emits the theme reset and refuses references into it", () => {
+  const css = generateCss(cfg({ body: body() }, { tailwind: { reset: ["text", "fontWeight"] } }));
+  assert.match(css, /@theme \{\n {2}--text-\*: initial;\n {2}--font-weight-\*: initial;\n\}/);
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg(
+          {
+            body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "var(--text-sm)" } } },
+          },
+          { tailwind: { reset: ["text"] } },
+        ),
+      ),
+    /refers to a variable that tailwind.reset \["text"\] deletes/,
+  );
+  // --font-weight-* belongs to fontWeight, not font.
+  resolveConfig(
+    cfg(
+      { body: body({ style: { fontFamily: "sans", lineHeight: "var(--font-weight-x)" } }) },
+      { tailwind: { reset: ["font"] } },
+    ),
+  );
+});
+
+test("legacy names can't be generated classes, and go into the manifest", () => {
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { legacy: { "type-body-300": "type-body-300" } })),
+    /is a class typesail generates/,
+  );
+  const man = generateManifest(
+    cfg({ body: body() }, { legacy: { "type-bold": "type-mod-strong" } }),
+  );
+  assert.deepEqual(man.legacy, { "type-bold": "type-mod-strong" });
+});
+
+test("warnings: fixed leading doesn't follow tags and mods that resize text", () => {
+  const m = resolveConfig(
+    cfg(
+      {
+        body: {
+          style: { fontFamily: "sans" },
+          sizes: { 300: { fontSize: "1rem", lineHeight: "24px" } },
+        },
+      },
+      { elements: { small: { fontSize: scale(0.8) } } },
+    ),
+  );
+  assert.match(m.warnings[0]!, /type-body-300|body-300: lineHeight 24px is a fixed length/);
+});
+
+test("the manifest records each mod's properties and parent-relative sizes", () => {
+  const man = generateManifest(
+    cfg(
+      { body: body() },
+      {
+        elements: { small: { fontSize: scale(0.8) } },
+        mods: { tiny: { fontSize: "0.7em" }, small2: { fontSize: scale(0.8) } },
+      },
+    ),
+  );
+  const tiny = man.mods.find((x) => x.class === "type-mod-tiny")!;
+  assert.deepEqual(tiny.properties, ["font-size"]);
+  assert.deepEqual(tiny.parentRelativeSize, ["em"]);
+  assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small2")!.parentRelativeSize, []);
+  assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small")!.parentRelativeSize, []);
+});
+
+test("a node that sets nothing and a use without sizes fail", () => {
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { mods: { caps: {} } })),
+    /mods\.caps: sets nothing; give it properties or remove it/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { elements: { strong: {} } })),
+    /elements\.strong: sets nothing/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body(), title: body({ sizes: {} }) })),
+    /uses\.title: needs sizes; a use without them generates no classes/,
+  );
+});
+
+test("only listed elements and mods exist; tags pick elements, mod: false drops the class", () => {
+  const none = generateCss(cfg({ body: body() }));
+  assert.notMatch(none, /@utility type-mod-/);
+  assert.notMatch(none, /\n {2}b,\n {2}strong \{/);
+  const css = generateCss(
+    cfg(
+      { body: body() },
+      {
+        elements: {
+          code: { tags: ["code:not(pre *)"], style: { backgroundColor: "gray" } },
+          kbd: { tags: ["kbd"], mod: false, style: { borderBottomWidth: "2px" } },
+        },
+        // A built-in name under mods: the class without the tag rule.
+        mods: { strong: { face: "bold" } },
+      },
+    ),
+  );
+  assert.match(
+    css,
+    /\n {2}code:not\(pre \*\) \{\n {4}background-color: var\(--type-code-background-color, revert-layer\);/,
+  );
+  assert.match(css, /\n {2}kbd \{\n {4}border-bottom-width: var\(--type-kbd-border-bottom-width/);
+  assert.match(css, /@utility type-mod-code \{/);
+  assert.notMatch(css, /type-mod-kbd/);
+  assert.match(css, /@utility type-mod-strong \{/);
+  assert.notMatch(css, /\n {2}b,\n {2}strong \{/);
+  const fails =
+    (rest: Partial<TypesailConfig>, uses = { body: body() }) =>
+    () =>
+      resolveConfig(cfg(uses, rest));
+  assert.throws(
+    fails({ elements: { kbd: { borderBottomWidth: "2px" } } }),
+    /elements\.kbd: needs tags, the selectors it styles; a class-only mod goes in mods/,
+  );
+  assert.throws(
+    fails({
+      elements: { code: { color: "red" }, kbd: { tags: ["kbd"], style: { color: "blue" } } },
+    }),
+    /elements\.kbd: <kbd> is also in elements\.code's tags; remove it from one of them/,
+  );
+  assert.throws(
+    fails({ mods: { caps: { tags: ["abbr"], style: { color: "red" } } as never } }),
+    /mods\.caps: mods only make a class, so they take no tags or mod/,
+  );
+  assert.throws(
+    fails(
+      { elements: { code: { color: "red" } } },
+      { body: body({ elements: { code: { tags: ["code"], style: { color: "blue" } } } as never }) },
+    ),
+    /tags and mod are set on the top-level element only/,
+  );
+  assert.throws(
+    fails({ elements: { mark: { color: "red" } }, mods: { mark: { color: "blue" } } }),
+    /mods\.mark: "mark" is already in elements; a name goes in one of them/,
+  );
+  assert.throws(fails({ mods: { m: { color: "red" } } }), /can't be base, m or x/);
+  assert.throws(fails({ mods: { "x-y": { color: "red" } } }), /can't start with m- or x-/);
+  assert.throws(
+    fails(
+      { mods: { strong: { face: "bold" } } },
+      { body: body({ elements: { strong: { face: "bold" } } }) },
+    ),
+    /"strong" is declared in mods; set its values under mods/,
+  );
+  assert.throws(
+    fails({ rich: { mail: { plain: true } } }),
+    /rich\.mail: plain resets <strong> and <em>, but neither is in the top-level elements/,
+  );
+});
+
+test("unknown elements and mods fail with the config path", () => {
+  assert.throws(
+    () => resolveConfig(cfg({ body: body({ elements: { nope: {} } as never }) })),
+    /body-300: unknown element "nope"/,
+  );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body({ mods: { caps: {} } }) })),
+    /body-300: unknown mod "caps"; declare it in the top-level mods/,
+  );
+  assert.ok(new TypesailError("x") instanceof Error);
+});
+
+test("unknown top-level keys fail instead of being ignored", () => {
+  assert.throws(
+    () =>
+      resolveConfig({ ...cfg({ body: body() }), inline: { strong: { face: "bold" } } } as never),
+    /config: unknown key "inline"; the top-level keys are faces, default, fluid, .*, tailwind/,
+  );
 });

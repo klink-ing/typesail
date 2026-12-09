@@ -22,10 +22,16 @@ export const typesailMerge = {
         "type-title-300-bold",
         "type-title-400",
         "type-title-400-bold",
+        "type-title-500",
+        "type-title-500-bold",
         "type-label-100",
-        "type-code-200"
+        "type-code-200",
+        "type-code-300",
+        "type-stat-300",
+        "type-stat-400"
       ],
       "typesail-rich": [
+        "type-rich",
         "type-rich-prose",
         "type-rich-chat",
         "type-rich-mail"
@@ -35,6 +41,27 @@ export const typesailMerge = {
       ],
       "typesail-type-mod-em": [
         "type-mod-em"
+      ],
+      "typesail-type-mod-link": [
+        "type-mod-link"
+      ],
+      "typesail-type-mod-code": [
+        "type-mod-code"
+      ],
+      "typesail-type-mod-kbd": [
+        "type-mod-kbd"
+      ],
+      "typesail-type-mod-small": [
+        "type-mod-small"
+      ],
+      "typesail-type-mod-mark": [
+        "type-mod-mark"
+      ],
+      "typesail-type-mod-caps": [
+        "type-mod-caps"
+      ],
+      "typesail-type-mod-quiet": [
+        "type-mod-quiet"
       ]
     },
     "conflictingClassGroups": {
@@ -46,6 +73,64 @@ export const typesailMerge = {
         "leading",
         "tracking",
         "text-transform"
+      ],
+      "typesail-type-mod-strong": [
+        "font-family",
+        "font-weight"
+      ],
+      "typesail-type-mod-em": [
+        "font-style",
+        "font-family",
+        "font-weight"
+      ],
+      "typesail-type-mod-link": [
+        "text-color",
+        "text-decoration",
+        "underline-offset",
+        "text-decoration-color"
+      ],
+      "typesail-type-mod-code": [
+        "font-family",
+        "font-size",
+        "bg-color",
+        "p",
+        "px",
+        "py",
+        "ps",
+        "pe",
+        "pt",
+        "pr",
+        "pb",
+        "pl",
+        "rounded"
+      ],
+      "typesail-type-mod-kbd": [
+        "font-family",
+        "font-size",
+        "p",
+        "px",
+        "py",
+        "ps",
+        "pe",
+        "pt",
+        "pr",
+        "pb",
+        "pl",
+        "rounded"
+      ],
+      "typesail-type-mod-small": [
+        "font-size"
+      ],
+      "typesail-type-mod-mark": [
+        "bg-color",
+        "text-color"
+      ],
+      "typesail-type-mod-caps": [
+        "text-transform",
+        "tracking"
+      ],
+      "typesail-type-mod-quiet": [
+        "text-color"
       ]
     }
   }
