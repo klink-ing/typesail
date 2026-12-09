@@ -1,17 +1,17 @@
 /**
- * The typography preset: resolves a config into every element the CSS needs (style
+ * The typography preset: resolves a config into every target the CSS needs (style
  * classes, the html default, rich presets and their headings), each with its own
- * declarations and its inline/mod context values.
+ * declarations and its element and mod context values.
  */
 import {
   WEIGHTS,
   fluidArgs,
   isFluid,
   keep,
+  type ElementName,
   type Face,
   type Faces,
   type FluidRange,
-  type InlineName,
   type RichKeys,
   type TypesailConfig,
   type WeightName,
@@ -66,8 +66,8 @@ export const TYPE_PROPS = [
 const RESERVED_PARTS = new Set<string>(["base", "m", "x"]);
 const FACE_PROPS = ["fontFamily", "fontWeight", "fontVariationSettings"];
 
-/** The tags each built-in inline element styles unless its `tags` say otherwise. */
-export const BUILTIN_TAGS: Record<InlineName, string[]> = {
+/** The tags each built-in element styles unless its `tags` say otherwise. */
+export const BUILTIN_TAGS: Record<ElementName, string[]> = {
   strong: ["b", "strong"],
   em: ["i", "em"],
   link: ["a"],
@@ -144,7 +144,7 @@ export interface ResolvedFace {
   variation?: string;
 }
 
-/** A context variable of an inline element or mod: `--type-<part>-<slug>`. */
+/** A context variable of an element or mod: `--type-<part>-<slug>`. */
 export interface PartVar {
   slug: string;
   /** "" or a nesting suffix like ":hover". */
@@ -155,13 +155,18 @@ export interface PartVar {
   camel: string;
 }
 
+/** Declared under top-level `elements` (styles tags) or `mods` (class only). */
+export type PartKind = "element" | "mod";
+
+/** The top-level config key a part is declared under. */
+const keyOf = (kind: PartKind) => (kind === "element" ? "elements" : "mods");
+
 export interface PartInfo {
   name: string;
-  /** Declared under top-level `inline` (styles tags) or `mods` (class only). */
-  kind: "inline" | "mod";
+  kind: PartKind;
   vars: PartVar[];
   hasFace: boolean;
-  /** The selectors an inline element styles. */
+  /** The selectors an element styles. */
   tags: string[];
   /** Whether it makes a `type-mod-*` class. */
   hasMod: boolean;
@@ -187,7 +192,7 @@ export interface Resolved {
   size: string;
   leading: string;
   tracking: string;
-  /** The element's own declarations, kebab-case. */
+  /** The target's own declarations, kebab-case. */
   own: Decl[];
   /** Context values by variable suffix (`code-font-size`), `initial` for `keep`. */
   context: Map<string, string>;
@@ -218,7 +223,7 @@ export interface Model {
   styles: ResolvedStyle[];
   defaultStyle: ResolvedStyle;
   presets: ResolvedPreset[];
-  /** Inline elements, then mods, as declared. */
+  /** Elements, then mods, as declared. */
   parts: Map<string, PartInfo>;
   /** Names with a `type-mod-*` class, in precedence order: later wins. */
   mods: string[];
@@ -244,7 +249,7 @@ const BASE_TOKEN = "var(--typesail-base)";
 /** Keywords a custom property captures for itself, so they can't reach the real property. */
 const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
 
-/** Inline element and mod values travel in variables, where CSS-wide keywords don't work. */
+/** Element and mod values travel in variables, where CSS-wide keywords don't work. */
 function checkVarValue(e: { sel: string; prop: string; value: Val }, where: string) {
   if (typeof e.value !== "string" || !CSS_WIDE.has(e.value.trim().toLowerCase())) return;
   const hint =
@@ -275,19 +280,17 @@ class Resolver {
     const strong = this.parts.get("strong");
     if (strong?.hasFace) {
       if (!isWeight(strong.root.face)) {
-        throw new TypesailError(
-          `${strong.kind === "inline" ? "inline" : "mods"}.strong.face must be a weight name`,
-        );
+        throw new TypesailError(`${keyOf(strong.kind)}.strong.face must be a weight name`);
       }
       this.rootStrong = strong.root.face;
     }
   }
 
-  /** The top-level inline elements and mods: only these exist, and they fix the property sets. */
+  /** The top-level elements and mods: only these exist, and they fix the property sets. */
   private rootLayer(): Layer {
     const layer = emptyLayer();
     for (const [key, kind] of [
-      ["inline", "inline"],
+      ["elements", "element"],
       ["mods", "mod"],
     ] as const) {
       const group = this.cfg[key] ?? {};
@@ -303,15 +306,15 @@ class Resolver {
         const other = this.parts.get(name);
         if (other) {
           throw new TypesailError(
-            `${where}: "${name}" is already in inline; a name goes in one of them`,
+            `${where}: "${name}" is already in elements; a name goes in one of them`,
           );
         }
         const part = this.snippets.part(raw, where, [], key);
-        (kind === "inline" ? layer.inline : layer.mods)[name] = part;
+        (kind === "element" ? layer.elements : layer.mods)[name] = part;
         this.parts.set(name, this.partInfo(name, kind, part));
       }
     }
-    // Each element belongs to one inline element.
+    // Each HTML element belongs to one config element.
     const owner = new Map<string, string>();
     for (const info of this.parts.values()) {
       for (const sel of info.tags) {
@@ -320,7 +323,7 @@ class Resolver {
         const prev = owner.get(el);
         if (prev !== undefined && prev !== info.name) {
           throw new TypesailError(
-            `inline.${info.name}: <${el}> is also in inline.${prev}'s tags; remove it from one of them`,
+            `elements.${info.name}: <${el}> is also in elements.${prev}'s tags; remove it from one of them`,
           );
         }
         owner.set(el, info.name);
@@ -329,8 +332,8 @@ class Resolver {
     return layer;
   }
 
-  private partInfo(name: string, kind: "inline" | "mod", root: PartV): PartInfo {
-    const where = kind === "inline" ? `inline.${name}` : `mods.${name}`;
+  private partInfo(name: string, kind: PartKind, root: PartV): PartInfo {
+    const where = `${keyOf(kind)}.${name}`;
     const entries = flatten(root.style);
     const hasFace = root.face !== undefined;
     if (root.mod !== undefined && typeof root.mod !== "boolean") {
@@ -338,8 +341,8 @@ class Resolver {
     }
     const hasMod = kind === "mod" || root.mod !== false;
     let tags: string[] = [];
-    if (kind === "inline") {
-      const t = root.tags ?? BUILTIN_TAGS[name as InlineName];
+    if (kind === "element") {
+      const t = root.tags ?? BUILTIN_TAGS[name as ElementName];
       if (t === undefined) {
         throw new TypesailError(
           `${where}: needs tags, the selectors it styles; a class-only mod goes in mods`,
@@ -447,10 +450,10 @@ class Resolver {
   }
 
   /**
-   * Resolves one element from its layers (on top of the root layer).
-   * `explicitStrong` is a strong face set on this element's own layers.
+   * Resolves one target (a style, a preset container or a heading) from its layers, on
+   * top of the root layer. `explicitStrong` is a strong face set on its own layers.
    */
-  element(
+  resolve(
     layers: Layer[],
     o: {
       faceName: WeightName;
@@ -461,13 +464,13 @@ class Resolver {
   ): Resolved {
     const where = o.label;
     const m = layers.reduce(mergeLayer, this.root);
-    for (const k of Object.keys(m.inline)) {
+    for (const k of Object.keys(m.elements)) {
       const p = this.parts.get(k);
-      if (p?.kind === "inline") continue;
+      if (p?.kind === "element") continue;
       throw new TypesailError(
         p
           ? `${where}: "${k}" is declared in mods; set its values under mods`
-          : `${where}: unknown inline element "${k}"; declare it in the top-level inline`,
+          : `${where}: unknown element "${k}"; declare it in the top-level elements`,
       );
     }
     for (const k of Object.keys(m.mods)) {
@@ -475,7 +478,7 @@ class Resolver {
       if (p?.kind === "mod") continue;
       throw new TypesailError(
         p
-          ? `${where}: "${k}" is declared in inline; set its values under inline`
+          ? `${where}: "${k}" is declared in elements; set its values under elements`
           : `${where}: unknown mod "${k}"; declare it in the top-level mods`,
       );
     }
@@ -489,7 +492,7 @@ class Resolver {
       if (e.prop === "fontWeight")
         throw new TypesailError(`${where}: use \`face\`, not fontWeight`);
       if (e.value === keep) {
-        throw new TypesailError(`${where}: \`keep\` is for inline elements and mods, not styles`);
+        throw new TypesailError(`${where}: \`keep\` is for elements and mods, not styles`);
       }
       if (!e.sel) top.set(e.prop, e.value);
     }
@@ -547,18 +550,18 @@ class Resolver {
     }
     const strong = strongName === undefined ? undefined : resolveFace(strongName, faces);
 
-    // Context values for every inline element and mod.
+    // Context values for every element and mod.
     const context = new Map<string, string>();
     for (const info of this.parts.values()) {
-      const version = (info.kind === "inline" ? m.inline : m.mods)[info.name]!;
-      const pw = `${where} ${info.kind === "inline" ? "inline" : "mods"}.${info.name}`;
+      const version = (info.kind === "element" ? m.elements : m.mods)[info.name]!;
+      const pw = `${where} ${keyOf(info.kind)}.${info.name}`;
       const values = new Map<string, Val>();
       for (const e of flatten(version.style)) values.set(entryKey(e), e.value);
       const allowed = new Set(flatten(info.root.style).map(entryKey));
       for (const e of flatten(version.style)) {
         if (!allowed.has(entryKey(e))) {
           throw new TypesailError(
-            `${pw}: ${e.sel ? `"&${e.sel}" ` : ""}${e.prop} isn't in its property set; add it to the top-level ${info.kind === "inline" ? "inline" : "mods"}.${info.name} first`,
+            `${pw}: ${e.sel ? `"&${e.sel}" ` : ""}${e.prop} isn't in its property set; add it to the top-level ${keyOf(info.kind)}.${info.name} first`,
           );
         }
         if (e.prop === "fontWeight") throw new TypesailError(`${pw}: use \`face\`, not fontWeight`);
@@ -583,14 +586,14 @@ class Resolver {
           const raw = values.get(entryKey({ sel: v.sel, prop: v.camel }));
           value = raw === undefined ? "initial" : this.css(raw, m.fluid, pw);
         }
-        if (o.plain && (info.name === "strong" || info.name === "em") && info.kind === "inline") {
+        if (o.plain && (info.name === "strong" || info.name === "em") && info.kind === "element") {
           value = "initial";
         }
         context.set(`${info.name}-${v.slug}`, value);
       }
     }
 
-    // Fixed leading or tracking doesn't follow inline tags and mods that resize text.
+    // Fixed leading or tracking doesn't follow elements and mods that resize text.
     const fixed = /-?\d*\.?\d+(px|rem|pt|pc|in|cm|mm|q)\b/;
     const resizes = [...this.parts.values()].some((info) =>
       info.vars.some(
@@ -633,7 +636,7 @@ function keysOf(raw: unknown): RawNode {
 function explicitStrongOf(layers: Layer[], where: string): WeightName | undefined {
   let f: unknown;
   for (const l of layers) {
-    const strong = l.inline["strong"] ?? l.mods["strong"];
+    const strong = l.elements["strong"] ?? l.mods["strong"];
     if (strong?.face !== undefined) f = strong.face;
   }
   if (f === undefined) return undefined;
@@ -694,7 +697,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
           layers.push(wl);
         }
         const explicitStrong = explicitStrongOf(isDefault ? layers : layers.slice(2), ref);
-        const res = r.element(layers, { faceName: weightName, explicitStrong, label: ref });
+        const res = r.resolve(layers, { faceName: weightName, explicitStrong, label: ref });
         layersOf.set(ref, { layers, faceName: weightName, explicitStrong });
         styles.push({
           ...res,
@@ -732,22 +735,26 @@ export function resolveConfig(cfg: TypesailConfig): Model {
     const baseRef = node.base ?? defaultRef;
     const b = find(baseRef, `${where}.base`);
     const plain = node.plain === true;
-    if (plain && r.parts.get("strong")?.kind !== "inline" && r.parts.get("em")?.kind !== "inline") {
+    if (
+      plain &&
+      r.parts.get("strong")?.kind !== "element" &&
+      r.parts.get("em")?.kind !== "element"
+    ) {
       throw new TypesailError(
-        `${where}: plain resets <strong> and <em>, but neither is in the top-level inline`,
+        `${where}: plain resets <strong> and <em>, but neither is in the top-level elements`,
       );
     }
     // A strong face set on the preset counts as explicit, over the base style's own.
     const explicit = (style: { explicitStrong: WeightName | undefined }) =>
       explicitStrongOf([layer], where) ?? style.explicitStrong;
-    const container = r.element([...b.layers, layer], {
+    const container = r.resolve([...b.layers, layer], {
       faceName: b.faceName,
       explicitStrong: explicit(b),
       label: where,
       plain,
     });
-    // Headings keep their own style and take only the preset's inline and mods.
-    const partsOnly: Layer = { ...emptyLayer(), inline: layer.inline, mods: layer.mods };
+    // Headings keep their own style and take only the preset's elements and mods.
+    const partsOnly: Layer = { ...emptyLayer(), elements: layer.elements, mods: layer.mods };
     const headingRefs: [string, string][] = [];
     const headings: [string, Resolved][] = [];
     if (node.headings) {
@@ -758,7 +765,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         headingRefs.push([h, ref]);
         headings.push([
           h,
-          r.element([...hs.layers, partsOnly], {
+          r.resolve([...hs.layers, partsOnly], {
             faceName: hs.faceName,
             explicitStrong: explicit(hs),
             label: `${where}.headings.${h}`,

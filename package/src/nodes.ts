@@ -13,7 +13,7 @@ export interface Block {
   [key: string]: Val | Block;
 }
 
-/** One version of an inline element or mod. `tags` and `mod` exist at the top level only. */
+/** One version of an element or mod. `tags` and `mod` exist at the top level only. */
 export interface PartV {
   face?: WeightName | Keep | undefined;
   style: Block;
@@ -21,8 +21,8 @@ export interface PartV {
   mod?: unknown;
 }
 
-/** Where a part sits: top-level `inline`, top-level `mods`, or any other layer. */
-export type PartPlace = "inline" | "mods" | "layer";
+/** Where a part sits: top-level `elements`, top-level `mods`, or any other layer. */
+export type PartPlace = "elements" | "mods" | "layer";
 
 /** A resolved layer: a use, size, weight, snippet or rich preset, with snippets applied. */
 export interface Layer {
@@ -30,7 +30,7 @@ export interface Layer {
   faces: Faces;
   fluid?: string | undefined;
   style: Block;
-  inline: Record<string, PartV>;
+  elements: Record<string, PartV>;
   mods: Record<string, PartV>;
 }
 
@@ -39,7 +39,7 @@ const LAYER_KEYS = new Set([
   "face",
   "faces",
   "fluid",
-  "inline",
+  "elements",
   "mods",
   "style",
   "purpose",
@@ -65,7 +65,7 @@ export interface RawNode {
   faces?: unknown;
   fluid?: unknown;
   style?: unknown;
-  inline?: unknown;
+  elements?: unknown;
   mods?: unknown;
   sizes?: unknown;
   offers?: unknown;
@@ -139,12 +139,12 @@ export function mergeLayer(a: Layer, b: Layer): Layer {
     faces: { ...a.faces, ...b.faces },
     fluid: b.fluid ?? a.fluid,
     style: mergeBlock(a.style, b.style),
-    inline: mergeParts(a.inline, b.inline),
+    elements: mergeParts(a.elements, b.elements),
     mods: mergeParts(a.mods, b.mods),
   };
 }
 
-export const emptyLayer = (): Layer => ({ faces: {}, style: {}, inline: {}, mods: {} });
+export const emptyLayer = (): Layer => ({ faces: {}, style: {}, elements: {}, mods: {} });
 
 /** Applies snippets (`extends`) to layers and parts, caching each snippet once. */
 export class Snippets {
@@ -193,27 +193,27 @@ export class Snippets {
       faces: (node.faces as Faces | undefined) ?? {},
       fluid: node.fluid as string | undefined,
       style: block(node.style, `${where}.style`),
-      inline: parts(node.inline, "inline"),
+      elements: parts(node.elements, "elements"),
       mods: parts(node.mods, "mods"),
     });
   }
 
-  /** An inline element or mod version. Its snippets may only carry `face` and `style`. */
+  /** An element or mod version. Its snippets may only carry `face` and `style`. */
   part(raw: unknown, where: string, stack: string[] = [], place: PartPlace = "layer"): PartV {
     const node = nodeForm(raw, PART_KEYS, where);
-    if (place !== "inline" && (node.tags !== undefined || node.mod !== undefined)) {
+    if (place !== "elements" && (node.tags !== undefined || node.mod !== undefined)) {
       throw new TypesailError(
         place === "mods"
-          ? `${where}: mods only make a class, so they take no tags or mod; move it to inline to style tags`
-          : `${where}: tags and mod are set on the top-level inline element only`,
+          ? `${where}: mods only make a class, so they take no tags or mod; move it to elements to style tags`
+          : `${where}: tags and mod are set on the top-level element only`,
       );
     }
     let acc: PartV = { style: {} };
     for (const name of this.extendsOf(node, where)) {
       const s = this.get(name, stack, where);
-      if (Object.keys(s.inline).length || Object.keys(s.mods).length) {
+      if (Object.keys(s.elements).length || Object.keys(s.mods).length) {
         throw new TypesailError(
-          `${where}: snippet "${name}" carries inline or mods, so it can't style an inline element or mod`,
+          `${where}: snippet "${name}" carries elements or mods, so it can't style an element or mod`,
         );
       }
       acc = mergePart(acc, { face: s.face, style: s.style });
@@ -222,7 +222,7 @@ export class Snippets {
       face: node.face as WeightName | Keep | undefined,
       style: block(node.style, `${where}.style`),
     });
-    return place === "inline" ? { ...own, tags: node.tags, mod: node.mod } : own;
+    return place === "elements" ? { ...own, tags: node.tags, mod: node.mod } : own;
   }
 }
 

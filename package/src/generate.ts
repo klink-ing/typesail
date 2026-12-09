@@ -78,7 +78,7 @@ function modChain(m: Model, prop: string, sel: string, fallback?: string): strin
 }
 
 /**
- * The value-independent part: variable registrations, inline element rules, mod
+ * The value-independent part: variable registrations, element rules, mod
  * utilities and the reader rule that applies mods.
  *
  * A mod utility only sets non-inheriting `--type-x-<mod>-*` variables. Style classes
@@ -110,7 +110,7 @@ function systemCss(m: Model): string[] {
   }
   out.push(...styleRule(m, "html", m.defaultStyle, "  "), "");
   for (const info of m.parts.values()) {
-    if (info.kind !== "inline") continue;
+    if (info.kind !== "element") continue;
     const bySel = new Map<string, string[]>();
     for (const pv of info.vars) {
       const list = bySel.get(pv.sel) ?? [];
@@ -295,7 +295,7 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
     }
     const d = diffs.get(useName);
     if (d) {
-      lines.push("", "Inline elements and mods that differ from the page default:", "");
+      lines.push("", "Elements and mods that differ from the page default:", "");
       for (const [key, vals] of d) {
         for (const [val, classes] of vals) {
           const all = classes.length === m.styles.filter((x) => x.use === useName).length;
@@ -309,9 +309,9 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
   }
 
   lines.push(
-    "## Inline elements and mods",
+    "## Elements and mods",
     "",
-    `Inline elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
+    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
     "",
     "Page-default values (`initial` leaves the browser's own style):",
     "",
@@ -323,7 +323,7 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         `${pv.sel ? `&${pv.sel} ` : ""}${pv.prop} \`${m.defaultStyle.context.get(`${name}-${pv.slug}`)}\``,
     );
     const what =
-      info.kind === "inline"
+      info.kind === "element"
         ? `\`${name}\` (${info.tags.map((t) => `\`${t}\``).join(", ")}${info.hasMod ? `; \`${mod}-${name}\`` : ""})`
         : `\`${mod}-${name}\``;
     lines.push(`- ${what}: ${vals.join(", ")}`);
@@ -364,8 +364,8 @@ export function generateManifest(cfg: TypesailConfig, m = resolveConfig(cfg)) {
   const all: Resolved[] = [m.defaultStyle, ...m.styles];
   return {
     styles: m.styles.map((s) => s.className),
-    inline: [...m.parts.values()]
-      .filter((p) => p.kind === "inline")
+    elements: [...m.parts.values()]
+      .filter((p) => p.kind === "element")
       .map((p) => ({ name: p.name, tags: p.tags, class: p.hasMod ? modClass(n, p.name) : null })),
     mods: m.mods.map((mod) => {
       const info = m.parts.get(mod)!;

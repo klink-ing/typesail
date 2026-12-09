@@ -35,10 +35,10 @@ test("unsuffixed class uses the default face; offers add suffixes, skipping the 
 });
 
 test("<strong> goes one step above heavier text, and an explicit lighter one fails", () => {
-  const strong = { inline: { strong: { face: "bold" as const } } };
+  const strong = { elements: { strong: { face: "bold" as const } } };
   const s = byClass(
     cfg(
-      { body: body({ inline: { strong: { face: "medium" } }, offers: ["semibold", "black"] }) },
+      { body: body({ elements: { strong: { face: "medium" } }, offers: ["semibold", "black"] }) },
       strong,
     ),
   );
@@ -48,12 +48,12 @@ test("<strong> goes one step above heavier text, and an explicit lighter one fai
   assert.throws(
     () =>
       resolveConfig(
-        cfg({ body: body({ face: "bold", inline: { strong: { face: "medium" } } }) }, strong),
+        cfg({ body: body({ face: "bold", elements: { strong: { face: "medium" } } }) }, strong),
       ),
     /lighter than the text weight "bold"/,
   );
   // Without a face, typesail leaves strong's weight to the browser.
-  const plain = byClass(cfg({ body: body() }, { inline: { strong: { color: "red" } } }));
+  const plain = byClass(cfg({ body: body() }, { elements: { strong: { color: "red" } } }));
   assert.equal(plain["type-body-300"]!.strongName, undefined);
   // Class-only strong auto-raises too.
   const mod = byClass(
@@ -115,7 +115,7 @@ test("faces remap a weight name to another family and number", () => {
   const s = byClass(
     cfg(
       { display: body({ faces: { bold: { weight: 400, family: '"Concourse 6"' } } }) },
-      { default: "display-300", inline: { strong: { face: "bold" } } },
+      { default: "display-300", elements: { strong: { face: "bold" } } },
     ),
   );
   assert.deepEqual(s["type-display-300"]!.strong, { weight: 400, family: '"Concourse 6"' });
@@ -160,13 +160,13 @@ test("fluid sizes use a named range, the node's range, or a one-off", () => {
   assert.match(resolveConfig(sized(fluid(1, 3))).warnings[0]!, /×3\.00.*WCAG 1\.4\.4/);
 });
 
-test("inline elements resolve per context; keep becomes initial; the set is fixed at the top", () => {
+test("elements resolve per context; keep becomes initial; the set is fixed at the top", () => {
   const c = cfg(
     {
       body: body(),
-      label: body({ inline: { em: { fontStyle: "normal" }, code: { backgroundColor: keep } } }),
+      label: body({ elements: { em: { fontStyle: "normal" }, code: { backgroundColor: keep } } }),
     },
-    { inline: { code: { backgroundColor: "gray" }, em: { fontStyle: "italic" } } },
+    { elements: { code: { backgroundColor: "gray" }, em: { fontStyle: "italic" } } },
   );
   const css = generateCss(c);
   assert.match(rule(css, "@utility type-label-300"), /--type-em-font-style: normal;/);
@@ -180,24 +180,24 @@ test("inline elements resolve per context; keep becomes initial; the set is fixe
     () =>
       resolveConfig(
         cfg(
-          { body: body({ inline: { code: { color: "red" } } }) },
-          { inline: { code: { backgroundColor: "gray" } } },
+          { body: body({ elements: { code: { color: "red" } } }) },
+          { elements: { code: { backgroundColor: "gray" } } },
         ),
       ),
-    /color isn't in its property set; add it to the top-level inline.code first/,
+    /color isn't in its property set; add it to the top-level elements.code first/,
   );
 });
 
-test("CSS-wide keywords can't travel in an inline element's or mod's variable", () => {
+test("CSS-wide keywords can't travel in an element's or mod's variable", () => {
   assert.throws(
     () =>
       resolveConfig(
         cfg(
-          { body: body({ inline: { link: { color: "inherit" } } }) },
-          { inline: { link: { color: "blue" } } },
+          { body: body({ elements: { link: { color: "inherit" } } }) },
+          { elements: { link: { color: "blue" } } },
         ),
       ),
-    /body-300 inline\.link: color "inherit" would apply to the variable.*use currentColor/,
+    /body-300 elements\.link: color "inherit" would apply to the variable.*use currentColor/,
   );
   assert.throws(
     () =>
@@ -209,9 +209,9 @@ test("CSS-wide keywords can't travel in an inline element's or mod's variable", 
 test("variables nobody overrides go on :root once; overridden or base-relative ones on every style", () => {
   const css = generateCss(
     cfg(
-      { body: body(), label: body({ inline: { link: { color: "red" } } }) },
+      { body: body(), label: body({ elements: { link: { color: "red" } } }) },
       {
-        inline: {
+        elements: {
           mark: { backgroundColor: "yellow" },
           link: { color: "currentColor" },
           small: { fontSize: scale(0.8) },
@@ -232,7 +232,7 @@ test("variables nobody overrides go on :root once; overridden or base-relative o
   assert.match(rule(css, "@utility type-body-300"), /--type-base: 1rem;/);
 });
 
-test("base and scale() size mods and inline tags, but not a style itself", () => {
+test("base and scale() size elements and mods, but not a style itself", () => {
   assert.equal(scale(0.8), `calc(${base} * 0.8)`);
   assert.throws(
     () =>
@@ -247,7 +247,7 @@ test("mods: style classes read shared properties through variables; later mods w
   const c = cfg(
     { body: body(), title: body({ mods: { caps: { letterSpacing: "0.08em" } } }) },
     {
-      inline: { link: { color: "blue" } },
+      elements: { link: { color: "blue" } },
       mods: {
         caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
         loud: { letterSpacing: "0.1em", color: "red" },
@@ -270,8 +270,8 @@ test("mods: style classes read shared properties through variables; later mods w
     /--type-m-letter-spacing: var\(--type-x-loud-letter-spacing, var\(--type-x-caps-letter-spacing\)\);/,
   );
   assert.match(reader, /letter-spacing: var\(--type-m-letter-spacing, revert-layer\);/);
-  // color isn't a style property here, so the reader applies it directly. Inline
-  // elements come first, then mods: the later one wins.
+  // color isn't a style property here, so the reader applies it directly.
+  // Elements come first, then mods: the later one wins.
   assert.match(
     reader,
     /color: var\(--type-x-loud-color, var\(--type-x-link-color, revert-layer\)\);/,
@@ -283,14 +283,14 @@ test("rich presets: headings, plain, preset overrides and the bare default class
     cfg(
       { body: body(), title: body() },
       {
-        inline: {
+        elements: {
           strong: { face: "bold" },
           em: { fontStyle: "italic" },
           link: { color: "blue" },
         },
         rich: {
           default: { headings: { h1: "title-300" } },
-          chat: { headings: false, inline: { link: { color: "currentColor" } } },
+          chat: { headings: false, elements: { link: { color: "currentColor" } } },
           mail: { plain: true },
         },
       },
@@ -310,7 +310,7 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
       {
         prefix: { type: "ts", mod: "x", rich: "prose" },
         rich: { article: {} },
-        inline: { strong: { face: "bold" } },
+        elements: { strong: { face: "bold" } },
       },
     ),
   );
@@ -406,7 +406,7 @@ test("warnings: fixed leading doesn't follow tags and mods that resize text", ()
           sizes: { 300: { fontSize: "1rem", lineHeight: "24px" } },
         },
       },
-      { inline: { small: { fontSize: scale(0.8) } } },
+      { elements: { small: { fontSize: scale(0.8) } } },
     ),
   );
   assert.match(m.warnings[0]!, /type-body-300|body-300: lineHeight 24px is a fixed length/);
@@ -417,7 +417,7 @@ test("the manifest records each mod's properties and parent-relative sizes", () 
     cfg(
       { body: body() },
       {
-        inline: { small: { fontSize: scale(0.8) } },
+        elements: { small: { fontSize: scale(0.8) } },
         mods: { tiny: { fontSize: "0.7em" }, small2: { fontSize: scale(0.8) } },
       },
     ),
@@ -435,8 +435,8 @@ test("a node that sets nothing and a use without sizes fail", () => {
     /mods\.caps: sets nothing; give it properties or remove it/,
   );
   assert.throws(
-    () => resolveConfig(cfg({ body: body() }, { inline: { strong: {} } })),
-    /inline\.strong: sets nothing/,
+    () => resolveConfig(cfg({ body: body() }, { elements: { strong: {} } })),
+    /elements\.strong: sets nothing/,
   );
   assert.throws(
     () => resolveConfig(cfg({ body: body(), title: body({ sizes: {} }) })),
@@ -444,7 +444,7 @@ test("a node that sets nothing and a use without sizes fail", () => {
   );
 });
 
-test("only listed inline elements and mods exist; tags pick elements, mod: false drops the class", () => {
+test("only listed elements and mods exist; tags pick elements, mod: false drops the class", () => {
   const none = generateCss(cfg({ body: body() }));
   assert.notMatch(none, /@utility type-mod-/);
   assert.notMatch(none, /\n {2}b,\n {2}strong \{/);
@@ -452,7 +452,7 @@ test("only listed inline elements and mods exist; tags pick elements, mod: false
     cfg(
       { body: body() },
       {
-        inline: {
+        elements: {
           code: { tags: ["code:not(pre *)"], style: { backgroundColor: "gray" } },
           kbd: { tags: ["kbd"], mod: false, style: { borderBottomWidth: "2px" } },
         },
@@ -475,12 +475,14 @@ test("only listed inline elements and mods exist; tags pick elements, mod: false
     () =>
       resolveConfig(cfg(uses, rest));
   assert.throws(
-    fails({ inline: { kbd: { borderBottomWidth: "2px" } } }),
-    /inline\.kbd: needs tags, the selectors it styles; a class-only mod goes in mods/,
+    fails({ elements: { kbd: { borderBottomWidth: "2px" } } }),
+    /elements\.kbd: needs tags, the selectors it styles; a class-only mod goes in mods/,
   );
   assert.throws(
-    fails({ inline: { code: { color: "red" }, kbd: { tags: ["kbd"], style: { color: "blue" } } } }),
-    /inline\.kbd: <kbd> is also in inline\.code's tags; remove it from one of them/,
+    fails({
+      elements: { code: { color: "red" }, kbd: { tags: ["kbd"], style: { color: "blue" } } },
+    }),
+    /elements\.kbd: <kbd> is also in elements\.code's tags; remove it from one of them/,
   );
   assert.throws(
     fails({ mods: { caps: { tags: ["abbr"], style: { color: "red" } } as never } }),
@@ -488,34 +490,34 @@ test("only listed inline elements and mods exist; tags pick elements, mod: false
   );
   assert.throws(
     fails(
-      { inline: { code: { color: "red" } } },
-      { body: body({ inline: { code: { tags: ["code"], style: { color: "blue" } } } as never }) },
+      { elements: { code: { color: "red" } } },
+      { body: body({ elements: { code: { tags: ["code"], style: { color: "blue" } } } as never }) },
     ),
-    /tags and mod are set on the top-level inline element only/,
+    /tags and mod are set on the top-level element only/,
   );
   assert.throws(
-    fails({ inline: { mark: { color: "red" } }, mods: { mark: { color: "blue" } } }),
-    /mods\.mark: "mark" is already in inline; a name goes in one of them/,
+    fails({ elements: { mark: { color: "red" } }, mods: { mark: { color: "blue" } } }),
+    /mods\.mark: "mark" is already in elements; a name goes in one of them/,
   );
   assert.throws(fails({ mods: { m: { color: "red" } } }), /can't be base, m or x/);
   assert.throws(fails({ mods: { "x-y": { color: "red" } } }), /can't start with m- or x-/);
   assert.throws(
     fails(
       { mods: { strong: { face: "bold" } } },
-      { body: body({ inline: { strong: { face: "bold" } } }) },
+      { body: body({ elements: { strong: { face: "bold" } } }) },
     ),
     /"strong" is declared in mods; set its values under mods/,
   );
   assert.throws(
     fails({ rich: { mail: { plain: true } } }),
-    /rich\.mail: plain resets <strong> and <em>, but neither is in the top-level inline/,
+    /rich\.mail: plain resets <strong> and <em>, but neither is in the top-level elements/,
   );
 });
 
-test("unknown inline elements and mods fail with the config path", () => {
+test("unknown elements and mods fail with the config path", () => {
   assert.throws(
-    () => resolveConfig(cfg({ body: body({ inline: { nope: {} } as never }) })),
-    /body-300: unknown inline element "nope"/,
+    () => resolveConfig(cfg({ body: body({ elements: { nope: {} } as never }) })),
+    /body-300: unknown element "nope"/,
   );
   assert.throws(
     () => resolveConfig(cfg({ body: body({ mods: { caps: {} } }) })),

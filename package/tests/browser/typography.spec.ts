@@ -54,10 +54,10 @@ async function expectStyles(page: Page, expected: Styles) {
   }
 }
 
-test("inline elements, styles and mods (example config)", async ({ page }) => {
+test("elements, styles and mods (example config)", async ({ page }) => {
   await load(
     page,
-    "inline",
+    "elements",
     example,
     `<p id="p1">plain <b id="b1">bold</b> <i id="i1">ital</i> <a id="a1" href="#">link</a> <code id="c1">code</code></p>
 <p id="p2" class="type-body-200-semibold">heavy <b id="b2">bold</b></p>
@@ -108,7 +108,7 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
     pre: { paddingLeft: 0 },
     // max(base * 0.8, 0.75rem): 12px text doesn't make 9.6px small text.
     sm: { fontSize: 12 },
-    // Per-size inline values: code in body-100 keeps the text's size.
+    // Per-size element values: code in body-100 keeps the text's size.
     c100: { fontSize: 12 },
     // keep: no chip on code inside code text.
     cc: { paddingLeft: 0, backgroundColor: "rgba(0, 0, 0, 0)", fontSize: 16 },
@@ -120,7 +120,7 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
     st: { fontSize: 39.2 },
     // tailwind.reset removed text-sm.
     tsm: { fontSize: 16 },
-    // A custom inline element: <kbd>, split out of code's tags.
+    // A non-built-in element: <kbd>, split out of code's tags.
     kb: { fontSize: 13.6, borderBottomWidth: 2 },
     // mark is class-only: <mark> keeps the browser's look, type-mod-mark gets the values.
     mk1: { backgroundColor: "rgb(255, 255, 0)" },
@@ -130,12 +130,12 @@ test("inline elements, styles and mods (example config)", async ({ page }) => {
   });
 });
 
-test("only listed inline elements and mods are styled", async ({ page }) => {
+test("only listed elements and mods are styled", async ({ page }) => {
   await load(
     page,
     "opt-in",
     {
-      inline: {
+      elements: {
         link: { color: "currentColor", textDecorationLine: "underline" },
         small: { fontSize: scale(0.8) },
       },
@@ -158,7 +158,7 @@ test("only listed inline elements and mods are styled", async ({ page }) => {
 
 /** A config with concrete values, to check each rule's result exactly. */
 const system: TypesailConfig = {
-  inline: {
+  elements: {
     strong: { face: "bold" },
     code: { backgroundColor: "rgb(1, 2, 3)" },
     link: { color: "rgb(0, 0, 255)" },
@@ -169,12 +169,12 @@ const system: TypesailConfig = {
     wide: { letterSpacing: "0.2em", backgroundColor: "rgb(7, 8, 9)" },
   },
   rich: {
-    chat: { base: "body-300", headings: false, inline: { link: { color: "currentColor" } } },
+    chat: { base: "body-300", headings: false, elements: { link: { color: "currentColor" } } },
   },
   uses: {
     body: {
       style: { fontFamily: "sans-serif" },
-      inline: { strong: { face: "medium" } },
+      elements: { strong: { face: "medium" } },
       sizes: { 300: { fontSize: "16px", lineHeight: 1.5 } },
     },
     title: {
@@ -185,12 +185,12 @@ const system: TypesailConfig = {
     },
     plain: {
       style: { fontFamily: "sans-serif" },
-      inline: { code: { backgroundColor: "rgb(4, 5, 6)" } },
+      elements: { code: { backgroundColor: "rgb(4, 5, 6)" } },
       sizes: { 300: { fontSize: "20px" } },
     },
     bare: {
       style: { fontFamily: "sans-serif" },
-      inline: { code: { backgroundColor: keep } },
+      elements: { code: { backgroundColor: keep } },
       mods: { caps: { letterSpacing: keep } },
       sizes: { 300: { fontSize: "18px", letterSpacing: "1px" } },
     },
@@ -239,16 +239,16 @@ test("mods: sizes, precedence, keep, and no leaks between contexts", async ({ pa
     capb: { textTransform: "uppercase" },
     // keep: the style's own tracking stays.
     kp: { letterSpacing: 1, textTransform: "uppercase" },
-    // Per-context inline values, written on every style so they don't leak.
+    // Per-context element values, written on every style so they don't leak.
     pc: { backgroundColor: "rgb(4, 5, 6)" },
     leak: { backgroundColor: "rgb(1, 2, 3)" },
-    // keep on an inline element: the browser's own style.
+    // keep on an element: the browser's own style.
     kc: { backgroundColor: "rgba(0, 0, 0, 0)" },
     a1: { color: "rgb(0, 0, 255)" },
     ml: { color: "rgb(0, 0, 255)" },
     // A mod on an element styled in the base layer keeps the rest of that styling.
     cc: { backgroundColor: "rgb(1, 2, 3)", textTransform: "uppercase" },
-    // A rich preset's inline values, reset by a style inside it.
+    // A rich preset's element values, reset by a style inside it.
     ca: { color: "rgb(9, 9, 9)" },
     cb: { color: "rgb(0, 0, 255)" },
   });

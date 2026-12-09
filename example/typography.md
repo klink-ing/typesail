@@ -19,7 +19,7 @@ UI text: controls, lists, table cells.
 | `type-body-300-medium` | `1rem` | 1.5 | normal | medium (500) | bold (700) |
 | `type-body-300-semibold` | `1rem` | 1.5 | normal | semibold (600) | bold (700) |
 
-Inline elements and mods that differ from the page default:
+Elements and mods that differ from the page default:
 
 - `code-font-size`: `calc(var(--type-base, 1em) * 1)` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
 
@@ -49,7 +49,7 @@ Titles of pages, dialogs, cards and sections.
 | `type-title-500` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 | `type-title-500-bold` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | bold (700) | xbold (800) |
 
-Inline elements and mods that differ from the page default:
+Elements and mods that differ from the page default:
 
 - `caps-letter-spacing`: `0.08em` (`type-title-100`, `type-title-100-bold`, `type-title-200`, `type-title-200-bold`, `type-title-300`, `type-title-300-bold`, `type-title-500`, `type-title-500-bold`)
 - `caps-letter-spacing`: `0.12em` (`type-title-400`, `type-title-400-bold`)
@@ -62,7 +62,7 @@ Small uppercase labels and eyebrows.
 |---|---|---|---|---|---|
 | `type-label-100` | `0.75rem` | 1.3 | 0.05em | semibold (650) | bold (700) |
 
-Inline elements and mods that differ from the page default:
+Elements and mods that differ from the page default:
 
 - `em-font-style`: `normal`
 - `em-font-family`: `var(--font-sans)`
@@ -79,7 +79,7 @@ Code blocks and other monospaced text.
 | `type-code-200` | `0.875rem` | 1.6 | normal | regular (400) | bold (700) |
 | `type-code-300` | `1rem` | 1.6 | normal | regular (400) | bold (700) |
 
-Inline elements and mods that differ from the page default:
+Elements and mods that differ from the page default:
 
 - `code-font-size`: `calc(var(--type-base, 1em) * 1)`
 - `code-background-color`: `initial`
@@ -95,13 +95,13 @@ Big numbers in dashboard cards, sized by the card rather than the page.
 | `type-stat-300` | `clamp(1.5rem, calc(3.75cqi + 0.9rem), 2.25rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 | `type-stat-400` | `clamp(2rem, calc(5cqi + 1.2rem), 3rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 
-Inline elements and mods that differ from the page default:
+Elements and mods that differ from the page default:
 
 - `caps-letter-spacing`: `0.08em`
 
-## Inline elements and mods
+## Elements and mods
 
-Inline elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
 
 Page-default values (`initial` leaves the browser's own style):
 

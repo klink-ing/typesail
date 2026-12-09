@@ -16,15 +16,15 @@ export type WeightName = (typeof WEIGHTS)[number];
 
 /**
  * "This version leaves the property alone." In a mod, the element keeps its own value
- * (a title keeps the title's tracking); in an inline element, the built-in default or
- * the browser's own style applies.
+ * (a title keeps the title's tracking); in an element, the built-in default or the
+ * browser's own style applies.
  */
 export const keep: unique symbol = Symbol.for("@klinking/typesail/keep");
 export type Keep = typeof keep;
 
 /**
  * The size of the nearest element with a style class, itself included. Only for mod and
- * inline-element font sizes: `` fontSize: `max(${base} * 0.8, 0.75rem)` ``.
+ * element font sizes: `` fontSize: `max(${base} * 0.8, 0.75rem)` ``.
  */
 export const base = "var(--typesail-base)";
 
@@ -99,7 +99,7 @@ export type Face =
 
 export type Faces = Partial<Record<WeightName, Face>>;
 
-/** An inline element or mod version. */
+/** An element or mod version. */
 export interface PartKeys {
   /** Snippets to start from. */
   extends?: string[];
@@ -109,12 +109,12 @@ export interface PartKeys {
 }
 export type Part = Node<PartKeys>;
 
-/** Inline elements with default tags: listing one under `inline` enables it. */
-export const INLINE = ["strong", "em", "link", "code", "small", "mark", "u"] as const;
-export type InlineName = (typeof INLINE)[number];
+/** Elements with default tags: listing one under `elements` enables it. */
+export const ELEMENTS = ["strong", "em", "link", "code", "small", "mark", "u"] as const;
+export type ElementName = (typeof ELEMENTS)[number];
 
-/** A top-level inline element: the tags it styles, and whether it also makes a class. */
-export interface InlineKeys extends PartKeys {
+/** A top-level element: the tags it styles, and whether it also makes a class. */
+export interface ElementKeys extends PartKeys {
   /**
    * CSS selectors the element styles, used as written. Built-ins have defaults (strong:
    * `b`, `strong`; code: `code:not(pre *)`, `kbd:not(pre *)`, `samp:not(pre *)` …);
@@ -125,17 +125,17 @@ export interface InlineKeys extends PartKeys {
   mod?: boolean;
 }
 
-/** Top-level inline elements. Only the ones listed are generated. */
-export type InlineConfig = { [K in InlineName]?: Node<InlineKeys> } & Record<
+/** Top-level elements. Only the ones listed are generated. */
+export type ElementsConfig = { [K in ElementName]?: Node<ElementKeys> } & Record<
   string,
-  Node<InlineKeys>
+  Node<ElementKeys>
 >;
 
-/** Per-context values for inline elements declared at the top level. */
-export type InlineValues = { [K in InlineName]?: Part } & Record<string, Part>;
+/** Per-context values for elements declared at the top level. */
+export type ElementValues = { [K in ElementName]?: Part } & Record<string, Part>;
 
 /** Class-only mods, or per-context values for them. Built-in names work here too. */
-export type ModsConfig = { [K in InlineName]?: Part } & Record<string, Part>;
+export type ModsConfig = { [K in ElementName]?: Part } & Record<string, Part>;
 
 /** The keys every layer shares: uses, sizes, weights, snippets and rich presets. */
 export interface LayerKeys {
@@ -147,7 +147,7 @@ export interface LayerKeys {
   faces?: Faces;
   /** The fluid range `fluid()` sizes use here. */
   fluid?: string;
-  inline?: InlineValues;
+  elements?: ElementValues;
   mods?: ModsConfig;
   style?: StyleBlock;
 }
@@ -217,13 +217,13 @@ export interface TypesailConfig {
   scoping?: "compat" | "native" | "off" | { mode: "compat"; depth?: number };
   prefix?: PrefixConfig;
   /**
-   * Inline elements: each styles its tags and makes a `type-mod-<name>` class (unless
-   * `mod: false`), from one set of values. Fixes each element's property set.
+   * Text-level elements: each styles its tags and makes a `type-mod-<name>` class
+   * (unless `mod: false`), from one set of values. Fixes each element's property set.
    */
-  inline?: InlineConfig;
+  elements?: ElementsConfig;
   /**
    * Class-only mods. Fixes each mod's property set. Where mods overlap, the later one
-   * wins: `inline` elements as written, then `mods` as written.
+   * wins: `elements` as written, then `mods` as written.
    */
   mods?: ModsConfig;
   /** Reusable pieces of config, applied with `extends`. They make no CSS of their own. */

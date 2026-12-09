@@ -32,11 +32,11 @@ export default defineConfig({
   // Tailwind's --font-sans and --font-mono.
   tailwind: { reset: ["text", "leading", "tracking", "fontWeight"] },
 
-  // Inline elements: only the ones listed here are generated. Each styles its tags and
-  // makes a type-mod-<name> class from the same values, so `type-mod-code` looks like
+  // Text-level elements: only the ones listed here are generated. Each styles its tags
+  // and makes a type-mod-<name> class from the same values, so `type-mod-code` looks like
   // <code> in every context. The values here also fix each element's properties: deeper
   // layers change them but can't add properties.
-  inline: {
+  elements: {
     // `face` sets family, weight and variation. With a face, <strong> goes one step
     // above heavier text and is never lighter than it.
     strong: { face: "bold" },
@@ -88,7 +88,7 @@ export default defineConfig({
 
   // Mods only make a class. A built-in name works here too: type-mod-mark exists, and
   // <mark> keeps the browser's look. Where two mods set the same property, the later
-  // one wins: inline elements as written, then these.
+  // one wins: elements as written, then these.
   mods: {
     mark: { backgroundColor: "var(--color-yellow-200)", color: "var(--color-yellow-950)" },
     caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
@@ -100,10 +100,10 @@ export default defineConfig({
     sans: { fontFamily: "var(--font-sans)" },
     mono: { fontFamily: "var(--font-mono)" },
     tight: { lineHeight: 1.1, letterSpacing: "-0.025em" },
-    // A snippet can extend snippets and carry inline and mod values.
+    // A snippet can extend snippets and carry element and mod values.
     display: {
       extends: ["sans", "tight"],
-      inline: { strong: { face: "black" } },
+      elements: { strong: { face: "black" } },
       mods: { caps: { letterSpacing: "0.08em" } },
     },
   },
@@ -122,7 +122,7 @@ export default defineConfig({
       blockSpacing: "0.5em",
       // Long URLs wrap instead of widening the bubble.
       style: { overflowWrap: "anywhere" },
-      inline: { link: { color: "currentColor" } },
+      elements: { link: { color: "currentColor" } },
     },
     // Outgoing mail: plain browser <b> and <i>.
     mail: { base: "body-300", plain: true },
@@ -133,13 +133,13 @@ export default defineConfig({
       purpose: "UI text: controls, lists, table cells.",
       extends: ["sans"],
       face: "regular",
-      inline: { strong: { face: "medium" } },
+      elements: { strong: { face: "medium" } },
       offers: ["medium", "semibold"],
       sizes: {
         // At the smallest size, inline code keeps the text's size instead of shrinking.
         100: {
           style: { fontSize: "0.75rem", lineHeight: 1.4 },
-          inline: { code: { fontSize: scale(1) } },
+          elements: { code: { fontSize: scale(1) } },
         },
         200: { fontSize: "0.875rem", lineHeight: 1.45 },
         300: { fontSize: "1rem", lineHeight: 1.5 },
@@ -148,7 +148,7 @@ export default defineConfig({
     paragraph: {
       purpose: "Long-form reading text.",
       extends: ["sans"],
-      inline: { strong: { face: "semibold" } },
+      elements: { strong: { face: "semibold" } },
       // A custom property layouts can read for line length.
       style: { "--measure": "65ch" },
       sizes: {
@@ -184,7 +184,7 @@ export default defineConfig({
       // This font's semibold is a little heavier in labels.
       faces: { semibold: 650 },
       // Italic reads badly in capitals, so emphasis is bold instead.
-      inline: { em: { face: "bold", style: { fontStyle: "normal" } } },
+      elements: { em: { face: "bold", style: { fontStyle: "normal" } } },
       // Labels already track out; type-mod-caps keeps the label's tracking.
       mods: { caps: { letterSpacing: keep } },
       style: { textTransform: "uppercase", letterSpacing: "0.05em" },
@@ -195,7 +195,7 @@ export default defineConfig({
       extends: ["mono"],
       // Inline code inside code text: the same size, and no chip. `keep` leaves the
       // browser's own background, padding and radius.
-      inline: {
+      elements: {
         code: { fontSize: scale(1), backgroundColor: keep, padding: keep, borderRadius: keep },
       },
       style: { "&::selection": { backgroundColor: "var(--color-sky-200)" } },

@@ -27,7 +27,7 @@
     "type-stat-300",
     "type-stat-400"
   ],
-  "inline": [
+  "elements": [
     {
       "name": "strong",
       "tags": [
