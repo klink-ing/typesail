@@ -429,6 +429,35 @@ test("the manifest records each mod's properties and parent-relative sizes", () 
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small")!.parentRelativeSize, []);
 });
 
+test("the manifest has a format, element properties and the reset namespaces", () => {
+  const man = generateManifest(
+    cfg(
+      { body: body() },
+      {
+        elements: {
+          u: {
+            mod: false,
+            style: { textDecorationLine: "underline", "&:hover": { color: "red" } },
+          },
+        },
+        tailwind: { reset: ["text", "fontWeight"] },
+      },
+    ),
+  );
+  assert.equal(man.format, 1);
+  // u makes no class, so its properties are the only way the lint learns what it sets.
+  assert.deepEqual(man.elements, [
+    {
+      name: "u",
+      tags: ["u"],
+      class: null,
+      properties: ["text-decoration-line", "&:hover color"],
+    },
+  ]);
+  assert.deepEqual(man.reset, ["text", "fontWeight"]);
+  assert.equal("tailwind" in man, false);
+});
+
 test("a node that sets nothing and a use without sizes fail", () => {
   assert.throws(
     () => resolveConfig(cfg({ body: body() }, { mods: { caps: {} } })),

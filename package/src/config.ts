@@ -234,6 +234,12 @@ export interface TypesailConfig {
   /** Old class names the lint flags: a replacement (autofixed) or a message. */
   legacy?: Record<string, string | { message: string }>;
   tailwind?: {
+    /**
+     * The project's Tailwind entry CSS, relative to this file. Generate reads it to learn
+     * which Tailwind classes set type properties, for the lint. Without it, the lint goes
+     * by Tailwind's default theme.
+     */
+    css?: string;
     /** Tailwind theme namespaces to reset, removing their utilities (`text-sm`, `font-bold` …). */
     reset?: ThemeNamespace[];
   };

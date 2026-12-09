@@ -8,9 +8,11 @@ import {
   type Decl,
   type Model,
   type Names,
+  type PartInfo,
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
+import type { TailwindClasses } from "./tailwind";
 
 export { TypesailError, names, resolveConfig };
 export type { Model };
@@ -358,15 +360,36 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
 /** Font sizes that resolve against the parent, not the active style. */
 const PARENT_RELATIVE = /(?:\d|\.)(em|%|ex|ch|cap|ic|lh)\b|\b(smaller|larger)\b/;
 
-/** Every class typesail generates, with what lint and tailwind-merge need to know. */
-export function generateManifest(cfg: TypesailConfig, m = resolveConfig(cfg)) {
+/** The manifest's shape version. The lint refuses a format it doesn't know. */
+export const MANIFEST_FORMAT = 1;
+
+/** A part's properties, with nested selectors written as `&:hover color`. */
+const partProps = (info: PartInfo) => [
+  ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
+];
+
+/**
+ * Every class typesail generates, with what lint and tailwind-merge need to know.
+ * `tailwind` is the project's class classification, from `classifyTailwind`.
+ */
+export function generateManifest(
+  cfg: TypesailConfig,
+  m = resolveConfig(cfg),
+  tailwind?: TailwindClasses,
+) {
   const { n } = m;
   const all: Resolved[] = [m.defaultStyle, ...m.styles];
   return {
+    format: MANIFEST_FORMAT,
     styles: m.styles.map((s) => s.className),
     elements: [...m.parts.values()]
       .filter((p) => p.kind === "element")
-      .map((p) => ({ name: p.name, tags: p.tags, class: p.hasMod ? modClass(n, p.name) : null })),
+      .map((p) => ({
+        name: p.name,
+        tags: p.tags,
+        class: p.hasMod ? modClass(n, p.name) : null,
+        properties: partProps(p),
+      })),
     mods: m.mods.map((mod) => {
       const info = m.parts.get(mod)!;
       const sizeVar = info.vars.find((pv) => pv.prop === "font-size" && !pv.sel);
@@ -383,15 +406,15 @@ export function generateManifest(cfg: TypesailConfig, m = resolveConfig(cfg)) {
       }
       return {
         class: modClass(n, mod),
-        properties: [
-          ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
-        ],
+        properties: partProps(info),
         parentRelativeSize: [...units].sort(),
       };
     }),
     rich: m.presets.map((p) => p.className),
     boundaries: cfg.scoping === "off" ? [] : [`${n.cls(n.rich)}-none`],
     legacy: cfg.legacy ?? {},
+    reset: cfg.tailwind?.reset ?? [],
+    ...(tailwind && { tailwind }),
   };
 }
 

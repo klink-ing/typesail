@@ -1,0 +1,9 @@
+/* The project's Tailwind entry: tailwindcss, then typesail's CSS, then the project's own theme. */
+@import "tailwindcss";
+@import "./typography.css";
+
+@theme {
+  /* A custom family. typesail generate classifies font-display as a font-family utility, so
+     the lint flags it in markup like font-sans. */
+  --font-display: "Inter Display", var(--font-sans);
+}

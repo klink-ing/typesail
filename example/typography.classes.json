@@ -1,4 +1,5 @@
 {
+  "format": 1,
   "styles": [
     "type-body-100",
     "type-body-100-medium",
@@ -34,7 +35,12 @@
         "b",
         "strong"
       ],
-      "class": "type-mod-strong"
+      "class": "type-mod-strong",
+      "properties": [
+        "font-family",
+        "font-weight",
+        "font-variation-settings"
+      ]
     },
     {
       "name": "em",
@@ -42,14 +48,27 @@
         "i",
         "em"
       ],
-      "class": "type-mod-em"
+      "class": "type-mod-em",
+      "properties": [
+        "font-style",
+        "font-family",
+        "font-weight",
+        "font-variation-settings"
+      ]
     },
     {
       "name": "link",
       "tags": [
         "a"
       ],
-      "class": "type-mod-link"
+      "class": "type-mod-link",
+      "properties": [
+        "color",
+        "text-decoration-line",
+        "text-underline-offset",
+        "text-decoration-color",
+        "&:hover text-decoration-color"
+      ]
     },
     {
       "name": "code",
@@ -57,28 +76,51 @@
         "code:not(pre *)",
         "samp:not(pre *)"
       ],
-      "class": "type-mod-code"
+      "class": "type-mod-code",
+      "properties": [
+        "font-family",
+        "font-size",
+        "background-color",
+        "padding",
+        "border-radius"
+      ]
     },
     {
       "name": "kbd",
       "tags": [
         "kbd:not(pre *)"
       ],
-      "class": "type-mod-kbd"
+      "class": "type-mod-kbd",
+      "properties": [
+        "font-family",
+        "font-size",
+        "padding",
+        "border",
+        "border-bottom-width",
+        "border-radius"
+      ]
     },
     {
       "name": "small",
       "tags": [
         "small"
       ],
-      "class": "type-mod-small"
+      "class": "type-mod-small",
+      "properties": [
+        "font-size"
+      ]
     },
     {
       "name": "u",
       "tags": [
         "u"
       ],
-      "class": null
+      "class": null,
+      "properties": [
+        "text-decoration-line",
+        "text-decoration-style",
+        "text-decoration-color"
+      ]
     }
   ],
   "mods": [
@@ -176,5 +218,1277 @@
   "boundaries": [
     "type-rich-none"
   ],
-  "legacy": {}
+  "legacy": {},
+  "reset": [
+    "text",
+    "leading",
+    "tracking",
+    "fontWeight"
+  ],
+  "tailwind": {
+    "classes": {
+      "-tracking-normal": [
+        "letter-spacing"
+      ],
+      "-tracking-tight": [
+        "letter-spacing"
+      ],
+      "-tracking-tighter": [
+        "letter-spacing"
+      ],
+      "-tracking-wide": [
+        "letter-spacing"
+      ],
+      "-tracking-wider": [
+        "letter-spacing"
+      ],
+      "-tracking-widest": [
+        "letter-spacing"
+      ],
+      "-underline-offset-0": [
+        "text-underline-offset"
+      ],
+      "-underline-offset-1": [
+        "text-underline-offset"
+      ],
+      "-underline-offset-2": [
+        "text-underline-offset"
+      ],
+      "-underline-offset-4": [
+        "text-underline-offset"
+      ],
+      "-underline-offset-8": [
+        "text-underline-offset"
+      ],
+      "capitalize": [
+        "text-transform"
+      ],
+      "decoration-0": [
+        "text-decoration-thickness"
+      ],
+      "decoration-1": [
+        "text-decoration-thickness"
+      ],
+      "decoration-2": [
+        "text-decoration-thickness"
+      ],
+      "decoration-amber-100": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-200": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-300": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-400": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-50": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-500": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-600": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-700": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-800": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-900": [
+        "text-decoration-color"
+      ],
+      "decoration-amber-950": [
+        "text-decoration-color"
+      ],
+      "decoration-auto": [
+        "text-decoration-thickness"
+      ],
+      "decoration-black": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-100": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-200": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-300": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-400": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-50": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-500": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-600": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-700": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-800": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-900": [
+        "text-decoration-color"
+      ],
+      "decoration-blue-950": [
+        "text-decoration-color"
+      ],
+      "decoration-current": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-100": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-200": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-300": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-400": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-50": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-500": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-600": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-700": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-800": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-900": [
+        "text-decoration-color"
+      ],
+      "decoration-cyan-950": [
+        "text-decoration-color"
+      ],
+      "decoration-dashed": [
+        "text-decoration-style"
+      ],
+      "decoration-dotted": [
+        "text-decoration-style"
+      ],
+      "decoration-double": [
+        "text-decoration-style"
+      ],
+      "decoration-emerald-100": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-200": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-300": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-400": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-50": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-500": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-600": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-700": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-800": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-900": [
+        "text-decoration-color"
+      ],
+      "decoration-emerald-950": [
+        "text-decoration-color"
+      ],
+      "decoration-from-font": [
+        "text-decoration-thickness"
+      ],
+      "decoration-fuchsia-100": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-200": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-300": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-400": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-50": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-500": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-600": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-700": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-800": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-900": [
+        "text-decoration-color"
+      ],
+      "decoration-fuchsia-950": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-100": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-200": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-300": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-400": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-50": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-500": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-600": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-700": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-800": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-900": [
+        "text-decoration-color"
+      ],
+      "decoration-gray-950": [
+        "text-decoration-color"
+      ],
+      "decoration-green-100": [
+        "text-decoration-color"
+      ],
+      "decoration-green-200": [
+        "text-decoration-color"
+      ],
+      "decoration-green-300": [
+        "text-decoration-color"
+      ],
+      "decoration-green-400": [
+        "text-decoration-color"
+      ],
+      "decoration-green-50": [
+        "text-decoration-color"
+      ],
+      "decoration-green-500": [
+        "text-decoration-color"
+      ],
+      "decoration-green-600": [
+        "text-decoration-color"
+      ],
+      "decoration-green-700": [
+        "text-decoration-color"
+      ],
+      "decoration-green-800": [
+        "text-decoration-color"
+      ],
+      "decoration-green-900": [
+        "text-decoration-color"
+      ],
+      "decoration-green-950": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-100": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-200": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-300": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-400": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-50": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-500": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-600": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-700": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-800": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-900": [
+        "text-decoration-color"
+      ],
+      "decoration-indigo-950": [
+        "text-decoration-color"
+      ],
+      "decoration-inherit": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-100": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-200": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-300": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-400": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-50": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-500": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-600": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-700": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-800": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-900": [
+        "text-decoration-color"
+      ],
+      "decoration-lime-950": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-100": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-200": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-300": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-400": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-50": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-500": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-600": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-700": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-800": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-900": [
+        "text-decoration-color"
+      ],
+      "decoration-mauve-950": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-100": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-200": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-300": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-400": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-50": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-500": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-600": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-700": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-800": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-900": [
+        "text-decoration-color"
+      ],
+      "decoration-mist-950": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-100": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-200": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-300": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-400": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-50": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-500": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-600": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-700": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-800": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-900": [
+        "text-decoration-color"
+      ],
+      "decoration-neutral-950": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-100": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-200": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-300": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-400": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-50": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-500": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-600": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-700": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-800": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-900": [
+        "text-decoration-color"
+      ],
+      "decoration-olive-950": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-100": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-200": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-300": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-400": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-50": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-500": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-600": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-700": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-800": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-900": [
+        "text-decoration-color"
+      ],
+      "decoration-orange-950": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-100": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-200": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-300": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-400": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-50": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-500": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-600": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-700": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-800": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-900": [
+        "text-decoration-color"
+      ],
+      "decoration-pink-950": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-100": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-200": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-300": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-400": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-50": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-500": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-600": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-700": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-800": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-900": [
+        "text-decoration-color"
+      ],
+      "decoration-purple-950": [
+        "text-decoration-color"
+      ],
+      "decoration-red-100": [
+        "text-decoration-color"
+      ],
+      "decoration-red-200": [
+        "text-decoration-color"
+      ],
+      "decoration-red-300": [
+        "text-decoration-color"
+      ],
+      "decoration-red-400": [
+        "text-decoration-color"
+      ],
+      "decoration-red-50": [
+        "text-decoration-color"
+      ],
+      "decoration-red-500": [
+        "text-decoration-color"
+      ],
+      "decoration-red-600": [
+        "text-decoration-color"
+      ],
+      "decoration-red-700": [
+        "text-decoration-color"
+      ],
+      "decoration-red-800": [
+        "text-decoration-color"
+      ],
+      "decoration-red-900": [
+        "text-decoration-color"
+      ],
+      "decoration-red-950": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-100": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-200": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-300": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-400": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-50": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-500": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-600": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-700": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-800": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-900": [
+        "text-decoration-color"
+      ],
+      "decoration-rose-950": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-100": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-200": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-300": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-400": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-50": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-500": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-600": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-700": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-800": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-900": [
+        "text-decoration-color"
+      ],
+      "decoration-sky-950": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-100": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-200": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-300": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-400": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-50": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-500": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-600": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-700": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-800": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-900": [
+        "text-decoration-color"
+      ],
+      "decoration-slate-950": [
+        "text-decoration-color"
+      ],
+      "decoration-solid": [
+        "text-decoration-style"
+      ],
+      "decoration-stone-100": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-200": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-300": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-400": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-50": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-500": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-600": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-700": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-800": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-900": [
+        "text-decoration-color"
+      ],
+      "decoration-stone-950": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-100": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-200": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-300": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-400": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-50": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-500": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-600": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-700": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-800": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-900": [
+        "text-decoration-color"
+      ],
+      "decoration-taupe-950": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-100": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-200": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-300": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-400": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-50": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-500": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-600": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-700": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-800": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-900": [
+        "text-decoration-color"
+      ],
+      "decoration-teal-950": [
+        "text-decoration-color"
+      ],
+      "decoration-transparent": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-100": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-200": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-300": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-400": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-50": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-500": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-600": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-700": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-800": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-900": [
+        "text-decoration-color"
+      ],
+      "decoration-violet-950": [
+        "text-decoration-color"
+      ],
+      "decoration-wavy": [
+        "text-decoration-style"
+      ],
+      "decoration-white": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-100": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-200": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-300": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-400": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-50": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-500": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-600": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-700": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-800": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-900": [
+        "text-decoration-color"
+      ],
+      "decoration-yellow-950": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-100": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-200": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-300": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-400": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-50": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-500": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-600": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-700": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-800": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-900": [
+        "text-decoration-color"
+      ],
+      "decoration-zinc-950": [
+        "text-decoration-color"
+      ],
+      "font-black": [
+        "font-weight"
+      ],
+      "font-bold": [
+        "font-weight"
+      ],
+      "font-display": [
+        "font-family"
+      ],
+      "font-extrabold": [
+        "font-weight"
+      ],
+      "font-extralight": [
+        "font-weight"
+      ],
+      "font-light": [
+        "font-weight"
+      ],
+      "font-medium": [
+        "font-weight"
+      ],
+      "font-mono": [
+        "font-family"
+      ],
+      "font-normal": [
+        "font-weight"
+      ],
+      "font-sans": [
+        "font-family"
+      ],
+      "font-semibold": [
+        "font-weight"
+      ],
+      "font-serif": [
+        "font-family"
+      ],
+      "font-thin": [
+        "font-weight"
+      ],
+      "italic": [
+        "font-style"
+      ],
+      "leading-0": [
+        "line-height"
+      ],
+      "leading-0.5": [
+        "line-height"
+      ],
+      "leading-1": [
+        "line-height"
+      ],
+      "leading-1.5": [
+        "line-height"
+      ],
+      "leading-10": [
+        "line-height"
+      ],
+      "leading-11": [
+        "line-height"
+      ],
+      "leading-12": [
+        "line-height"
+      ],
+      "leading-14": [
+        "line-height"
+      ],
+      "leading-16": [
+        "line-height"
+      ],
+      "leading-2": [
+        "line-height"
+      ],
+      "leading-2.5": [
+        "line-height"
+      ],
+      "leading-20": [
+        "line-height"
+      ],
+      "leading-24": [
+        "line-height"
+      ],
+      "leading-28": [
+        "line-height"
+      ],
+      "leading-3": [
+        "line-height"
+      ],
+      "leading-3.5": [
+        "line-height"
+      ],
+      "leading-32": [
+        "line-height"
+      ],
+      "leading-36": [
+        "line-height"
+      ],
+      "leading-4": [
+        "line-height"
+      ],
+      "leading-40": [
+        "line-height"
+      ],
+      "leading-44": [
+        "line-height"
+      ],
+      "leading-48": [
+        "line-height"
+      ],
+      "leading-5": [
+        "line-height"
+      ],
+      "leading-52": [
+        "line-height"
+      ],
+      "leading-56": [
+        "line-height"
+      ],
+      "leading-6": [
+        "line-height"
+      ],
+      "leading-60": [
+        "line-height"
+      ],
+      "leading-64": [
+        "line-height"
+      ],
+      "leading-7": [
+        "line-height"
+      ],
+      "leading-72": [
+        "line-height"
+      ],
+      "leading-8": [
+        "line-height"
+      ],
+      "leading-80": [
+        "line-height"
+      ],
+      "leading-9": [
+        "line-height"
+      ],
+      "leading-96": [
+        "line-height"
+      ],
+      "leading-loose": [
+        "line-height"
+      ],
+      "leading-none": [
+        "line-height"
+      ],
+      "leading-normal": [
+        "line-height"
+      ],
+      "leading-px": [
+        "line-height"
+      ],
+      "leading-relaxed": [
+        "line-height"
+      ],
+      "leading-snug": [
+        "line-height"
+      ],
+      "leading-tight": [
+        "line-height"
+      ],
+      "line-through": [
+        "text-decoration-line"
+      ],
+      "lowercase": [
+        "text-transform"
+      ],
+      "no-underline": [
+        "text-decoration-line"
+      ],
+      "normal-case": [
+        "text-transform"
+      ],
+      "not-italic": [
+        "font-style"
+      ],
+      "overline": [
+        "text-decoration-line"
+      ],
+      "text-2xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-3xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-4xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-5xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-6xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-7xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-8xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-9xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-base": [
+        "font-size",
+        "line-height"
+      ],
+      "text-lg": [
+        "font-size",
+        "line-height"
+      ],
+      "text-sm": [
+        "font-size",
+        "line-height"
+      ],
+      "text-xl": [
+        "font-size",
+        "line-height"
+      ],
+      "text-xs": [
+        "font-size",
+        "line-height"
+      ],
+      "tracking-normal": [
+        "letter-spacing"
+      ],
+      "tracking-tight": [
+        "letter-spacing"
+      ],
+      "tracking-tighter": [
+        "letter-spacing"
+      ],
+      "tracking-wide": [
+        "letter-spacing"
+      ],
+      "tracking-wider": [
+        "letter-spacing"
+      ],
+      "tracking-widest": [
+        "letter-spacing"
+      ],
+      "underline": [
+        "text-decoration-line"
+      ],
+      "underline-offset-0": [
+        "text-underline-offset"
+      ],
+      "underline-offset-1": [
+        "text-underline-offset"
+      ],
+      "underline-offset-2": [
+        "text-underline-offset"
+      ],
+      "underline-offset-4": [
+        "text-underline-offset"
+      ],
+      "underline-offset-8": [
+        "text-underline-offset"
+      ],
+      "underline-offset-auto": [
+        "text-underline-offset"
+      ],
+      "uppercase": [
+        "text-transform"
+      ]
+    },
+    "removed": [
+      "-tracking-normal",
+      "-tracking-tight",
+      "-tracking-tighter",
+      "-tracking-wide",
+      "-tracking-wider",
+      "-tracking-widest",
+      "font-black",
+      "font-bold",
+      "font-extrabold",
+      "font-extralight",
+      "font-light",
+      "font-medium",
+      "font-normal",
+      "font-semibold",
+      "font-thin",
+      "leading-loose",
+      "leading-normal",
+      "leading-relaxed",
+      "leading-snug",
+      "leading-tight",
+      "text-2xl",
+      "text-3xl",
+      "text-4xl",
+      "text-5xl",
+      "text-6xl",
+      "text-7xl",
+      "text-8xl",
+      "text-9xl",
+      "text-base",
+      "text-lg",
+      "text-sm",
+      "text-xl",
+      "text-xs",
+      "tracking-normal",
+      "tracking-tight",
+      "tracking-tighter",
+      "tracking-wide",
+      "tracking-wider",
+      "tracking-widest"
+    ],
+    "files": {
+      "../node_modules/.pnpm/tailwindcss@4.3.5/node_modules/tailwindcss/index.css": "175f88737ecb7e03",
+      "../node_modules/.pnpm/tailwindcss@4.3.5/node_modules/tailwindcss/package.json": "0bebd8cd02b53e6b",
+      "app.css": "dfdc08cb11cb04d3"
+    }
+  }
 }
