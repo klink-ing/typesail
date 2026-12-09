@@ -9,6 +9,8 @@ export default defineConfig({
       // The config types and defineConfig, imported by each project's typography.config.ts.
       index: "./src/config.ts",
       cli: "./src/cli.ts",
+      // The oxlint and ESLint plugin: `@klinking/typesail/lint`.
+      lint: "./src/lint/index.ts",
     },
     format: "esm",
     dts: true,

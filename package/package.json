@@ -26,18 +26,25 @@
     ".": {
       "types": "./dist/index.d.mts",
       "import": "./dist/index.mjs"
+    },
+    "./lint": {
+      "types": "./dist/lint.d.mts",
+      "import": "./dist/lint.mjs"
     }
   },
   "scripts": {
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
+    "@oxlint/plugins": "catalog:",
     "csstype": "catalog:"
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "oxlint": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
@@ -46,7 +53,17 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "eslint": ">=9.0.0",
+    "oxlint": ">=1.55.0",
     "tailwindcss": ">=4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "eslint": {
+      "optional": true
+    },
+    "oxlint": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=24"
