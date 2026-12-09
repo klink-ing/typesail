@@ -12,7 +12,15 @@ const flag = (name: string, dflt: string) => {
 };
 
 if (cmd !== "generate") {
-  console.error("usage: typesail generate [--config typography.config.ts] [--out .] [--check]");
+  console.error(
+    "usage: typesail generate [--config typography.config.ts] [--out .] [--target tailwind|panda] [--check]",
+  );
+  process.exit(2);
+}
+
+const target = flag("target", "tailwind");
+if (target !== "tailwind" && target !== "panda") {
+  console.error(`typesail: --target must be tailwind or panda, got "${target}"`);
   process.exit(2);
 }
 
@@ -22,7 +30,7 @@ const check = args.includes("--check");
 const cfg = (await import(pathToFileURL(configPath).href)).default;
 
 try {
-  const { files, model, warnings } = await buildOutputs(cfg, configPath, out);
+  const { files, model, warnings } = await buildOutputs(cfg, configPath, out, target);
   for (const w of warnings) console.warn(`typesail: warning: ${w}`);
   if (check) {
     const stale = staleFiles(files, out);
