@@ -64,6 +64,22 @@ export const TYPE_PROPS = [
 
 /** Names that would collide with typesail's own variables (`--type-base`, `--type-m-*`, `--type-x-*`). */
 const RESERVED_PARTS = new Set<string>(["base", "m", "x"]);
+
+/** Every top-level key. `satisfies` keeps the list in step with TypesailConfig. */
+const TOP_KEYS = Object.keys({
+  faces: 0,
+  default: 0,
+  fluid: 0,
+  scoping: 0,
+  prefix: 0,
+  elements: 0,
+  mods: 0,
+  snippets: 0,
+  rich: 0,
+  uses: 0,
+  legacy: 0,
+  tailwind: 0,
+} satisfies Record<keyof TypesailConfig, 0>);
 const FACE_PROPS = ["fontFamily", "fontWeight", "fontVariationSettings"];
 
 /** The tags each built-in element styles unless its `tags` say otherwise. */
@@ -273,6 +289,15 @@ class Resolver {
   rootStrong: WeightName | undefined;
 
   constructor(public cfg: TypesailConfig) {
+    // Plain JavaScript configs skip type checking; a misspelled or old key would
+    // otherwise generate nothing without a word.
+    for (const k of Object.keys(cfg)) {
+      if (!TOP_KEYS.includes(k)) {
+        throw new TypesailError(
+          `config: unknown key "${k}"; the top-level keys are ${TOP_KEYS.join(", ")}`,
+        );
+      }
+    }
     this.n = names(cfg);
     this.snippets = new Snippets(cfg.snippets as Record<string, unknown> | undefined);
     this.checkThemeReset();

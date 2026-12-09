@@ -525,3 +525,11 @@ test("unknown elements and mods fail with the config path", () => {
   );
   assert.ok(new TypesailError("x") instanceof Error);
 });
+
+test("unknown top-level keys fail instead of being ignored", () => {
+  assert.throws(
+    () =>
+      resolveConfig({ ...cfg({ body: body() }), inline: { strong: { face: "bold" } } } as never),
+    /config: unknown key "inline"; the top-level keys are faces, default, fluid, .*, tailwind/,
+  );
+});
