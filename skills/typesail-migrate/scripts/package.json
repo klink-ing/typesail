@@ -1,0 +1,9 @@
+{
+  "name": "typesail-migrate-scripts",
+  "private": true,
+  "description": "typesail-migrate's scripts. Install them in a temporary folder, never in the project.",
+  "type": "module",
+  "dependencies": {
+    "oxc-parser": "0.162.0"
+  }
+}
