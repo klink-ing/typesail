@@ -454,6 +454,18 @@ const partProps = (info: PartInfo) => [
   ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
 ];
 
+/** The style classes the rich presets give each heading level, in config order. */
+function presetHeadings(m: Model): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const p of m.presets) {
+    for (const [h, ref] of p.headingRefs) {
+      const list = (out[h] ??= []);
+      if (!list.includes(m.n.cls(ref))) list.push(m.n.cls(ref));
+    }
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 /**
  * Every class typesail generates, with what lint and tailwind-merge need to know.
  * `tailwind` is the project's class classification, from `classifyTailwind`.
@@ -497,6 +509,7 @@ export function generateManifest(
       };
     }),
     rich: m.presets.map((p) => p.className),
+    headings: presetHeadings(m),
     boundaries: cfg.scoping === "off" ? [] : [`${n.cls(n.rich)}-none`],
     legacy: cfg.legacy ?? {},
     reset: cfg.tailwind?.reset ?? [],

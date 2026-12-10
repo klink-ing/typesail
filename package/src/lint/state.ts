@@ -50,6 +50,8 @@ export interface State {
   ownsDecoration: boolean;
   /** The class prefix (`prefix.type`), read off the style names: `type` in `type-body-300`. */
   prefix: string;
+  /** The style classes the rich presets give each heading level, for messages. */
+  headings: Record<string, string[]>;
   /** Example classes for messages. */
   exampleStyle: string;
   exampleWeight: string | undefined;
@@ -156,6 +158,7 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
       (p) => p.startsWith("text-decoration") || p === "text-underline-offset",
     ),
     prefix,
+    headings: manifest.headings ?? {},
     exampleStyle:
       manifest.styles.find((c) => !weightSuffix.test(c)) ?? manifest.styles[0] ?? `${prefix}-*`,
     exampleWeight: manifest.styles.find((c) => weightSuffix.test(c)),

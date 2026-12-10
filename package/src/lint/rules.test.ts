@@ -360,8 +360,17 @@ describe("no-raw-type-utilities with a custom type prefix", () => {
   });
 });
 
-const unstyled = (tag: string, style = "type-body-100") =>
-  `<${tag}> has no typesail style. Give it a style class such as \`${style}\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
+/** The heading rule's message, with what to give the heading. */
+const unstyled = (tag: string, give: string) =>
+  `<${tag}> has no typesail style. Give it ${give}; one behind a variant like \`md:\` leaves it unstyled below that.`;
+/** The example's rich presets give h1–h4 title styles, and h5 and h6 none. */
+const h1 =
+  "a style class such as `type-title-300` or `type-title-400`, which the rich presets give <h1>";
+const h2 =
+  "a style class such as `type-title-200` or `type-title-300`, which the rich presets give <h2>";
+const h3 =
+  "a style class such as `type-title-100` or `type-title-200`, which the rich presets give <h3>";
+const h4 = "a style class such as `type-title-100`, which the rich presets give <h4>";
 
 describe("heading-needs-style", () => {
   run("heading-needs-style", {
@@ -383,39 +392,39 @@ describe("heading-needs-style", () => {
       { code: `<div tw="type-rich"><h2>x</h2></div>`, typesail: { attributes: ["tw"] } },
     ],
     invalid: [
-      { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1"), column: 2, endColumn: 4 }] },
+      { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1", h1), column: 2, endColumn: 4 }] },
       {
         code: `<h2 className="md:type-title-400 mt-2">x</h2>`,
-        errors: [{ message: unstyled("h2") }],
+        errors: [{ message: unstyled("h2", h2) }],
       },
       {
         code: `<h4 className={cn("mt-2", big && "text-lg")}>x</h4>`,
-        errors: [{ message: unstyled("h4") }],
+        errors: [{ message: unstyled("h4", h4) }],
       },
       // A boundary between the rich preset and the heading turns the preset off.
       {
         code: `<div className="type-rich"><div className="type-rich-none"><h3>x</h3></div></div>`,
-        errors: [{ message: unstyled("h3") }],
+        errors: [{ message: unstyled("h3", h3) }],
       },
       // …and so does a boundary on the heading itself.
       {
         code: `<div className="type-rich"><h3 className="type-rich-none">x</h3></div>`,
-        errors: [{ message: unstyled("h3") }],
+        errors: [{ message: unstyled("h3", h3) }],
       },
       // A parent's style doesn't style the heading.
       {
         code: `<div className="type-title-400"><h5>x</h5></div>`,
-        errors: [{ message: unstyled("h5") }],
+        errors: [{ message: unstyled("h5", "a `type-*` style class") }],
       },
       {
         code: `<h1 className="type-title-400">x</h1>`,
         typesail: { attributes: ["tw"] },
-        errors: [{ message: unstyled("h1") }],
+        errors: [{ message: unstyled("h1", h1) }],
       },
       {
         code: `<h6>x</h6>`,
         manifest: tsPrefix,
-        errors: [{ message: unstyled("h6", "ts-body-100") }],
+        errors: [{ message: unstyled("h6", "a `ts-*` style class") }],
       },
     ],
   });

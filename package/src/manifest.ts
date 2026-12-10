@@ -31,6 +31,11 @@ export interface Manifest {
   mods: { class: string; properties: string[]; parentRelativeSize: string[] }[];
   /** Rich preset classes. */
   rich: string[];
+  /**
+   * The style classes the rich presets give each heading level (`h2`), in config order, for
+   * the lint's suggestions. Missing from manifests written before typesail recorded them.
+   */
+  headings?: Record<string, string[]>;
   /** Classes that stop rich presets (`type-rich-none`). */
   boundaries: string[];
   legacy: Record<string, string | { message: string }>;
