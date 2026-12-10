@@ -67,22 +67,17 @@ function sided(
   return out;
 }
 
-const PADDING = sided(
-  (s) => (s ? `padding-${s}` : "padding"),
-  (s) => `p${s ? SHORT[s] : ""}`,
-);
-const MARGIN = sided(
-  (s) => (s ? `margin-${s}` : "margin"),
-  (s) => `m${s ? SHORT[s] : ""}`,
-);
-const SCROLL_PADDING = sided(
-  (s) => (s ? `scroll-padding-${s}` : "scroll-padding"),
-  (s) => `scroll-p${s ? SHORT[s] : ""}`,
-);
-const SCROLL_MARGIN = sided(
-  (s) => (s ? `scroll-margin-${s}` : "scroll-margin"),
-  (s) => `scroll-m${s ? SHORT[s] : ""}`,
-);
+/** A box property whose longhands add `-<side>`, with groups that add the short side. */
+const boxSided = (prop: string, group: string) =>
+  sided(
+    (s) => (s ? `${prop}-${s}` : prop),
+    (s) => `${group}${s ? SHORT[s] : ""}`,
+  );
+
+const PADDING = boxSided("padding", "p");
+const MARGIN = boxSided("margin", "m");
+const SCROLL_PADDING = boxSided("scroll-padding", "scroll-p");
+const SCROLL_MARGIN = boxSided("scroll-margin", "scroll-m");
 const INSET_GROUP: Record<Side, string> = {
   inline: "inset-x",
   block: "inset-y",
