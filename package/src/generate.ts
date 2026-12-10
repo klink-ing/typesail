@@ -246,10 +246,11 @@ function richCss(m: Model, p: ResolvedPreset): string[] {
     // the chain of rich ancestors from the root: it must end in this preset. Selector j
     // matches chains that switch away from this preset and back exactly j times, so
     // j = 0…depth is exact to that depth, and deeper chains fall through unstyled.
+    // Like @scope's limit, a boundary or nested preset is itself outside the preset.
     const o = `:is(${others})`;
     return Array.from({ length: depth + 1 }, (_, j) => {
       const chain = [self, ...Array.from({ length: j }, () => `${o} ${self}`)].join(" ");
-      return `:where(${chain}) ${sel}:not(:where(${chain} ${o} *))`;
+      return `:where(${chain}) ${sel}:not(:where(${chain} ${o}, ${chain} ${o} *))`;
     }).join(",\n  ");
   };
   for (const [sel, decls] of rules) out.push(...declRule(selectorFor(sel), decls, "  "));

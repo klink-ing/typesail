@@ -450,7 +450,7 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
   assert.match(css, /:where\(\[class\*="ts-x-"\]\)/);
   assert.match(
     css,
-    /:where\(\.ts-prose-article\) :where\(p, [^)]*\) \+ :where\(\*\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
+    /:where\(\.ts-prose-article\) :where\(p, [^)]*\) \+ :where\(\*\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\), \.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
   );
   assert.notMatch(css, /--type-|\btype-/);
   // Variables follow the type prefix unless prefix.var says otherwise.
@@ -513,11 +513,13 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
   const off = generateCss(cfg(uses, { rich, scoping: "off" }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   assert.ok(
-    compat.includes(`:where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} *))`),
+    compat.includes(
+      `:where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O}, .type-rich-prose ${O} *))`,
+    ),
   );
   assert.ok(
     compat.includes(
-      `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O} *))`,
+      `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O}, .type-rich-prose ${O} .type-rich-prose ${O} *))`,
     ),
   );
   const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 3 } }));
@@ -543,13 +545,13 @@ test("rich presets write their blocks under the preset's scoping, and no block v
   const compat = generateCss(cfg(uses, { rich }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   const at = compat.indexOf(
-    `\n  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} *)),\n`,
+    `\n  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O}, .type-rich-prose ${O} *)),\n`,
   );
   assert.ok(at >= 0, "no compat ul rule");
   const ul = compat.slice(at, compat.indexOf("\n  }", at) + 4);
   assert.ok(
     ul.includes(
-      `:where(.type-rich-prose ${O} .type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} .type-rich-prose ${O} *))`,
+      `:where(.type-rich-prose ${O} .type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} .type-rich-prose ${O}, .type-rich-prose ${O} .type-rich-prose ${O} *))`,
     ),
   );
   assert.match(ul, /\{\n {4}list-style: square;\n {4}padding-inline-start: 2em;\n {2}\}/);
