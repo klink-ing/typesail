@@ -26,6 +26,7 @@ The `typesail` command needs Node 24 or later.
 - [tailwind-merge](#tailwind-merge)
 - [Lint](#lint)
 - [CSS variables](#css-variables)
+- [Agent skill](#agent-skill)
 
 ## Quick start
 
@@ -668,6 +669,17 @@ Where the rules sit:
 - Style classes are Tailwind utilities (`@utility`). A style class reads a `--type-m-<prop>` for each type property, and for any other property that both a style and a mod set, such as `color`. That's how a mod beside a style class wins.
 - The **mod reader rule**, `:where([class*="type-mod-"])`, sits in `@layer components`. On an element with a mod class, it picks the winning mod for each property, sets `--type-m-<prop>` for the style class to read, and sets the property itself for elements without a style class.
 - Rich presets sit in `@layer components` too.
+
+## Agent skill
+
+The [`typography` skill](https://github.com/klink-ing/typesail/tree/main/skills/typography) lets a coding agent set typesail up and keep it current, with this README as its reference. It has four modes:
+
+- **`init`** sets typesail up in a Tailwind v4 project: it installs the package, writes the config with a `legacy` map drafted from the project's own type classes, and wires up the CSS import, the generate script, the CI check and the lint.
+- **`sync`** moves a project to a newer typesail and makes the changes the release notes call for.
+- **`audit`** reports how far a project is from typesail's rules, and changes nothing.
+- **`add-use`** adds a use to the config, with a name and steps that fit the project's other uses.
+
+In Claude Code, add this repo as a plugin marketplace with `/plugin marketplace add klink-ing/typesail`, install the plugin with `/plugin install typesail@typesail`, and run a mode with `/typesail:typography init`. For another agent, copy `skills/typography/` into its skills folder.
 
 ## License
 
