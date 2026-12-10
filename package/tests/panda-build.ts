@@ -32,9 +32,11 @@ export interface PandaBuildOptions {
   typesail?: TypesailConfig;
   /** Extra Panda config fields, as TypeScript source. */
   config?: string;
-  /** Style objects passed to `css()`, by name. */
-  calls?: Record<string, object>;
+  /** Arguments to `css()`, by name: one style object, or several to merge. */
+  calls?: Record<string, object | object[]>;
 }
+
+const args = (v: object | object[]) => (Array.isArray(v) ? v : [v]);
 
 export interface PandaBuild {
   css: string;
@@ -73,7 +75,14 @@ export default defineConfig({
   writeFileSync(
     path.join(dir, "src/calls.ts"),
     `import { css } from "../styled-system/css";\n` +
-      calls.map(([k, v]) => `export const ${k} = css(${JSON.stringify(v)});\n`).join(""),
+      calls
+        .map(
+          ([k, v]) =>
+            `export const ${k} = css(${args(v)
+              .map((a) => JSON.stringify(a))
+              .join(", ")});\n`,
+        )
+        .join(""),
   );
   const run = (...args: string[]) => {
     try {
@@ -93,6 +102,6 @@ export default defineConfig({
   return {
     css: readFileSync(path.join(dir, "out.css"), "utf8"),
     runtime: css,
-    classes: Object.fromEntries(calls.map(([k, v]) => [k, css(v)])),
+    classes: Object.fromEntries(calls.map(([k, v]) => [k, css(...args(v))])),
   };
 }

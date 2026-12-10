@@ -14,8 +14,12 @@ export interface Block {
   nested: [suffix: string, decls: Decls][];
 }
 
-/** A style's declarations: its own (shared ones through `--type-m-*`) and every per-style variable. */
-export function styleBlock(m: Model, r: Resolved): Block {
+/**
+ * A style's declarations: its own, and every per-style variable. With `reader`, the
+ * properties mods share go through `--type-m-*`, for a target whose mods reach a style
+ * through the reader rule.
+ */
+export function styleBlock(m: Model, r: Resolved, reader = true): Block {
   const v = m.n.v;
   const decls: Decls = [[v("base"), r.size]];
   const nested = new Map<string, Decls>();
@@ -24,7 +28,7 @@ export function styleBlock(m: Model, r: Resolved): Block {
       const list = nested.get(d.sel) ?? [];
       list.push([d.prop, d.value]);
       nested.set(d.sel, list);
-    } else if (m.shared.includes(d.prop)) {
+    } else if (reader && m.shared.includes(d.prop)) {
       decls.push([d.prop, `var(${v(`m-${d.prop}`)}, ${d.value})`]);
     } else {
       decls.push([d.prop, d.value]);
@@ -32,16 +36,6 @@ export function styleBlock(m: Model, r: Resolved): Block {
   }
   for (const key of m.perStyle) decls.push([v(key), r.context.get(key)!]);
   return { decls, nested: [...nested] };
-}
-
-/** Variables to register as non-inheriting: the active size, the mod readers and each mod's values. */
-export function registeredVars(m: Model): string[] {
-  const v = m.n.v;
-  return [
-    v("base"),
-    ...m.shared.map((p) => v(`m-${p}`)),
-    ...m.mods.flatMap((mod) => m.parts.get(mod)!.vars.map((pv) => v(`x-${mod}-${pv.slug}`))),
-  ];
 }
 
 /** Context variables nobody overrides, set once on `:root`. */
@@ -66,65 +60,6 @@ export function elementRules(m: Model): { selectors: string[]; decls: Decls }[] 
   return out;
 }
 
-/** What a mod class sets: its non-inheriting `--type-x-<mod>-*` variables, from the context's values. */
-export function modDecls(m: Model, mod: string): Decls {
-  const v = m.n.v;
-  return m.parts
-    .get(mod)!
-    .vars.map((pv) => [v(`x-${mod}-${pv.slug}`), `var(${v(`${mod}-${pv.slug}`)})`]);
-}
-
-/** `var(--type-x-<last>-…, var(… var(--type-x-<first>-…)))` over the mods setting it. */
-function modChain(m: Model, prop: string, sel: string, fallback?: string): string | undefined {
-  const v = m.n.v;
-  const setters = m.mods.filter((mod) =>
-    m.parts.get(mod)!.vars.some((pv) => pv.prop === prop && pv.sel === sel),
-  );
-  if (!setters.length) return undefined;
-  let chain = fallback;
-  for (const mod of setters) {
-    const pv = m.parts.get(mod)!.vars.find((x) => x.prop === prop && x.sel === sel)!;
-    chain =
-      chain === undefined
-        ? `var(${v(`x-${mod}-${pv.slug}`)})`
-        : `var(${v(`x-${mod}-${pv.slug}`)}, ${chain})`;
-  }
-  return chain;
-}
-
-/**
- * The mod reader: for each property the given mods set, which mod wins (declared later
- * wins), applied to the element. Shared type properties go through `--type-m-*`, so a
- * style class on the same element reads the mod's value. A property no applied mod sets
- * falls back with `revert-layer` to the layer below the reader.
- *
- * Grouped by nesting suffix; `""` is the element itself.
- */
-export function readerBlocks(m: Model, mods: string[] = m.mods): [suffix: string, Decls][] {
-  const v = m.n.v;
-  const bySel = new Map<string, Set<string>>();
-  for (const mod of mods) {
-    for (const pv of m.parts.get(mod)!.vars) {
-      const set = bySel.get(pv.sel) ?? new Set();
-      set.add(pv.prop);
-      bySel.set(pv.sel, set);
-    }
-  }
-  const out: [string, Decls][] = [];
-  for (const [s, props] of bySel) {
-    const decls: Decls = [];
-    for (const p of [...props].sort()) {
-      if (!s && m.shared.includes(p)) {
-        decls.push([v(`m-${p}`), modChain(m, p, s)!], [p, `var(${v(`m-${p}`)}, revert-layer)`]);
-      } else {
-        decls.push([p, modChain(m, p, s, "revert-layer")!]);
-      }
-    }
-    out.push([s, decls]);
-  }
-  return out;
-}
-
 /** A rich preset's rules. With `scope`, selectors are relative to `@scope (root) to (limit)`. */
 export interface RichRules {
   scope?: { root: string; limit: string };
@@ -140,6 +75,7 @@ export function richRules(
   m: Model,
   p: ResolvedPreset,
   classOf: (preset: ResolvedPreset | "none") => string,
+  reader = true,
 ): RichRules {
   const { cfg } = m;
   const plain = (decls: Decls): Block => ({ decls, nested: [] });
@@ -171,7 +107,7 @@ export function richRules(
         ["opacity", "0.8"],
       ]),
     ],
-    ...p.headings.map(([h, r]): [string, Block] => [`:where(${h})`, styleBlock(m, r)]),
+    ...p.headings.map(([h, r]): [string, Block] => [`:where(${h})`, styleBlock(m, r, reader)]),
   ];
 
   const self = classOf(p);
@@ -179,7 +115,7 @@ export function richRules(
   const depth = typeof cfg.scoping === "object" ? (cfg.scoping.depth ?? 1) : 1;
   // Where this preset stops: the boundary, and any other preset nested inside it.
   const others = [classOf("none"), ...m.presets.filter((o) => o !== p).map(classOf)].join(", ");
-  const container = styleBlock(m, p.container);
+  const container = styleBlock(m, p.container, reader);
 
   if (scoping === "native") {
     return {

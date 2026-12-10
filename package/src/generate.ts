@@ -14,17 +14,7 @@ import {
 } from "./resolve";
 import { MANIFEST_FORMAT, type Manifest } from "./manifest";
 import type { TailwindClasses } from "./tailwind";
-import {
-  elementRules,
-  modDecls,
-  readerBlocks,
-  registeredVars,
-  richRules,
-  rootDecls,
-  styleBlock,
-  type Block,
-  type Decls,
-} from "./rules";
+import { elementRules, richRules, rootDecls, styleBlock, type Block, type Decls } from "./rules";
 
 export { TypesailError, names, resolveConfig };
 export type { Model };
@@ -41,6 +31,75 @@ const THEME_NAMESPACES = {
 } as const;
 
 const modClass = (n: Names, mod: string) => `${n.cls(n.mod)}-${mod}`;
+
+/** Variables to register as non-inheriting: the active size, the mod readers and each mod's values. */
+function registeredVars(m: Model): string[] {
+  const v = m.n.v;
+  return [
+    v("base"),
+    ...m.shared.map((p) => v(`m-${p}`)),
+    ...m.mods.flatMap((mod) => m.parts.get(mod)!.vars.map((pv) => v(`x-${mod}-${pv.slug}`))),
+  ];
+}
+
+/** What a mod class sets: its non-inheriting `--type-x-<mod>-*` variables, from the context's values. */
+function modDecls(m: Model, mod: string): Decls {
+  const v = m.n.v;
+  return m.parts
+    .get(mod)!
+    .vars.map((pv) => [v(`x-${mod}-${pv.slug}`), `var(${v(`${mod}-${pv.slug}`)})`]);
+}
+
+/** `var(--type-x-<last>-…, var(… var(--type-x-<first>-…)))` over the mods setting it. */
+function modChain(m: Model, prop: string, sel: string, fallback?: string): string | undefined {
+  const v = m.n.v;
+  const setters = m.mods.filter((mod) =>
+    m.parts.get(mod)!.vars.some((pv) => pv.prop === prop && pv.sel === sel),
+  );
+  if (!setters.length) return undefined;
+  let chain = fallback;
+  for (const mod of setters) {
+    const pv = m.parts.get(mod)!.vars.find((x) => x.prop === prop && x.sel === sel)!;
+    chain =
+      chain === undefined
+        ? `var(${v(`x-${mod}-${pv.slug}`)})`
+        : `var(${v(`x-${mod}-${pv.slug}`)}, ${chain})`;
+  }
+  return chain;
+}
+
+/**
+ * The mod reader: for each property the given mods set, which mod wins (declared later
+ * wins), applied to the element. Shared type properties go through `--type-m-*`, so a
+ * style class on the same element reads the mod's value. A property no applied mod sets
+ * falls back with `revert-layer` to the layer below the reader.
+ *
+ * Grouped by nesting suffix; `""` is the element itself.
+ */
+function readerBlocks(m: Model, mods: string[] = m.mods): [suffix: string, Decls][] {
+  const v = m.n.v;
+  const bySel = new Map<string, Set<string>>();
+  for (const mod of mods) {
+    for (const pv of m.parts.get(mod)!.vars) {
+      const set = bySel.get(pv.sel) ?? new Set();
+      set.add(pv.prop);
+      bySel.set(pv.sel, set);
+    }
+  }
+  const out: [string, Decls][] = [];
+  for (const [s, props] of bySel) {
+    const decls: Decls = [];
+    for (const p of [...props].sort()) {
+      if (!s && m.shared.includes(p)) {
+        decls.push([v(`m-${p}`), modChain(m, p, s)!], [p, `var(${v(`m-${p}`)}, revert-layer)`]);
+      } else {
+        decls.push([p, modChain(m, p, s, "revert-layer")!]);
+      }
+    }
+    out.push([s, decls]);
+  }
+  return out;
+}
 
 const lines = (decls: Decls, indent: string) => decls.map(([p, v]) => `${indent}${p}: ${v};`);
 
@@ -193,7 +252,11 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
   lines.push(
     "## Elements and mods",
     "",
-    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
+    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. ${
+      m.target === "panda"
+        ? "Styles and mods are plain properties to Panda: whatever comes later in a `css()` call wins, so a mod goes after the style it adjusts."
+        : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
+    }`,
     "",
     "Page-default values (`initial` leaves the browser's own style):",
     "",
@@ -216,7 +279,9 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
     lines.push(
       "## Rich text",
       "",
-      `Rich-text presets style rendered markdown or HTML: what Tailwind's typography plugin calls "prose". Each sets a base style and styles the elements inside it. Any \`${n.type}-*\` class wins over a preset, whether it's on the container, on a child, or applied through a \`[&_h1]:\` variant.` +
+      `Rich-text presets style rendered markdown or HTML: what Tailwind's typography plugin calls "prose". Each sets a base style and styles the elements inside it. Any \`${n.type}-*\` class wins over a preset, whether it's on the container, on a child, or applied through ${
+        m.target === "panda" ? "a nested selector" : "a `[&_h1]:` variant"
+      }.` +
         (cfg.scoping === "off"
           ? ""
           : ` Presets stop at a \`${n.cls(n.rich)}-none\` boundary and at other presets nested inside them.`),

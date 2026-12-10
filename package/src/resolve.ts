@@ -62,7 +62,10 @@ export const TYPE_PROPS = [
   "text-transform",
 ];
 
-/** Names that would collide with typesail's own variables (`--type-base`, `--type-m-*`, `--type-x-*`). */
+/**
+ * Names that would collide with typesail's own variables: `--type-base`, Tailwind's
+ * `--type-m-*` and `--type-x-*`, Panda's `--type-base-*`.
+ */
 const RESERVED_PARTS = new Set<string>(["base", "m", "x"]);
 
 /** Every top-level key. `satisfies` keeps the list in step with TypesailConfig. */
@@ -270,6 +273,7 @@ export interface ResolvedPreset {
 
 export interface Model {
   cfg: TypesailConfig;
+  target: Target;
   n: Names;
   styles: ResolvedStyle[];
   defaultStyle: ResolvedStyle;
@@ -362,9 +366,13 @@ class Resolver {
       for (const [name, raw] of Object.entries(group)) {
         if (raw === undefined) continue;
         const where = `${key}.${name}`;
-        if (!/^[a-z][a-z0-9-]*$/.test(name) || RESERVED_PARTS.has(name) || /^[mx]-/.test(name)) {
+        if (
+          !/^[a-z][a-z0-9-]*$/.test(name) ||
+          RESERVED_PARTS.has(name) ||
+          /^(base|m|x)-/.test(name)
+        ) {
           throw new TypesailError(
-            `${where}: names are kebab-case, can't be base, m or x, and can't start with m- or x-`,
+            `${where}: names are kebab-case, can't be base, m or x, and can't start with base-, m- or x-`,
           );
         }
         const other = this.parts.get(name);
@@ -906,6 +914,7 @@ export function resolveConfig(cfg: TypesailConfig, target: Target = "tailwind"):
 
   return {
     cfg,
+    target,
     n,
     styles,
     defaultStyle,

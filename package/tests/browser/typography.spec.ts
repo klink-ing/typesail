@@ -5,6 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import example from "../../../example/typography.config.ts";
 import { keep, scale, type TypesailConfig } from "../../src/config";
 import { generateCss } from "../../src/generate";
+import { typesailStyles } from "../../src/panda";
 import { pandaBuild } from "../panda-build";
 
 const pkg = path.resolve(import.meta.dirname, "../..");
@@ -39,29 +40,20 @@ function tailwindCss(name: string, cfg: TypesailConfig, html: string): string {
 
 /** Tailwind classes the tests use, as Panda style objects. */
 const TAILWIND_UTILITIES: Record<string, object> = {
-  "tracking-wide": { letterSpacing: "0.025em" },
+  "tracking-widest": { letterSpacing: "0.1em" },
 };
 
 /**
- * A typesail class as the style object bearbones lowers it to: `type-title-300-bold` is
- * `{ textStyle: "type.title.300-bold" }`, `type-mod-caps` is `{ typeModCaps: "caps" }`.
+ * A class as the style object it lowers to: typesail's names come from
+ * `typesailStyles`, and `[&_h1]:type-title-200` nests one under a selector.
  */
-function pandaStyle(cls: string): object | undefined {
-  let m: RegExpExecArray | null;
-  if (cls === "type-rich") return { typeRich: "default" };
-  if ((m = /^type-rich-(.+)$/.exec(cls))) return { typeRich: m[1] };
-  if ((m = /^type-mod-(.+)$/.exec(cls))) {
-    return {
-      [`typeMod${m[1]!.replace(/(^|-)([a-z])/g, (_, _d, c: string) => c.toUpperCase())}`]: m[1],
-    };
+function pandaStyle(styles: Record<string, object>, cls: string): object | undefined {
+  const nested = /^\[&_(\w+)\]:(.+)$/.exec(cls);
+  if (nested) {
+    const inner = pandaStyle(styles, nested[2]!);
+    return inner && { [`& ${nested[1]}`]: inner };
   }
-  if ((m = /^type-(.+?)-(\d+(?:-[a-z]+)?)$/.exec(cls)))
-    return { textStyle: `type.${m[1]}.${m[2]}` };
-  if ((m = /^\[&_(\w+)\]:(.+)$/.exec(cls))) {
-    const inner = pandaStyle(m[2]!);
-    return inner && { [`& ${m[1]}`]: inner };
-  }
-  return TAILWIND_UTILITIES[cls];
+  return styles[cls] ?? TAILWIND_UTILITIES[cls];
 }
 
 /** Tailwind's theme values that the configs read, which a Panda project defines itself. */
@@ -75,24 +67,31 @@ const THEME = `:root {
   --color-sky-200: oklch(90.1% 0.058 230.902);
 }`;
 
-/** Builds the config's Panda preset against the page's classes, translated to `css()` calls. */
+/**
+ * Builds the config's Panda preset against the page. Each element's classes become one
+ * `css()` call with a style object per class, in the order written, so Panda's merge
+ * decides between them as it would in a component.
+ */
 async function pandaCss(name: string, cfg: TypesailConfig, html: string) {
-  const classes = [
-    ...new Set([...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1]!.split(/\s+/))),
-  ];
-  const calls = Object.fromEntries(
-    classes.flatMap((c, i) => {
-      const style = pandaStyle(c);
-      return style ? [[`c${i}`, style]] : [];
-    }),
-  );
+  const styles = typesailStyles(cfg);
+  const lists = [...new Set([...html.matchAll(/class="([^"]*)"/g)].map((m) => m[1]!))];
+  const split = (list: string) => {
+    const classes = list.split(/\s+/);
+    const objects = classes.map((c) => pandaStyle(styles, c));
+    return {
+      objects: objects.filter((o) => o !== undefined),
+      // Classes Panda doesn't know stay in the markup, as they would in a project.
+      rest: classes.filter((_, i) => !objects[i]),
+    };
+  };
+  const calls = Object.fromEntries(lists.map((l, i) => [`c${i}`, split(l).objects]));
   const build = await pandaBuild(`${name}-${test.info().project.name}`, { typesail: cfg, calls });
-  const pandaClass = (c: string) => build.classes[`c${classes.indexOf(c)}`] ?? c;
   return {
     css: `${THEME}\n${build.css}`,
     html: html.replace(
       /class="([^"]*)"/g,
-      (_, list: string) => `class="${list.split(/\s+/).map(pandaClass).join(" ")}"`,
+      (_, list: string) =>
+        `class="${[build.classes[`c${lists.indexOf(list)}`], ...split(list).rest].join(" ")}"`,
     ),
   };
 }
@@ -124,8 +123,8 @@ async function expectStyles(page: Page, expected: Styles) {
     for (const [prop, want] of Object.entries(props)) {
       const got = actual[id]![prop]!;
       if (typeof want === "number") {
-        expect(got === "normal" ? 0 : parseFloat(got), `${id} ${prop}`).toBeCloseTo(want, 0);
-      } else expect(got, `${id} ${prop}`).toContain(want);
+        expect.soft(got === "normal" ? 0 : parseFloat(got), `${id} ${prop}`).toBeCloseTo(want, 0);
+      } else expect.soft(got, `${id} ${prop}`).toContain(want);
     }
   }
 }
@@ -146,7 +145,7 @@ for (const target of TARGETS) {
 <div class="type-body-300-semibold"><span id="noleak" class="type-body-300">child</span></div>
 <div class="type-title-300 type-mod-strong"><span id="inherit">inherits</span></div>
 <span id="me" class="type-mod-em">it</span>
-<span id="se" class="type-mod-strong type-mod-em">both</span>
+<span id="se" class="type-mod-strong type-mod-em">both</span><span id="es" class="type-mod-em type-mod-strong">both</span>
 <div class="type-title-400-bold" id="t4b">t</div>
 <pre><code id="pre">block</code></pre>
 <p class="type-body-100"><small id="sm">floor</small> <code id="c100">x</code></p>
@@ -173,14 +172,18 @@ for (const target of TARGETS) {
         lb: { textTransform: "uppercase" },
         // Labels emphasise with weight instead of italics.
         i4: { fontStyle: "normal", fontWeight: "700" },
-        // Mods work in either class order, and don't leak into children with their own style.
-        ms1: { fontWeight: "500" },
+        // In Tailwind a mod adjusts the style in either class order. In Panda the later
+        // one wins, so a style written after a mod replaces what the mod set.
+        ms1: { fontWeight: target === "panda" ? "400" : "500" },
         ms2: { fontWeight: "500" },
         noleak: { fontWeight: "400" },
         inherit: { fontWeight: "900" },
         me: { fontStyle: "italic" },
         // em leaves weight alone, so strong + em is bold italic.
-        se: { fontWeight: "500", fontStyle: "italic" },
+        es: { fontWeight: "500", fontStyle: "italic" },
+        // The other way round, Panda's em comes last and owns the weight, which it keeps
+        // here: the surrounding text's, not strong's.
+        se: { fontWeight: target === "panda" ? "400" : "500", fontStyle: "italic" },
         // Fluid size at a 1280px viewport, and per-weight tracking.
         t4b: { fontWeight: "700", fontSize: 48, letterSpacing: -1.44 },
         // Code blocks aren't inline code.
@@ -291,7 +294,7 @@ for (const target of TARGETS) {
 <p class="type-body-300"><span style="font-size: 2em"><small id="sm4">x</small><span id="sm5" class="type-mod-small">x</span></span></p>
 <h2 id="cap1" class="type-title-300 type-mod-caps">x</h2>
 <p class="type-body-300"><span id="cap2" class="type-mod-caps">x</span></p>
-<p class="type-body-300"><span id="tw1" class="type-mod-caps tracking-wide">x</span><span id="tw2" class="tracking-wide type-mod-caps">x</span></p>
+<p class="type-body-300"><span id="tw1" class="type-mod-caps tracking-widest">x</span><span id="tw2" class="tracking-widest type-mod-caps">x</span></p>
 <p class="type-body-300"><span id="ov1" class="type-mod-caps type-mod-wide">x</span><span id="ov2" class="type-mod-wide type-mod-caps">x</span></p>
 <span class="type-mod-caps"><span id="reset" class="type-body-300">x</span><b id="capb">x</b></span>
 <p id="kp" class="type-bare-300 type-mod-caps">x</p>
@@ -302,22 +305,25 @@ for (const target of TARGETS) {
 <div class="type-rich-chat" style="color: rgb(9, 9, 9)"><a id="ca" href="#">x</a><span class="type-body-300"><a id="cb" href="#">x</a></span></div>`,
       );
       await expectStyles(page, {
-        // scale(0.8) is 80% of the active style, in either class order.
+        // scale(0.8) is 80% of the active style. Panda goes by call order: in sm3 the
+        // style comes after the mod and sets the size again.
         sm1: { fontSize: 12.8 },
         sm2: { fontSize: 12.8 },
-        sm3: { fontSize: 12.8 },
+        sm3: { fontSize: target === "panda" ? 16 : 12.8 },
         // …even inside a bigger span: base is the nearest style, not the parent.
         sm4: { fontSize: 12.8 },
         sm5: { fontSize: 12.8 },
         // Per-use mod values.
         cap1: { textTransform: "uppercase", letterSpacing: 2.4 },
         cap2: { textTransform: "uppercase", letterSpacing: 0.8 },
-        // Plain Tailwind utilities beat mods, whatever the order.
-        tw1: { letterSpacing: 0.4, textTransform: "uppercase" },
-        tw2: { letterSpacing: 0.4 },
-        // The mod declared later wins where two overlap, whatever the class order.
+        // Plain Tailwind utilities beat mods, whatever the order. In Panda a mod written
+        // after a property replaces it.
+        tw1: { letterSpacing: 1.6, textTransform: "uppercase" },
+        tw2: { letterSpacing: target === "panda" ? 0.8 : 1.6 },
+        // In Tailwind the mod declared later in the config wins where two overlap,
+        // whatever the class order. In Panda the one written later does.
         ov1: { letterSpacing: 3.2, textTransform: "uppercase", backgroundColor: "rgb(7, 8, 9)" },
-        ov2: { letterSpacing: 3.2 },
+        ov2: { letterSpacing: target === "panda" ? 0.8 : 3.2 },
         // A nested style class resets type properties; unclassed text inherits the mod.
         reset: { textTransform: "none", letterSpacing: 0 },
         capb: { textTransform: "uppercase" },
