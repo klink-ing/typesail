@@ -10,7 +10,7 @@
  * built files. The tests build the package first.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { assert, beforeAll, test } from "vitest";
 import { DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, DEFAULT_VARIABLES } from "./lint/state";
@@ -179,6 +179,27 @@ test("the generate synopsis has the CLI's flags", () => {
   assert.match(SYNOPSIS.body, /^typesail generate /);
   assert.deepEqual(flags(SYNOPSIS.body), flags(usage.stderr));
 });
+
+test("the CLI takes only the synopsis's flags, and --help writes nothing", () => {
+  const cliDir = path.join(pkg, "tests/.tmp/readme-cli");
+  rmSync(cliDir, { recursive: true, force: true });
+  mkdirSync(cliDir, { recursive: true });
+  put("typography.config.ts", QUICK_CONFIG, cliDir);
+  const usage = typesail([], pkg).stderr.trim();
+  const help = typesail(["generate", "--help"], cliDir);
+  assert.equal(help.status, 0, help.stderr);
+  assert.equal(help.stdout.trim(), usage);
+  for (const args of [
+    ["generate", "--outt", "src"],
+    ["generate", "--out"],
+    ["generate", "src"],
+  ]) {
+    const run = typesail(args, cliDir);
+    assert.equal(run.status, 2, `${args.join(" ")}: ${run.stdout}`);
+    assert.include(run.stderr, usage, args.join(" "));
+  }
+  assert.deepEqual(readdirSync(cliDir), ["typography.config.ts"], "nothing was written");
+}, 60_000);
 
 /**
  * The configuration examples as one `typography.config.ts`, under the README's import

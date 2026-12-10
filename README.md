@@ -513,7 +513,7 @@ typesail generate [--config <file>] [--out <directory>] [--check]
 - `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, with its types in `typography.merge.d.ts`.
 - `typography.classes.json`: the manifest, which the [lint](#lint) reads. It lists every class typesail makes, and which of the project's Tailwind classes set type properties.
 
-With `--check`, it writes nothing, and exits with an error when any file is missing or out of date.
+With `--check`, it writes nothing, and exits with an error when any file is missing or out of date. `--help` prints the usage and writes nothing, and any other flag is an error.
 
 ### Errors and warnings
 
