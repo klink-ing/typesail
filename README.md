@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@klinking/typesail/alpha.svg)](https://www.npmjs.com/package/@klinking/typesail)
 
-typesail is a typography system for Tailwind CSS v4. Without one, every Tailwind project grows its own type: one page sets `text-sm font-medium leading-5`, the next sets `text-[13px] font-semibold`, `<strong>` gets whatever weight the browser's `bolder` picks, whatever the text around it, and the docs site and the app disagree about what a caption is. typesail sets the structure below, and each project sets every value:
+typesail is a typography system for Tailwind CSS v4 and Panda CSS. Without one, every Tailwind project grows its own type: one page sets `text-sm font-medium leading-5`, the next sets `text-[13px] font-semibold`, `<strong>` gets whatever weight the browser's `bolder` picks, whatever the text around it, and the docs site and the app disagree about what a caption is. typesail sets the structure below, and each project sets every value:
 
 - **Style classes** such as `type-body-200` or `type-title-400-bold` set font size, leading, tracking, family, weight, variation settings, font style and text transform together.
 - **Elements and mods** make `<strong>`, `<em>`, `<a>`, `<code>` and other inline tags look right inside each style class, and `type-mod-*` classes apply those looks, or looks of their own such as uppercase labels, to any element.
@@ -10,6 +10,8 @@ typesail is a typography system for Tailwind CSS v4. Without one, every Tailwind
 - **A lint** for oxlint and ESLint flags raw type utilities (Tailwind utilities that set the type directly, such as `text-sm`), unstyled headings, and class names a project used before typesail.
 
 You describe the system once in `typography.config.ts`. `typesail generate` turns it into the CSS, a Markdown reference, a [tailwind-merge](https://github.com/dcastil/tailwind-merge) config and the file the lint reads.
+
+For [Panda CSS](https://panda-css.com), `@klinking/typesail/panda` builds a Panda preset from the same `typography.config.ts`. [The Panda target](https://github.com/klink-ing/typesail/blob/main/docs/panda.md) covers its setup and where it behaves differently. Apart from the [configuration](#configuration), which both targets share, this README describes the Tailwind target.
 
 > **Status:** pre-release. Versions are `1.0.0-alpha.N` on the `alpha` tag, and any alpha can break the one before it. Pin an exact version.
 
@@ -357,7 +359,7 @@ At the top level:
 - `mod: false` styles the tags without making a class.
 - A `mods` entry only makes a class, and can't take `tags`. A built-in name under `mods` makes only the class: `mods: { mark: { … } }` makes `type-mod-mark` and leaves `<mark>` with the browser's style and preflight.
 - Any element or mod can take `face`, which sets its weight and variation together, and its family when the face has one. A face without a family leaves the family to the text around it, so a `<strong>` inside `<code>` keeps the code font. An element or mod with `face` can't also set `fontFamily` or `fontVariationSettings`.
-- Names are kebab-case and can't be in both `elements` and `mods`. `base`, `m` and `x`, and names that start with `m-` or `x-`, are reserved for typesail's [variables](#css-variables).
+- Names are kebab-case and can't be in both `elements` and `mods`. `base`, `m` and `x`, and names that start with `base-`, `m-` or `x-`, are reserved for typesail's [variables](#css-variables). `base-` is for the Panda target's `--type-base-<property>`.
 
 The top-level node fixes each element's and mod's set of properties. Other nodes (uses, sizes, weights, snippets and presets) change those values or set them to `keep`, and setting a property the top level doesn't set is an error. `tags`, `mod` and which names exist are top-level only. To leave a tag to the browser in one use, size or preset, set its properties to `keep` there. To make one of an element's tags look different from its others in one use, size or preset, declare a separate element for that tag (taking it out of the first element's tags) and set that element's values there.
 
@@ -460,7 +462,7 @@ Every class and variable name follows `prefix`:
 
 `type`, `mod` and `rich` are lowercase letters and digits. Teams that know Tailwind's typography plugin can set `rich` to `prose` and write `type-prose`, `type-prose-chat` and `type-prose-none`.
 
-`var` is kebab-case and can't be one of Tailwind's theme namespaces (`color`, `font`, `text`, `font-weight`, `tracking`, `leading`, `tab-size`, `breakpoint`, `container`, `spacing`, `radius`, `shadow`, `inset-shadow`, `drop-shadow`, `text-shadow`, `blur`, `perspective`, `zoom`, `aspect`, `ease`, `animate`), because its variables would replace theme values. That applies to `type` too while `var` is left unset.
+`var` is kebab-case and can't be one of Tailwind's theme namespaces (`color`, `font`, `text`, `font-weight`, `tracking`, `leading`, `tab-size`, `breakpoint`, `container`, `spacing`, `radius`, `shadow`, `inset-shadow`, `drop-shadow`, `text-shadow`, `blur`, `perspective`, `zoom`, `aspect`, `ease`, `animate`), because its variables would replace theme values. That applies to `type` too while `var` is left unset. In the Panda target it can't be one of Panda's token namespaces instead, such as `fonts` or `font-sizes`, and Tailwind's are allowed.
 
 ### Tailwind
 
@@ -470,6 +472,8 @@ tailwind: {
   reset: ["text", "leading", "tracking", "fontWeight"],
 },
 ```
+
+The Panda target ignores `tailwind`.
 
 `css` is the project's Tailwind entry file, relative to the config, and a path that doesn't exist is an error. `typesail generate` reads it with the tailwindcss package the project has installed, to learn which of the project's classes set type properties, such as a custom `font-display`, and records them for the lint. Without it, the lint knows only Tailwind's default theme. `typesail generate` warns when the entry file doesn't import `typography.css`.
 
