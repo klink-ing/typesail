@@ -261,11 +261,16 @@ type Rgb = [number, number, number];
  * Backgrounds and decorations painted by an ancestor show in no computed style of the
  * element, only on screen.
  */
-async function paintedColors<K extends string>(page: Page, id: string, colors: Record<K, Rgb>) {
+async function paintedColors<K extends string>(
+  page: Page,
+  id: string,
+  colors: Record<K, Rgb>,
+): Promise<Record<K, number>> {
   const clip = (await page.locator(`#${id}`).boundingBox())!;
   const png = await page.screenshot({ clip });
-  return page.evaluate(
-    async ({ src, colors }) => {
+  const want: [string, Rgb][] = Object.entries(colors);
+  const shares = await page.evaluate(
+    async ({ src, want }) => {
       const img = new Image();
       img.src = src;
       await img.decode();
@@ -275,23 +280,20 @@ async function paintedColors<K extends string>(page: Page, id: string, colors: R
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0);
       const { data } = ctx.getImageData(0, 0, img.width, img.height);
-      const counts = Object.fromEntries(Object.keys(colors).map((k) => [k, 0]));
+      const counts = want.map(() => 0);
       for (let i = 0; i < data.length; i += 4) {
-        for (const [name, [r, g, b]] of Object.entries(colors) as [string, Rgb][]) {
+        want.forEach(([, [r, g, b]], j) => {
           // Loose, so antialiasing and an engine's colour management still match.
           const d =
             Math.abs(data[i]! - r) + Math.abs(data[i + 1]! - g) + Math.abs(data[i + 2]! - b);
-          if (d < 120) counts[name]!++;
-        }
+          if (d < 120) counts[j]!++;
+        });
       }
-      const total = data.length / 4;
-      return Object.fromEntries(Object.entries(counts).map(([k, n]) => [k, n / total])) as Record<
-        K,
-        number
-      >;
+      return counts.map((n) => n / (data.length / 4));
     },
-    { src: `data:image/png;base64,${png.toString("base64")}`, colors },
+    { src: `data:image/png;base64,${png.toString("base64")}`, want },
   );
+  return Object.fromEntries(want.map(([k], j) => [k, shares[j]])) as Record<K, number>;
 }
 
 /** A mod that sets every type property and paints colour, a background and an underline. */
@@ -474,6 +476,131 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     chat: { overflowWrap: "anywhere", fontSize: 14 },
   });
 });
+
+/** A preset whose every value differs from the page default's. */
+const bounded = (scoping: "compat" | "native"): TypesailConfig => ({
+  scoping,
+  faces: { light: { weight: 300, variation: '"wght" 300' } },
+  elements: {
+    strong: { face: "bold" },
+    link: { color: "rgb(0, 0, 255)" },
+    code: { fontSize: scale(0.5), backgroundColor: "rgb(1, 2, 3)" },
+  },
+  mods: { caps: { letterSpacing: "1px" } },
+  rich: {
+    article: {
+      base: "serif-300",
+      headings: { h1: "title-500" },
+      blockSpacing: "7px",
+      blocks: { ul: { listStyle: "square" }, blockquote: { opacity: 0.5 } },
+      style: { overflowWrap: "anywhere" },
+      elements: {
+        strong: { face: "black" },
+        link: { color: "rgb(255, 0, 0)" },
+        code: { backgroundColor: "rgb(4, 5, 6)" },
+      },
+      mods: { caps: { letterSpacing: "4px" } },
+    },
+  },
+  uses: {
+    body: {
+      style: { fontFamily: "monospace" },
+      sizes: { 300: { fontSize: "16px", lineHeight: "24px" } },
+    },
+    serif: {
+      face: "light",
+      style: {
+        fontFamily: "serif",
+        fontStyle: "italic",
+        textTransform: "uppercase",
+        letterSpacing: "2px",
+      },
+      sizes: { 300: { fontSize: "20px", lineHeight: "40px" } },
+    },
+    title: { style: { fontFamily: "fantasy" }, sizes: { 500: { fontSize: "50px" } } },
+  },
+});
+
+for (const scoping of ["compat", "native"] as const) {
+  test(`past a boundary the preset's rules stop and its container still passes values down (${scoping})`, async ({
+    page,
+    browserName,
+  }) => {
+    await load(
+      page,
+      `boundary-${scoping}`,
+      bounded(scoping),
+      `<article class="type-rich-article">
+<p>a</p><p id="in-p">b</p><h1 id="in-h">h</h1><ul id="in-ul"><li>x</li></ul><blockquote id="in-q">q</blockquote>
+<blockquote id="none" class="type-rich-none">
+  <p>a</p>
+  <p id="p">b <b id="b">b</b> <a id="a" href="#">a</a> <code id="code">c</code> <span id="caps" class="type-mod-caps">c</span></p>
+  <h1 id="h">h</h1><ul id="ul"><li>x</li></ul><blockquote id="q">q</blockquote>
+  <p id="s" class="type-body-300">s <b id="sb">b</b> <a id="sa" href="#">a</a> <code id="scode">c</code> <span id="scaps" class="type-mod-caps">c</span></p>
+</blockquote>
+<p id="after">c</p>
+</article>`,
+    );
+    if (scoping === "native") {
+      const supported = await page.evaluate(() => "CSSScopeRule" in window);
+      test.skip(!supported, `${browserName} has no @scope`);
+    }
+    await expectStyles(page, {
+      // Inside the preset: block spacing, headings and blocks.
+      "in-p": { marginTop: 7 },
+      "in-h": { fontSize: 50, fontFamily: "fantasy" },
+      "in-ul": { listStyleType: "square" },
+      "in-q": { opacity: "0.5" },
+      // The boundary element is outside the preset too: no quote style, no spacing above
+      // it. The block after it is back inside.
+      none: { opacity: "1", marginTop: 0 },
+      after: { marginTop: 7 },
+      // Past the boundary those rules stop: no spacing, the h1 just inherits, and lists
+      // and quotes keep preflight's and the browser's styles.
+      p: { marginTop: 0 },
+      h: { fontSize: 20, fontFamily: "serif" },
+      ul: { listStyleType: "none" },
+      q: { opacity: "1" },
+    });
+    await expectStyles(page, {
+      // What the container sets still inherits past the boundary: every type property of
+      // its base style, inherited properties from its `style`…
+      p: {
+        fontFamily: "serif",
+        fontSize: 20,
+        lineHeight: 40,
+        letterSpacing: 2,
+        fontWeight: "300",
+        fontVariationSettings: "wght",
+        fontStyle: "italic",
+        textTransform: "uppercase",
+        overflowWrap: "anywhere",
+      },
+      // …and its element and mod values, with sizes from its base: 0.5 × 20px.
+      b: { fontWeight: "900" },
+      a: { color: "rgb(255, 0, 0)" },
+      code: { fontSize: 10, backgroundColor: "rgb(4, 5, 6)" },
+      caps: { letterSpacing: 4 },
+      // A style class inside the boundary resets the type properties and the element and
+      // mod values, but not the other inherited properties.
+      s: {
+        fontFamily: "monospace",
+        fontSize: 16,
+        lineHeight: 24,
+        letterSpacing: 0,
+        fontWeight: "400",
+        fontVariationSettings: "normal",
+        fontStyle: "normal",
+        textTransform: "none",
+        overflowWrap: "anywhere",
+      },
+      sb: { fontWeight: "700" },
+      sa: { color: "rgb(0, 0, 255)" },
+      scode: { fontSize: 8, backgroundColor: "rgb(1, 2, 3)" },
+      scaps: { letterSpacing: 1 },
+    });
+  });
+}
 
 /** A heading, a list and a quote: what reaches them shows where a preset stops. */
 const inner = (i: number) =>
