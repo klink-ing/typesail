@@ -124,6 +124,26 @@ export function tally(records) {
     );
   }
   const combinations = all.filter((g) => g.typeClasses.length);
+
+  // Each use site's variant groups (a cva variant, a map's values, a condition's branches), with each
+  // option's type classes and whether they set a size: a text component's variants are among them.
+  const variants = [];
+  for (const o of occurrences) {
+    if (o.definition) continue;
+    for (const g of o.groups ?? []) {
+      const options = g.options
+        .filter((opt) => opt.key !== "(none)")
+        .map((opt) => {
+          const classes = opt.classes.filter((cls) => infos.has(cls));
+          return {
+            key: opt.key,
+            classes,
+            setsSize: classes.some((cls) => infos.get(cls).sets.includes("font-size")),
+          };
+        });
+      variants.push({ ...siteOf(o), via: g.via, options });
+    }
+  }
   const treatments = all.filter((g) => !g.classes.some(setsType));
   const sizeOf = (g) => g.resolved?.base?.["font-size"]?.px ?? 0;
   combinations.sort(
@@ -158,6 +178,7 @@ export function tally(records) {
     classes,
     combinations,
     treatments,
+    variants,
     unread,
   };
 }

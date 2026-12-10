@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, assert, beforeAll, test } from "vitest";
+import { afterAll, assert, beforeAll, describe, test } from "vitest";
 
 const pkg = path.resolve(import.meta.dirname, "..");
 const scripts = path.join(pkg, "../skills/typesail-migrate/scripts");
@@ -324,6 +324,37 @@ test("a value near two equally used values goes to the larger, and the pair kept
   ]);
 });
 
+test("with defined values, a value goes to the nearest defined one, then the more-used, then the larger, and a defined value is always kept", async () => {
+  const { consolidate } = await import(path.join(scripts, "consolidate.mjs"));
+  const combo = (px: number, uses: number) => ({
+    key: `text-[${px}px]`,
+    classes: [`text-[${px}px]`],
+    uses,
+    resolved: { base: { "font-size": { px } } },
+  });
+  const merged = (combos: ReturnType<typeof combo>[], defined: number[], size = 1) =>
+    (
+      consolidate(
+        combos,
+        { size, leading: 0.1, tracking: 0.01 },
+        defined.map((px) => ({ size: px })),
+      ).candidates as { keep: string; merge: string; proposal: string; goesTo: string[] }[]
+    ).map((c) => `${c.keep} ← ${c.merge}: ${c.proposal}${c.goesTo.length ? ` (${c.goesTo})` : ""}`);
+  // The nearer defined value takes it, though the other is used more.
+  assert.deepEqual(merged([combo(12, 9), combo(14, 1), combo(15, 1)], [12, 15], 2), [
+    "12px ← 14px: keep both (14px goes to 15px (M2))",
+    "15px ← 14px: merge",
+  ]);
+  // Equally near and equally used: the larger takes it, and the pair kept apart says it was a tie.
+  assert.deepEqual(merged([combo(12, 2), combo(13, 1), combo(14, 2)], [12, 14]), [
+    "12px ← 13px: keep both (13px goes to 14px (M2): 14px and 12px tie on uses, and the larger takes it)",
+    "14px ← 13px: merge",
+  ]);
+  // A defined value used less, or not at all, is still the one kept.
+  assert.deepEqual(merged([combo(13, 1), combo(14, 9)], [13, 20]), ["13px ← 14px: merge"]);
+  assert.deepEqual(merged([combo(14, 9)], [13]), ["13px ← 14px: merge"]);
+});
+
 test("the draft maps every combination, and drafts a legacy entry for each class the markup uses", () => {
   const mapping = draft.split("## Mapping")[1]!.split("## Legacy map")[0]!;
   for (const c of tally.combinations)
@@ -339,4 +370,271 @@ test("the draft maps every combination, and drafts a legacy entry for each class
     assert.include(legacy, `| \`${c}\` |`);
   assert.notInclude(legacy.split("Unused")[0]!, "unused-title");
   assert.match(legacy, /Unused, so no entry \(dead CSS\): `unused-title`/);
+});
+
+/**
+ * A project with a type system of its own: a scale in `@theme`, a `Text` component whose variants
+ * use it, and drift around it. `--text-lg` overrides one of Tailwind's own names, which makes it no
+ * part of the scale.
+ */
+const systemFiles: Record<string, string> = {
+  "src/app.css": `@import "tailwindcss";
+
+@theme {
+  --text-lg: 1.1875rem;
+  --text-heading-1: 2.25rem;
+  --text-heading-1--line-height: 1.2;
+  --text-heading-2: 1.75rem;
+  --text-heading-2--line-height: 1.25;
+  --text-body-lg: 1.125rem;
+  --text-body-lg--line-height: 1.6;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-control-medium: 0.9375rem;
+  --text-control-medium--line-height: 1.4;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.35;
+}
+`,
+  "src/Text.tsx": `import { cva } from "class-variance-authority";
+
+const textVariants = cva("", {
+  variants: {
+    variant: {
+      h1: "text-heading-1 font-bold",
+      h2: "text-heading-2 font-bold",
+      lead: "text-body-lg",
+      body: "text-body",
+      caption: "text-caption text-gray-500",
+      fine: "text-[11px] leading-4",
+    },
+  },
+  defaultVariants: { variant: "body" },
+});
+const button = cva("px-4 text-control-medium font-medium", {
+  variants: { tone: { primary: "bg-blue-600 text-white", ghost: "text-blue-600" } },
+  defaultVariants: { tone: "primary" },
+});
+
+export function Text({ variant, children }: { variant?: "h1" | "body"; children: string }) {
+  return <p className={textVariants({ variant })}>{children}</p>;
+}
+export function Button({ tone }: { tone?: "primary" | "ghost" }) {
+  return <button className={button({ tone })}>Go</button>;
+}
+`,
+  "src/Page.tsx": `export function Page() {
+  return (
+    <main>
+      <span className="text-caption text-gray-500">a</span>
+      <span className="text-caption text-gray-500">b</span>
+      <p className="text-sm text-gray-500">c</p>
+      <p className="text-sm text-gray-500">d</p>
+      <p className="text-sm text-gray-500">e</p>
+      <p className="text-sm text-gray-500">f</p>
+      <p className="text-base">g</p>
+      <p className="text-body leading-7">h</p>
+      <h2 className="text-xl font-semibold">i</h2>
+      <h3 className="text-[21px] font-semibold">j</h3>
+      <p className="text-lg">k</p>
+    </main>
+  );
+}
+`,
+};
+
+describe("a project with a type system of its own", () => {
+  let sysTmp: string;
+  let sysTally: string;
+  let report: string;
+  let sysDraft: string;
+  let plainDraft: string;
+
+  beforeAll(() => {
+    sysTmp = mkdtempSync(path.join(tmpdir(), "typesail-migrate-system-"));
+    const app = path.join(sysTmp, "app");
+    for (const [f, body] of Object.entries(systemFiles)) {
+      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
+      writeFileSync(path.join(app, f), body);
+    }
+    symlinkSync(path.join(pkg, "node_modules"), path.join(app, "node_modules"));
+    writeFileSync(
+      path.join(sysTmp, "inventory.jsonl"),
+      run("inventory.mjs", app, path.join(app, "src/app.css")),
+    );
+    sysTally = path.join(sysTmp, "tally.json");
+    writeFileSync(sysTally, run("tally.mjs", path.join(sysTmp, "inventory.jsonl")));
+    report = run("system.mjs", sysTally);
+    sysDraft = run("draft.mjs", sysTally, "--system", "scale,Text");
+    plainDraft = run("draft.mjs", sysTally);
+  }, 60_000);
+
+  afterAll(() => rmSync(sysTmp, { recursive: true, force: true }));
+
+  test("system.mjs finds the scale the theme names itself, and the text component on it", () => {
+    for (const cls of [
+      "text-heading-1",
+      "text-heading-2",
+      "text-body-lg",
+      "text-body",
+      "text-control-medium",
+      "text-caption",
+    ])
+      assert.match(report, new RegExp(`^- \`${cls}\`: `, "m"), cls);
+    // A Tailwind name the project only overrides isn't part of its scale.
+    assert.notMatch(report.split("Text components")[0]!, /^- `text-lg`/m);
+    assert.match(report, /`text-heading-1`: 36px \/ 1\.2, defined at src\/app\.css:5, 1 use/);
+    assert.match(report, /`text-caption`: 13px \/ 1\.35, defined at src\/app\.css:15, 3 uses/);
+    // Text's variant sets a size in every option; the button's tone sets none, so it's no text component.
+    assert.match(report, /^- Text \(src\/Text\.tsx:22, `textVariants\.variant`\): 6 options/m);
+    assert.match(report, /`h1` → `text-heading-1`/);
+    assert.match(report, /`fine` → its own style/);
+    assert.notMatch(report, /^- Button/m);
+    // The share of the markup's type that goes through them: every combination but the drift.
+    assert.match(
+      report,
+      /^Uses with a size: 19, 11 through the scale or a text component, 8 not:/m,
+    );
+    assert.match(report, /^- `text-sm text-gray-500` \(4\)/m);
+  });
+
+  /** A table's rows in one section of a draft, as cells. */
+  const rows = (md: string, from: string, to: string, first = /^\| /) =>
+    md
+      .split(from)[1]!
+      .split(to)[0]!
+      .split("\n")
+      .filter((l) => first.test(l) && !/^\| (---|#|Defined style|Combination|Class|Value) /.test(l))
+      .map((l) => l.slice(2, -2).split(" | "));
+
+  test("with --system, each defined style gets one role and step, under its own name where the rules allow", () => {
+    const system = Object.fromEntries(
+      rows(sysDraft, "## System", "### Drift").map((r) => [r[0], r.slice(4)]),
+    );
+    assert.deepEqual(Object.keys(system), [
+      "`text-heading-1`",
+      "`text-heading-2`",
+      "`text-body-lg`",
+      "`text-body`",
+      "`text-control-medium`",
+      "`text-caption`",
+      "Text `fine`",
+    ]);
+    assert.deepEqual(system["`text-heading-1`"], ["heading", "1", "`type-heading-1`", "—"]);
+    assert.deepEqual(system["`text-heading-2`"]!.slice(0, 3), ["heading", "2", "`type-heading-2`"]);
+    assert.deepEqual(system["`text-body`"]!.slice(0, 3), ["body", "100", "`type-body-100`"]);
+    assert.deepEqual(system["`text-body-lg`"]!.slice(0, 3), ["body", "200", "`type-body-200`"]);
+    assert.match(system["`text-body-lg`"]![3]!, /`lg` becomes 200/);
+    assert.deepEqual(system["`text-control-medium`"]!.slice(0, 3), [
+      "control",
+      "100",
+      "`type-control-100`",
+    ]);
+    assert.match(system["`text-control-medium`"]![3]!, /can't end in a weight/);
+    assert.match(system["`text-caption`"]![3]!, /needs a step number/);
+    // An option on no scale size is a defined style of its own, named from its key.
+    assert.deepEqual(system["Text `fine`"]!.slice(0, 3), ["fine", "100", "`type-fine-100`"]);
+    // Where each is defined, its values and its uses.
+    assert.include(
+      sysDraft,
+      "| `text-caption` | `--text-caption` (src/app.css:15); Text `caption` (src/Text.tsx:22) | 13px / 1.35 | 3 |",
+    );
+    assert.notInclude(plainDraft, "## System");
+    assert.notInclude(draft, "## System");
+  });
+
+  test("names are kept where typesail's naming rules allow, and otherwise take the closest legal name, with the reason", async () => {
+    const { nameStyles } = await import(path.join(scripts, "system.mjs"));
+    const named = (...styles: [string, number][]) =>
+      (
+        nameStyles(styles.map(([name, px]) => ({ name, px }))) as {
+          style: string;
+          reason: string;
+        }[]
+      ).map((n) => [n.style, n.reason]);
+    // A number is a step, in the project's own order.
+    assert.deepEqual(named(["heading-1", 36], ["heading-2", 28]), [
+      ["heading-1", ""],
+      ["heading-2", ""],
+    ]);
+    // A size word or a missing step becomes a step in hundreds, smallest first.
+    const body = named(["body", 16], ["body-sm", 14], ["body-lg", 18], ["caption", 13]);
+    assert.deepEqual(
+      body.map(([s]) => s),
+      ["body-200", "body-100", "body-300", "caption-100"],
+    );
+    assert.match(body[2]![1]!, /`lg` becomes 300, in size order/);
+    assert.match(body[3]![1]!, /needs a step number: 100/);
+    // A role can't end in a weight: Material's `-medium` is a size; a weight beside a style of the same
+    // size is that step's weight class, and alone it's the step's default face.
+    const label = named(["label-small", 12], ["label-medium", 14], ["label-large", 16]);
+    assert.deepEqual(
+      label.map(([s]) => s),
+      ["label-100", "label-200", "label-300"],
+    );
+    assert.match(label[1]![1]!, /can't end in a weight/);
+    assert.deepEqual(named(["body", 16], ["body-bold", 16])[1], [
+      "body-100-bold",
+      "a role can't end in a weight: `bold` becomes a weight of `body-100`",
+    ]);
+    assert.match(
+      named(["title-bold", 24])[0]![1]!,
+      /`bold` becomes the default face of `title-100`/,
+    );
+    // Kebab-case, a letter first, and never the mod or rich prefix word.
+    assert.deepEqual(
+      named(["bodyLarge", 18], ["mod", 12], ["2xl", 24]).map(([s]) => s),
+      ["body-100", "mod-text-100", "text-2xl-100"],
+    );
+  });
+
+  test("with --system, only a value near a defined one is a merge candidate, and the defined value is kept", () => {
+    const merges = rows(sysDraft, "## Merges", "## Outliers", /^\| M\d+ /);
+    const pair = (property: string, a: string, b: string) =>
+      merges.find((r) => r[1]!.startsWith(property) && r[2] === a && r[3] === b);
+    // 14px is used more than the caption's 13px, and still merges into it; it's as near 15px, which fewer use.
+    assert.deepEqual(pair("font-size", "13px", "14px")?.slice(4, 6), ["1px", "3 / 4"]);
+    assert.strictEqual(pair("font-size", "13px", "14px")?.[7], "merge");
+    assert.match(pair("font-size", "15px", "14px")![7]!, /^keep both: 14px goes to 13px \(M1\)$/);
+    assert.strictEqual(pair("font-size", "18px", "19px")?.[7], "merge");
+    assert.strictEqual(pair("line-height at 13–14px", "1.35", "1.4286")?.[7], "merge");
+    assert.strictEqual(pair("line-height at 18–19px", "1.6", "1.5556")?.[7], "merge");
+    // Two defined values (15px and 16px) are never a pair, nor two values outside the system (19, 20, 21px).
+    const defined = ["11px", "13px", "15px", "16px", "18px", "28px", "36px"];
+    for (const r of merges.filter((r) => r[1] === "font-size")) {
+      assert.include(defined, r[2], r.join(" | "));
+      assert.notInclude(defined, r[3], r.join(" | "));
+    }
+    assert.strictEqual(merges.length, 5);
+    // Values outside the system that no merge takes are outliers, whatever their uses.
+    const outliers = sysDraft.split("## Outliers")[1]!.split("## Mapping")[0]!;
+    assert.match(outliers, /\| font-size: 20px \| 1 \| .* \| 18px \| 2px \| \? \|/);
+    assert.match(outliers, /\| font-size: 21px \| 1 \| .* \| 18px \| 3px \| \? \|/);
+    assert.match(outliers, /\| line-height at 16px: 1\.75 \| 1 \| .* \| 1\.5 \| 0\.25 \| \? \|/);
+    assert.notMatch(outliers, /\| font-size: (11|28|36)px/);
+  });
+
+  test("with --system, the drift is listed with the merges and outliers that take it, and the scale gets legacy entries", () => {
+    const drift = Object.fromEntries(
+      rows(sysDraft, "### Drift", "## Roles").map((r) => [r[0], [r[2], r[3]]]),
+    );
+    assert.deepEqual(drift, {
+      "`text-sm text-gray-500`": ["4", "M1, M4"],
+      "`text-lg`": ["1", "M3, M5"],
+      "`text-base`": ["1", "none: the same values as `type-body-100`"],
+      "`text-body leading-7`": ["1", "outlier: line-height at 16px: 1.75"],
+      "`text-xl font-semibold`": ["1", "outlier: font-size: 20px"],
+      "`text-[21px] font-semibold`": ["1", "outlier: font-size: 21px"],
+    });
+    const legacy = sysDraft.split("## Legacy map")[1]!.split("## Inventory")[0]!;
+    for (const [cls, line, uses] of [
+      ["text-heading-1", 5, 1],
+      ["text-body", 11, 2],
+      // The button's two tones are one site.
+      ["text-control-medium", 13, 1],
+      ["text-caption", 15, 3],
+    ])
+      assert.include(legacy, `| \`${cls}\` | src/app.css:${line} (theme) | ${uses} | ? | ? |`);
+    assert.notInclude(legacy, "`text-lg`");
+  });
 });

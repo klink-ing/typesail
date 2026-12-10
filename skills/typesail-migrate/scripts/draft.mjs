@@ -1,11 +1,15 @@
 // Write the first draft of typography.proposal.md from a tally: the thresholds, the merges and outliers,
 // the mapping table, the legacy map and the inventory. Cells for the agent to fill hold `?`.
 //
-//   node draft.mjs tally.json [--size 1] [--leading 0.1] [--tracking 0.01] > typography.proposal.md
+//   node draft.mjs tally.json [--size 1] [--leading 0.1] [--tracking 0.01] [--system scale,Text] > typography.proposal.md
+//
+// --system names the parts of the project's own type system to keep, from system.mjs's report: `scale`,
+// and each text component by name. Its styles become defined styles, and only the values near them merge.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { evalLength, TYPE } from "./css-lib.mjs";
 import { consolidate, DEFAULT_THRESHOLDS } from "./consolidate.mjs";
+import { defineSystem, inSystem } from "./system.mjs";
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
 const code = (s) => `\`${s}\``;
@@ -112,8 +116,79 @@ function themeValue(v) {
   return l ? `${v} = ${round(l.n)}${l.unit}` : v;
 }
 
-export function draft(t, thresholds = DEFAULT_THRESHOLDS) {
-  const { styles, candidates, outliers } = consolidate(t.combinations, thresholds);
+/** The System section: each defined style with its role and step, then the drift around them. */
+function systemSection(t, system, candidates, outliers) {
+  const kept = [
+    system.picks.includes("scale") ? "its scale, the theme's sizes under names of its own" : "",
+    ...system.picks.filter((p) => p !== "scale").map((p) => `the variants of ${code(p)}`),
+  ].filter(Boolean);
+  const option = (o) => `${o.component} ${code(o.key)}`;
+  const same = (a, b) =>
+    a?.["font-size"]?.px === b?.["font-size"]?.px &&
+    a?.["line-height"]?.ratio === b?.["line-height"]?.ratio &&
+    (a?.["letter-spacing"]?.em ?? 0) === (b?.["letter-spacing"]?.em ?? 0);
+  const takes = (c) => {
+    const key = c.classes.join(" ");
+    const hit = (list) => list.some((u) => u.classes.join(" ") === key);
+    const ids = [
+      ...candidates.filter((m) => m.proposal === "merge" && hit(m.mergeUsedBy)).map((m) => m.id),
+      ...outliers
+        .filter((o) => hit(o.usedBy))
+        .map((o) => `outlier: ${o.property}${o.scope ? ` ${o.scope}` : ""}: ${o.value}`),
+    ];
+    if (ids.length) return ids.join(", ");
+    const base = c.resolved?.base;
+    const match =
+      system.styles.find((s) => same(s.resolved?.base, base)) ??
+      system.styles.find((s) => s.resolved?.base?.["font-size"]?.px === base?.["font-size"]?.px);
+    if (!match) return "none";
+    return `none: the same ${same(match.resolved?.base, base) ? "values" : "size"} as ${code(`type-${match.style}`)}`;
+  };
+  const drift = t.combinations.filter(
+    (c) =>
+      c.uses &&
+      Object.values(c.resolved ?? {}).some((v) => v["font-size"]) &&
+      (!inSystem(system, c) || !takes(c).startsWith("none")),
+  );
+  return [
+    "## System",
+    "",
+    `The project's own type system: ${kept.join(", and ")}. Each defined style becomes one role and step, under its own name where typesail's naming rules allow ([Roles, sizes and weights](https://github.com/klink-ing/typesail#roles-sizes-and-weights)), and otherwise under the closest legal name, with the reason. Only a value near a defined style's is a merge candidate.`,
+    "",
+    tableOf(
+      ["Defined style", "Defined in", "Values", "Uses", "Role", "Step", "Style", "Reason"],
+      system.styles.map((s) => [
+        s.kind === "scale" ? code(s.utility) : option(s.options[0]),
+        [
+          ...(s.kind === "scale" ? [`${code(s.token)} (${s.file}:${s.line})`] : []),
+          ...s.options.map((o) => `${option(o)} (${o.file}:${o.line})`),
+        ].join("; "),
+        describe(s.resolved),
+        s.uses,
+        s.role,
+        s.step,
+        code(`type-${s.style}`),
+        s.reason || "—",
+      ]),
+    ),
+    "",
+    "### Drift",
+    "",
+    "The combinations that set type outside the system, or change one of its values, and the merges and outliers that take each.",
+    "",
+    drift.length
+      ? tableOf(
+          ["Combination", "Resolves to", "Uses", "Merges and outliers"],
+          drift.map((c) => [code(c.classes.join(" ")), describe(c.resolved), c.uses, takes(c)]),
+        )
+      : "None: the markup sets all its type through the system.",
+    "",
+  ];
+}
+
+/** `system`, from defineSystem(), keeps a project's own type system: see system.mjs. */
+export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
+  const { styles, candidates, outliers } = consolidate(t.combinations, thresholds, system?.values);
   const out = [];
   out.push(
     "# Typography proposal",
@@ -124,13 +199,16 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS) {
     "",
     `Thresholds: sizes within ${thresholds.size}px, unitless leading within ${thresholds.leading} and tracking within ${thresholds.tracking}em are near-duplicates, and each such pair is a merge below.`,
     "",
+    ...(system ? systemSection(t, system, candidates, outliers) : []),
     "## Roles",
     "",
     "?",
     "",
     "## Merges",
     "",
-    "Every pair of near-duplicate values. Keep is the side more of the markup uses, or on a tie the larger value. The proposal merges each value into at most one other, so the merges don't chain: a pair whose value goes elsewhere is kept apart. Each decision is `pending` until the user makes it.",
+    system
+      ? "Every pair of a value outside the system and a defined style's value near it. Keep is always the defined value. A value near two defined values goes to the nearer, or on a tie the more-used, then the larger, so a pair whose value goes elsewhere is kept apart. Two defined values are never a pair, and nor are two values outside the system. Each decision is `pending` until the user makes it."
+      : "Every pair of near-duplicate values. Keep is the side more of the markup uses, or on a tie the larger value. The proposal merges each value into at most one other, so the merges don't chain: a pair whose value goes elsewhere is kept apart. Each decision is `pending` until the user makes it.",
     "",
     candidates.length
       ? tableOf(
@@ -163,6 +241,12 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS) {
     "",
     "## Outliers",
     "",
+    ...(system
+      ? [
+          "The values outside the system that no merge takes, however often they're used, each with the nearest defined value.",
+          "",
+        ]
+      : []),
     outliers.length
       ? tableOf(
           ["Value", "Uses", "Used by", "Nearest", "Difference", "Proposal"],
@@ -202,17 +286,28 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS) {
   );
   const usedClasses = t.classes.filter((c) => c.uses > 0);
   const unused = t.classes.filter((c) => c.uses === 0);
+  // A kept scale's utilities are the project's own type classes too.
+  const scaleClasses = (system?.styles ?? []).filter((s) => s.kind === "scale" && s.uses > 0);
   out.push(
-    usedClasses.length
+    usedClasses.length || scaleClasses.length
       ? tableOf(
           ["Class", "Defined in", "Uses", "Entry", "Why"],
-          usedClasses.map((c) => [
-            code(c.class),
-            `${definedIn(c.definition)} (${kindName[c.definition?.kind] ?? "?"})`,
-            c.uses,
-            "?",
-            "?",
-          ]),
+          [
+            ...usedClasses.map((c) => [
+              code(c.class),
+              `${definedIn(c.definition)} (${kindName[c.definition?.kind] ?? "?"})`,
+              c.uses,
+              "?",
+              "?",
+            ]),
+            ...scaleClasses.map((s) => [
+              code(s.utility),
+              `${s.file}:${s.line} (theme)`,
+              s.uses,
+              "?",
+              "?",
+            ]),
+          ],
         )
       : "The markup uses none of the project's own type classes.",
     "",
@@ -315,7 +410,12 @@ if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
     const i = args.indexOf(`--${k}`);
     if (i >= 0) thresholds[k] = Number(args.splice(i, 2)[1]);
   }
-  if (!args[0])
-    throw new Error("usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n]");
-  process.stdout.write(draft(JSON.parse(readFileSync(args[0], "utf8")), thresholds));
+  const s = args.indexOf("--system");
+  const picks = s >= 0 ? args.splice(s, 2)[1]?.split(",").filter(Boolean) : undefined;
+  if (!args[0] || (picks && !picks.length))
+    throw new Error(
+      "usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n] [--system scale,<component>]",
+    );
+  const t = JSON.parse(readFileSync(args[0], "utf8"));
+  process.stdout.write(draft(t, thresholds, picks && defineSystem(t, picks)));
 }
