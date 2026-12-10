@@ -51,15 +51,37 @@ function styleLines(m: Model, r: Resolved): { top: string[]; nested: Map<string,
   return { top, nested };
 }
 
-/** A full rule for a style, at an indent, with nested blocks. */
-function styleRule(m: Model, sel: string, r: Resolved, indent: string): string[] {
-  const { top, nested } = styleLines(m, r);
+/** A rule at an indent: its declarations, then nested `&…` blocks. */
+function writeRule(
+  sel: string,
+  top: string[],
+  nested: Map<string, string[]>,
+  indent: string,
+): string[] {
   const out = [`${indent}${sel} {`, ...top.map((l) => `${indent}  ${l}`)];
   for (const [s, lines] of nested) {
     out.push(`${indent}  &${s} {`, ...lines.map((l) => `${indent}    ${l}`), `${indent}  }`);
   }
   out.push(`${indent}}`);
   return out;
+}
+
+/** A full rule for a style, at an indent, with nested blocks. */
+function styleRule(m: Model, sel: string, r: Resolved, indent: string): string[] {
+  const { top, nested } = styleLines(m, r);
+  return writeRule(sel, top, nested, indent);
+}
+
+/** A rule from plain declarations, nested ones grouped by their selector. */
+function declRule(sel: string, decls: Decl[], indent: string): string[] {
+  const top: string[] = [];
+  const nested = new Map<string, string[]>();
+  for (const d of decls) {
+    const line = `${d.prop}: ${d.value};`;
+    if (d.sel) nested.set(d.sel, [...(nested.get(d.sel) ?? []), line]);
+    else top.push(line);
+  }
+  return writeRule(sel, top, nested, indent);
 }
 
 /** `var(--type-x-<last>-…, var(… var(--type-x-<first>-…)))` over the mods setting it. */
@@ -181,22 +203,14 @@ function readerCss(m: Model): string[] {
  */
 function richCss(m: Model, p: ResolvedPreset): string[] {
   const { n, cfg } = m;
-  // [child selector, rule body lines]; selectors are relative to the preset element.
-  const rules: [string, string[]][] = [
+  // [child selector, declarations]; selectors are relative to the preset element.
+  // Block spacing, then the preset's own blocks: typesail writes no block values itself.
+  const rules: [string, Decl[]][] = [
     [
       ":where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*)",
-      [`margin-top: ${p.blockSpacing};`],
+      [{ sel: "", prop: "margin-top", value: p.blockSpacing }],
     ],
-    [":where(ul)", ["list-style: disc;", "padding-inline-start: 1.5em;"]],
-    [":where(ol)", ["list-style: decimal;", "padding-inline-start: 1.5em;"]],
-    [
-      ":where(blockquote)",
-      [
-        "border-inline-start: 3px solid currentColor;",
-        "padding-inline-start: 1em;",
-        "opacity: 0.8;",
-      ],
-    ],
+    ...p.blocks.map(([sel, decls]): [string, Decl[]] => [`:where(${sel})`, decls]),
   ];
   const headingRules: [string, Resolved][] = p.headings.map(([h, r]) => [`:where(${h})`, r]);
 
@@ -211,17 +225,11 @@ function richCss(m: Model, p: ResolvedPreset): string[] {
   const others = [boundary, ...m.presets.filter((o) => o !== p).map((o) => `.${o.className}`)].join(
     ", ",
   );
-  const plainRule = (sel: string, lines: string[], indent: string) => [
-    `${indent}${sel} {`,
-    ...lines.map((l) => `${indent}  ${l}`),
-    `${indent}}`,
-  ];
-
   if (scoping === "native") {
     return [
       `  @scope (${self}) to (${others}) {`,
       ...styleRule(m, ":scope", p.container, "    "),
-      ...rules.flatMap(([sel, lines]) => plainRule(sel, lines, "    ")),
+      ...rules.flatMap(([sel, decls]) => declRule(sel, decls, "    ")),
       ...headingRules.flatMap(([sel, r]) => styleRule(m, sel, r, "    ")),
       "  }",
       "",
@@ -241,7 +249,7 @@ function richCss(m: Model, p: ResolvedPreset): string[] {
       return `:where(${chain}) ${sel}:not(:where(${chain} ${o} *))`;
     }).join(",\n  ");
   };
-  for (const [sel, lines] of rules) out.push(...plainRule(selectorFor(sel), lines, "  "));
+  for (const [sel, decls] of rules) out.push(...declRule(selectorFor(sel), decls, "  "));
   for (const [sel, r] of headingRules) out.push(...styleRule(m, selectorFor(sel), r, "  "));
   out.push("");
   return out;

@@ -259,7 +259,8 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
     page,
     "rich",
     example,
-    `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul></article>
+    `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul><ol id="pol"><li>x</li></ol><blockquote id="pq">q</blockquote>
+<div class="type-rich-none"><ul id="nul"><li>x</li></ul><blockquote id="nq">q</blockquote></div></article>
 <article class="type-rich-mail"><p>para <b id="mb">b</b> <i id="mi">i</i></p></article>
 <article class="type-rich-prose type-body-100" id="ov"><h1 id="ovh" class="type-title-100">small h1</h1><p id="ovp">p</p></article>
 <article class="type-rich-prose [&_h1]:type-title-200"><h1 id="arb">h1</h1></article>
@@ -269,7 +270,17 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
   await expectStyles(page, {
     ph1: { fontWeight: "600", fontSize: 48 },
     pb: { fontWeight: "600" },
-    pul: { listStyleType: "disc" },
+    // The example's blocks, inside the preset and not past its boundary.
+    pul: { listStyleType: "disc", paddingInlineStart: 24 },
+    pol: { listStyleType: "decimal", paddingInlineStart: 24 },
+    pq: {
+      borderInlineStartWidth: 3,
+      borderInlineStartStyle: "solid",
+      paddingInlineStart: 16,
+      opacity: "0.8",
+    },
+    nul: { listStyleType: "none", paddingInlineStart: 0 },
+    nq: { borderInlineStartWidth: 0, paddingInlineStart: 0, opacity: "1" },
     // plain: browser bolder from 400, and italic.
     mb: { fontWeight: "700" },
     mi: { fontStyle: "italic" },
@@ -283,39 +294,92 @@ test("rich presets: base, headings, plain, and type-* overrides everywhere", asy
   });
 });
 
+/** A heading, a list and a quote: what reaches them shows where a preset stops. */
+const inner = (i: number) =>
+  `<h1 id="n${i}">${i}</h1><ul id="u${i}"><li>x</li></ul><blockquote id="q${i}">q</blockquote>`;
 const NESTING = `
-<div class="type-rich-prose"><h1 id="n1">1</h1></div>
-<div class="type-rich-prose"><div class="type-rich-none"><h1 id="n2">2</h1><ul id="n2ul"><li>x</li></ul></div></div>
-<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><h1 id="n3">3</h1></div></div></div>
-<div class="type-rich-prose"><div class="type-rich-chat"><h1 id="n4">4</h1></div></div>
-<div class="type-rich-prose"><div class="type-rich-chat"><div class="type-rich-prose"><h1 id="n5">5</h1></div></div></div>
-<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><h1 id="n6">6</h1></div></div></div></div></div>
-<div class="type-rich-chat"><div class="type-rich-prose"><h1 id="n7">7</h1></div></div>`;
+<div class="type-rich-prose">${inner(1)}</div>
+<div class="type-rich-prose"><div class="type-rich-none">${inner(2)}</div></div>
+<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose">${inner(3)}</div></div></div>
+<div class="type-rich-prose"><div class="type-rich-chat">${inner(4)}</div></div>
+<div class="type-rich-prose"><div class="type-rich-chat"><div class="type-rich-prose">${inner(5)}</div></div></div>
+<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose">${inner(6)}</div></div></div></div></div>
+<div class="type-rich-chat"><div class="type-rich-prose">${inner(7)}</div></div>`;
 
-// h1 sizes: 48 when prose maps it to title-400, otherwise inherited from the nearest base
-// (prose 16, chat 14).
-const nesting: [string, NonNullable<TypesailConfig["scoping"]>, number[]][] = [
-  ["compat", "compat", [48, 16, 48, 14, 48, 16, 48]], // two re-entries fall through unstyled
-  ["compat-depth-2", { mode: "compat", depth: 2 }, [48, 16, 48, 14, 48, 48, 48]],
-  ["off", "off", [48, 48, 48, 48, 48, 48, 48]], // no boundaries
+/** The example, with chat's lists told apart from prose's and no quote style of its own. */
+const nestingConfig = (scoping: NonNullable<TypesailConfig["scoping"]>): TypesailConfig => ({
+  ...example,
+  scoping,
+  rich: {
+    ...example.rich,
+    chat: { base: "body-200", headings: false, blocks: { ul: { listStyle: "square" } } },
+  },
+});
+
+// What reaches n1–n7. h1 sizes: 48 when prose maps it to title-400, otherwise inherited
+// from the nearest base (prose 16, chat 14). Lists: prose's disc, chat's square, or
+// preflight's none. Quotes: prose's 0.8 opacity, or the browser's 1, since chat sets none.
+const nesting: [
+  string,
+  NonNullable<TypesailConfig["scoping"]>,
+  { sizes: number[]; lists: string[]; quotes: string[] },
+][] = [
+  // Two re-entries fall through unstyled.
+  [
+    "compat",
+    "compat",
+    {
+      sizes: [48, 16, 48, 14, 48, 16, 48],
+      lists: ["disc", "none", "disc", "square", "disc", "none", "disc"],
+      quotes: ["0.8", "1", "0.8", "1", "0.8", "1", "0.8"],
+    },
+  ],
+  [
+    "compat-depth-2",
+    { mode: "compat", depth: 2 },
+    {
+      sizes: [48, 16, 48, 14, 48, 48, 48],
+      lists: ["disc", "none", "disc", "square", "disc", "disc", "disc"],
+      quotes: ["0.8", "1", "0.8", "1", "0.8", "0.8", "0.8"],
+    },
+  ],
+  [
+    "native",
+    "native",
+    {
+      sizes: [48, 16, 48, 14, 48, 48, 48],
+      lists: ["disc", "none", "disc", "square", "disc", "disc", "disc"],
+      quotes: ["0.8", "1", "0.8", "1", "0.8", "0.8", "0.8"],
+    },
+  ],
+  // No boundaries; where prose and chat both match, chat comes later in the CSS and wins.
+  [
+    "off",
+    "off",
+    {
+      sizes: [48, 48, 48, 48, 48, 48, 48],
+      lists: ["disc", "disc", "disc", "square", "square", "disc", "square"],
+      quotes: ["0.8", "0.8", "0.8", "0.8", "0.8", "0.8", "0.8"],
+    },
+  ],
 ];
 
-for (const [name, scoping, sizes] of nesting) {
-  test(`nesting with scoping ${name}`, async ({ page }) => {
-    await load(page, `nest-${name}`, { ...example, scoping }, NESTING);
+for (const [name, scoping, { sizes, lists, quotes }] of nesting) {
+  test(`nesting with scoping ${name}`, async ({ page, browserName }) => {
+    await load(page, `nest-${name}`, nestingConfig(scoping), NESTING);
+    if (scoping === "native") {
+      const supported = await page.evaluate(() => "CSSScopeRule" in window);
+      test.skip(!supported, `${browserName} has no @scope`);
+    }
     await expectStyles(
       page,
-      Object.fromEntries(sizes.map((s, i) => [`n${i + 1}`, { fontSize: s }])),
+      Object.fromEntries(
+        sizes.flatMap((s, i) => [
+          [`n${i + 1}`, { fontSize: s }],
+          [`u${i + 1}`, { listStyleType: lists[i]! }],
+          [`q${i + 1}`, { opacity: quotes[i]! }],
+        ]),
+      ),
     );
   });
 }
-
-test("nesting with scoping native", async ({ page, browserName }) => {
-  await load(page, "nest-native", { ...example, scoping: "native" }, NESTING);
-  const supported = await page.evaluate(() => "CSSScopeRule" in window);
-  test.skip(!supported, `${browserName} has no @scope`);
-  await expectStyles(
-    page,
-    Object.fromEntries([48, 16, 48, 14, 48, 48, 48].map((s, i) => [`n${i + 1}`, { fontSize: s }])),
-  );
-});

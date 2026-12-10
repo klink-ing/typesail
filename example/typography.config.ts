@@ -2,6 +2,19 @@
 // The example imports the source directly so it runs from the repo without a build.
 import { base, defineConfig, fluid, keep, scale } from "../package/src/config.ts";
 
+// Block styles for the rich presets below. typesail writes none of its own: a preset
+// without `blocks` leaves lists and quotes to the browser and Tailwind's preflight.
+// Every preset here shares these.
+const blocks = {
+  ul: { listStyle: "disc", paddingInlineStart: "1.5em" },
+  ol: { listStyle: "decimal", paddingInlineStart: "1.5em" },
+  blockquote: {
+    borderInlineStart: "3px solid currentColor",
+    paddingInlineStart: "1em",
+    opacity: 0.8,
+  },
+};
+
 // Example values only. Each project owns its values; typesail owns the shape. This file
 // uses every option at least once.
 export default defineConfig({
@@ -113,21 +126,24 @@ export default defineConfig({
   // Rich text: what Tailwind's typography plugin calls "prose". One preset per context.
   rich: {
     // `default` is the bare `type-rich` class. Without `base`, it uses the page default.
-    default: { headings: { h1: "title-300", h2: "title-200", h3: "title-100" } },
+    // `blocks` styles lists, quotes and any other block, keyed by selector.
+    default: { headings: { h1: "title-300", h2: "title-200", h3: "title-100" }, blocks },
     prose: {
       base: "paragraph-300",
       headings: { h1: "title-400", h2: "title-300", h3: "title-200", h4: "title-100" },
+      blocks,
     },
     chat: {
       base: "body-200",
       headings: false,
       blockSpacing: "0.5em",
+      blocks,
       // Long URLs wrap instead of widening the bubble.
       style: { overflowWrap: "anywhere" },
       elements: { link: { color: "currentColor" } },
     },
     // Outgoing mail: plain browser <b> and <i>.
-    mail: { base: "body-300", plain: true },
+    mail: { base: "body-300", plain: true, blocks },
   },
 
   // Old class names from before typesail. The lint's legacy-class rule flags them: a string

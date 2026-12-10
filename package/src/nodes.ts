@@ -50,6 +50,7 @@ const LAYER_KEYS = new Set([
   "headings",
   "blockSpacing",
   "plain",
+  "blocks",
 ]);
 const PART_KEYS = new Set(["extends", "face", "style", "tags", "mod"]);
 
@@ -90,7 +91,7 @@ export function nodeForm(raw: unknown, keys: Set<string>, where: string): RawNod
 }
 
 /** Checks a style block's keys and drops undefined values. */
-function block(raw: unknown, where: string): Block {
+export function block(raw: unknown, where: string): Block {
   if (raw === undefined) return {};
   if (!isBlock(raw)) throw new TypesailError(`${where}: style must be an object`);
   const out: Block = {};
