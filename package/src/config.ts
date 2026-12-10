@@ -138,7 +138,7 @@ export type ElementValues = { [K in ElementName]?: Part } & Record<string, Part>
 export type ModsConfig = { [K in ElementName]?: Part } & Record<string, Part>;
 
 /**
- * The keys every layer shares: uses, sizes, weights, snippets and rich presets. Weights
+ * The keys every layer shares: roles, sizes, weights, snippets and rich presets. Weights
  * and rich presets take no `face`.
  */
 export interface LayerKeys {
@@ -163,11 +163,11 @@ export interface SizeKeys extends LayerKeys {
   weights?: Partial<Record<WeightName, Node<WeightKeys>>>;
 }
 
-export type UseConfig = LayerKeys &
+export type RoleConfig = LayerKeys &
   NoCSS & {
     /** One-line description for the generated docs. */
     purpose?: string;
-    /** Weight suffixes this use offers, besides its default face. */
+    /** Weight suffixes this role offers, besides its default face. */
     offers?: WeightName[];
     sizes: Record<number, Node<SizeKeys>>;
   };
@@ -243,7 +243,7 @@ export interface TypesailConfig {
   snippets?: Record<string, Node<LayerKeys>>;
   /** Rich-text presets. The key `default` generates the bare `type-rich` class. */
   rich?: Record<string, RichConfig>;
-  uses: Record<string, UseConfig>;
+  roles: Record<string, RoleConfig>;
   /** Old class names the lint flags: a replacement (autofixed) or a message. */
   legacy?: Record<string, string | { message: string }>;
   tailwind?: {

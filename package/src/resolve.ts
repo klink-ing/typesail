@@ -80,7 +80,7 @@ const TOP_KEYS = Object.keys({
   mods: 0,
   snippets: 0,
   rich: 0,
-  uses: 0,
+  roles: 0,
   legacy: 0,
   tailwind: 0,
 } satisfies Record<keyof TypesailConfig, 0>);
@@ -241,12 +241,12 @@ export interface PartInfo {
  */
 export type PartValue = {
   part: string;
-  /** `elements.code` for a top-level value; else `uses.title.sizes.400`, `snippets.display` … */
+  /** `elements.code` for a top-level value; else `roles.title.sizes.400`, `snippets.display` … */
   from: string;
   /**
    * What a target renders the value through, where that differs from the top level: the
    * fluid range of a `fluid()` without its own, or how a face's weight name renders. `from`
-   * is the key that set it: `uses.stat.fluid`, `uses.title.faces.black`.
+   * is the key that set it: `roles.stat.fluid`, `roles.title.faces.black`.
    */
   via?: { range: string; from: string } | { face: ResolvedFace; from: string };
 } & ({ face: WeightName | Keep } | { sel: string; prop: string; value: Val });
@@ -300,7 +300,7 @@ export interface Resolved {
 
 export interface ResolvedStyle extends Resolved {
   className: string;
-  use: string;
+  role: string;
   step: number;
   weightName: WeightName;
   isDefaultWeight: boolean;
@@ -328,7 +328,7 @@ export interface Model {
   presets: ResolvedPreset[];
   /** Elements, then mods, as declared. */
   parts: Map<string, PartInfo>;
-  /** The top-level element and mod values, which uses differ from. */
+  /** The top-level element and mod values, which roles differ from. */
   globals: PartValue[];
   /** Names with a `type-mod-*` class, in precedence order: later wins. */
   mods: string[];
@@ -844,43 +844,43 @@ export function resolveConfig(cfg: TypesailConfig, target: Target = "tailwind"):
     { layers: Layer[]; faceName: WeightName; explicitStrong: SetFace | undefined }
   >();
 
-  for (const [useName, rawUse] of Object.entries(cfg.uses)) {
-    if (!/^[a-z][a-z0-9-]*$/.test(useName) || WEIGHTS.some((w) => useName.endsWith(`-${w}`))) {
-      throw new TypesailError(`use name "${useName}" must be kebab-case and not end in a weight`);
+  for (const [roleName, rawRole] of Object.entries(cfg.roles)) {
+    if (!/^[a-z][a-z0-9-]*$/.test(roleName) || WEIGHTS.some((w) => roleName.endsWith(`-${w}`))) {
+      throw new TypesailError(`role name "${roleName}" must be kebab-case and not end in a weight`);
     }
-    if (useName === n.mod || useName === n.rich) {
+    if (roleName === n.mod || roleName === n.rich) {
       throw new TypesailError(
-        `use name "${useName}" is reserved by prefix.${useName === n.mod ? "mod" : "rich"}`,
+        `role name "${roleName}" is reserved by prefix.${roleName === n.mod ? "mod" : "rich"}`,
       );
     }
-    const useLayer = r.snippets.layer(rawUse, "use", `uses.${useName}`);
-    const use = nodeForm(rawUse, "use", `uses.${useName}`);
-    const sizes = use.sizes;
+    const roleLayer = r.snippets.layer(rawRole, "role", `roles.${roleName}`);
+    const role = nodeForm(rawRole, "role", `roles.${roleName}`);
+    const sizes = role.sizes;
     if (!isBlock(sizes) || !Object.keys(sizes).length) {
       throw new TypesailError(
-        `uses.${useName}: needs sizes; a use without them generates no classes`,
+        `roles.${roleName}: needs sizes; a role without them generates no classes`,
       );
     }
-    const offers = (use.offers as WeightName[] | undefined) ?? [];
+    const offers = (role.offers as WeightName[] | undefined) ?? [];
     for (const [stepKey, rawSize] of Object.entries(sizes)) {
       const step = Number(stepKey);
-      const sw = `uses.${useName}.sizes.${stepKey}`;
+      const sw = `roles.${roleName}.sizes.${stepKey}`;
       if (!Number.isInteger(step) || step <= 0)
         throw new TypesailError(`${sw}: steps are whole numbers`);
       const sizeLayer = r.snippets.layer(rawSize, "size", sw);
       const weights = nodeForm(rawSize, "size", sw).weights as Record<string, unknown> | undefined;
-      const defaultFace = mergeLayer(useLayer, sizeLayer).face ?? "regular";
+      const defaultFace = mergeLayer(roleLayer, sizeLayer).face ?? "regular";
       if (!isWeight(defaultFace)) throw new TypesailError(`${sw}: unknown face "${defaultFace}"`);
       const variants: WeightName[] = [defaultFace, ...offers.filter((w) => w !== defaultFace)];
       for (const w of Object.keys(weights ?? {})) {
         if (!variants.includes(w as WeightName) || w === defaultFace) {
-          throw new TypesailError(`${sw}.weights.${w}: "${w}" isn't one of the use's offers`);
+          throw new TypesailError(`${sw}.weights.${w}: "${w}" isn't one of the role's offers`);
         }
       }
       for (const weightName of variants) {
         const isDefault = weightName === defaultFace;
-        const ref = `${useName}-${step}${isDefault ? "" : `-${weightName}`}`;
-        const layers = [useLayer, sizeLayer];
+        const ref = `${roleName}-${step}${isDefault ? "" : `-${weightName}`}`;
+        const layers = [roleLayer, sizeLayer];
         if (!isDefault && weights?.[weightName] !== undefined) {
           const wl = r.snippets.layer(weights[weightName], "weight", `${sw}.weights.${weightName}`);
           if (wl.face !== undefined) {
@@ -894,7 +894,7 @@ export function resolveConfig(cfg: TypesailConfig, target: Target = "tailwind"):
         styles.push({
           ...res,
           className: n.cls(ref),
-          use: useName,
+          role: roleName,
           step,
           weightName,
           isDefaultWeight: isDefault,

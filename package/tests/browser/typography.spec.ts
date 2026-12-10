@@ -192,7 +192,7 @@ const loud: TypesailConfig = {
       },
     },
   },
-  uses: {
+  roles: {
     body: {
       style: { fontFamily: "monospace" },
       sizes: { 300: { fontSize: "16px", lineHeight: "24px" } },
@@ -294,7 +294,7 @@ for (const target of TARGETS) {
             small: { fontSize: scale(0.8) },
           },
           mods: { strong: { face: "semibold" } },
-          uses: {
+          roles: {
             body: { style: { fontFamily: "sans-serif" }, sizes: { 300: { fontSize: "16px" } } },
           },
         },
@@ -327,7 +327,7 @@ for (const target of TARGETS) {
       rich: {
         chat: { base: "body-300", headings: false, elements: { link: { color: "currentColor" } } },
       },
-      uses: {
+      roles: {
         body: {
           style: { fontFamily: "sans-serif" },
           elements: { strong: { face: "medium" } },
@@ -384,7 +384,7 @@ for (const target of TARGETS) {
         // …even inside a bigger span: base is the nearest style, not the parent.
         sm4: { fontSize: 12.8 },
         sm5: { fontSize: 12.8 },
-        // Per-use mod values.
+        // Per-role mod values.
         cap1: { textTransform: "uppercase", letterSpacing: 2.4 },
         cap2: { textTransform: "uppercase", letterSpacing: 0.8 },
         // Plain Tailwind utilities beat mods, whatever the order. In Panda a mod written
@@ -546,7 +546,7 @@ for (const target of TARGETS) {
         target,
         "face-family",
         {
-          uses: { body: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "16px" } } } },
+          roles: { body: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "16px" } } } },
           faces: { black: { weight: 900, family: "fantasy" } },
           elements: {
             strong: { face: "bold" },
@@ -639,7 +639,7 @@ for (const target of TARGETS) {
           mods: { caps: { letterSpacing: "4px" } },
         },
       },
-      uses: {
+      roles: {
         body: {
           style: { fontFamily: "monospace" },
           sizes: { 300: { fontSize: "16px", lineHeight: "24px" } },

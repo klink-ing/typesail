@@ -24,9 +24,9 @@ The config and the legacy map are both drawn from this:
 
 Done when every class that sets a type property is listed with its use count, zero counts included, and the raw combinations are tallied.
 
-## 3. Plan the uses
+## 3. Plan the roles
 
-Map the inventory onto uses, sizes and weights ([Uses, sizes and weights](https://github.com/klink-ing/typesail#uses-sizes-and-weights)), starting from the [suggested names](https://github.com/klink-ing/typesail#suggested-names) and keeping only the uses the project has text for. Take each size's values from the inventory, so the project's text keeps the sizes it has now.
+Map the inventory onto roles, sizes and weights ([Roles, sizes and weights](https://github.com/klink-ing/typesail#roles-sizes-and-weights)), starting from the [suggested names](https://github.com/klink-ing/typesail#suggested-names) and keeping only the roles the project has text for. Take each size's values from the inventory, so the project's text keeps the sizes it has now.
 
 Done when every type class and every common raw combination from step 2 has a style it maps to, or a note on why none fits.
 
@@ -48,7 +48,7 @@ Done when the user has approved the map, with their changes applied.
 Start from the [example config](SKILL.md#the-readme-is-the-reference) at the pinned version, saved as `typography.config.ts` in the project's root. Its comments explain each option, and its values are the starting values. Make it the project's:
 
 - Import from `@klinking/typesail`.
-- `uses`: the plan from step 3, with the project's fonts.
+- `roles`: the plan from step 3, with the project's fonts.
 - `elements`: the seven built-in elements ([Elements and mods](https://github.com/klink-ing/typesail#elements-and-mods) lists them), each on its default tags, with values that fit the project, such as its link color. Undo the two places where the example departs from that ([Declaring elements and mods](https://github.com/klink-ing/typesail#declaring-elements-and-mods) has the rules they would break):
   - `code`'s `tags` and the `kbd` element: delete both, so `code` styles `<kbd>` again. Keep them only when the project styles `<kbd>` as keys.
   - the `mark` mod: move its values onto the `mark` element, and delete it from `mods`. The element makes `type-mod-mark` too.
@@ -56,7 +56,7 @@ Start from the [example config](SKILL.md#the-readme-is-the-reference) at the pin
 - `rich`: presets for the project's rich text (rendered Markdown, CMS content, chat), and at least `default`. Every preset gets `blocks`, starting from the example's block values, and `headings` mapped onto the plan's styles ([Rich presets](https://github.com/klink-ing/typesail#rich-presets)).
 - `tailwind`: `css` set to the Tailwind entry ([Tailwind](https://github.com/klink-ing/typesail#tailwind)). Leave `reset` out: the project's CSS and markup still use the utilities it removes, and an `@apply` of a removed utility breaks the build. Turning it on belongs at the end of the migration.
 - `legacy`: the approved map.
-- Anything else in the example that the project has no use for, such as a `stat` use without stat cards or a `fluid` range no size uses, comes out, along with every reference to it.
+- Anything else in the example that the project has no use for, such as a `stat` role without stat cards or a `fluid` range no size uses, comes out, along with every reference to it.
 
 Done when the config holds each item above, `mark` is under `elements` and not `mods`, and `<kbd>` is in one element's tags.
 

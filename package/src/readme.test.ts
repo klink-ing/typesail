@@ -92,7 +92,7 @@ const IMPORT = one(
   "the config import",
   (b) => b.section === "Configuration" && b.body.startsWith("import "),
 );
-/** Fragments of one config, which refer to uses and elements declared elsewhere. */
+/** Fragments of one config, which refer to roles and elements declared elsewhere. */
 const FRAGMENTS = take(
   "the configuration examples",
   (b) => b.section === "Configuration" && b.lang === "ts" && b !== IMPORT,
@@ -203,22 +203,22 @@ test("the CLI takes only the synopsis's flags, and --help writes nothing", () =>
 
 /**
  * The configuration examples as one `typography.config.ts`, under the README's import
- * line. Each example is an object literal checked against the config's types, uses
+ * line. Each example is an object literal checked against the config's types, roles
  * may leave out keys another example sets, and they merge in README order on top of
- * what they refer to. The Nodes example is a single use.
+ * what they refer to. The Nodes example is a single role.
  */
 function configExamples(): string {
   const fragments = FRAGMENTS.map((b) => {
     // `…` stands for keys another example sets.
     const body = b.body.replaceAll("…", "");
-    const literal = b.subsection === "Nodes" ? `{ uses: {\n${body}} }` : `{\n${body}}`;
+    const literal = b.subsection === "Nodes" ? `{ roles: {\n${body}} }` : `{\n${body}}`;
     return `  // README line ${b.line}: ${b.subsection}\n  ${literal} satisfies Fragment,\n`;
   });
-  return `${IMPORT.body}import type { TypesailConfig, UseConfig } from "@klinking/typesail";
+  return `${IMPORT.body}import type { TypesailConfig, RoleConfig } from "@klinking/typesail";
 
-/** A piece of a config, whose uses may leave out what another piece sets, such as sizes. */
-type Fragment = Omit<TypesailConfig, "uses"> & {
-  uses?: Record<string, Omit<UseConfig, "sizes"> & Partial<Pick<UseConfig, "sizes">>>;
+/** A piece of a config, whose roles may leave out what another piece sets, such as sizes. */
+type Fragment = Omit<TypesailConfig, "roles"> & {
+  roles?: Record<string, Omit<RoleConfig, "sizes"> & Partial<Pick<RoleConfig, "sizes">>>;
 };
 
 /**
@@ -226,7 +226,7 @@ type Fragment = Omit<TypesailConfig, "uses"> & {
  * presets and \`default\` name, a family for \`stat\`, and the \`link\` element \`rich.chat\` sets.
  */
 const elsewhere = {
-  uses: {
+  roles: {
     body: {
       style: { fontFamily: "var(--font-sans)" },
       sizes: { 200: { fontSize: "0.875rem" }, 300: { fontSize: "1rem" } },

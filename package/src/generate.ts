@@ -234,7 +234,7 @@ const shownVia = (pv: PartValue) =>
       : ` (${shownFace(pv.via.face)})`;
 
 /**
- * The element and mod values of `targets` (a use's classes, or a preset) that differ from
+ * The element and mod values of `targets` (a role's classes, or a preset) that differ from
  * `against` (the global values, or the preset's base style), as configured or in the fluid
  * range or face they render through. List lines naming the node, snippet or key that set
  * them, in the order of the global values. `self` is the targets' node, for a value set
@@ -296,12 +296,12 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
     }`,
     "",
-    "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. " +
+    "Global values, from the top-level `elements` and `mods`. Each role below lists where it differs. " +
       (m.target === "panda"
         ? "`keep` leaves a tag's property to Panda's preflight or the browser. A mod still sets a property it keeps: to the style's own value on an element with a style, otherwise to what the element would have without the mod."
         : "`keep` leaves a property to the browser or the surrounding text.") +
       (m.defaultStyle.strong
-        ? " `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result."
+        ? " `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each role's table gives the result."
         : ""),
     "",
   );
@@ -317,23 +317,23 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
   }
   lines.push("");
 
-  for (const [useName, use] of Object.entries(cfg.uses)) {
-    lines.push(`## ${useName}`, "");
-    if (typeof use.purpose === "string") lines.push(use.purpose, "");
+  for (const [roleName, role] of Object.entries(cfg.roles)) {
+    lines.push(`## ${roleName}`, "");
+    if (typeof role.purpose === "string") lines.push(role.purpose, "");
     lines.push(
       "| Class | Size | Leading | Tracking | Face | `<strong>` |",
       "|---|---|---|---|---|---|",
     );
-    for (const s of m.styles.filter((x) => x.use === useName)) {
+    for (const s of m.styles.filter((x) => x.role === roleName)) {
       lines.push(
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.faceName} (${s.face.weight}) | ${s.strong ? `${s.strongName} (${s.strong.weight})` : "browser"} |`,
       );
     }
     const d = differences(
       m,
-      m.styles.filter((x) => x.use === useName),
+      m.styles.filter((x) => x.role === roleName),
       m.globals,
-      `uses.${useName}`,
+      `roles.${roleName}`,
     );
     if (d.length) {
       lines.push("", "Elements and mods that differ from the global values:", "", ...d);

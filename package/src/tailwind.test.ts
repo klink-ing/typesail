@@ -19,7 +19,7 @@ beforeEach(() => {
 
 const config = (extra: Partial<TypesailConfig> = {}) =>
   defineConfig({
-    uses: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
+    roles: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
     ...extra,
   });
 

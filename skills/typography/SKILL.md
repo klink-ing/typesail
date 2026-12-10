@@ -45,4 +45,4 @@ The request names a mode (`typography init`), or pick the one that fits what the
 - **`init`**: set typesail up in a project that doesn't have it yet. [init.md](init.md)
 - **`sync`**: move the project's pinned typesail to a newer version, and make the changes its release notes call for. [sync.md](sync.md)
 - **`audit`**: report how far a project is from typesail's rules, changing nothing. [audit.md](audit.md)
-- **`add-use`**: add a use, a new kind of text with its sizes and weights, to a project that has typesail. [add-use.md](add-use.md)
+- **`add-role`**: add a role, a new kind of text with its sizes and weights, to a project that has typesail. [add-role.md](add-role.md)
