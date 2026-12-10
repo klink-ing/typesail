@@ -8,7 +8,13 @@ import {
   type TypesailConfig,
   type UseConfig,
 } from "./config";
-import { generateCss, generateManifest, resolveConfig, TypesailError } from "./generate";
+import {
+  generateCss,
+  generateManifest,
+  generateMarkdown,
+  resolveConfig,
+  TypesailError,
+} from "./generate";
 
 const body = (extra: Partial<UseConfig> = {}): UseConfig =>
   ({ style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } }, ...extra }) as UseConfig;
@@ -561,4 +567,99 @@ test("unknown top-level keys fail instead of being ignored", () => {
       resolveConfig({ ...cfg({ body: body() }), inline: { strong: { face: "bold" } } } as never),
     /config: unknown key "inline"; the top-level keys are faces, default, fluid, .*, tailwind/,
   );
+});
+
+test("typography.md lists the global element and mod values before the uses", () => {
+  const md = generateMarkdown(
+    cfg({ body: body(), label: body() }, { mods: { caps: { letterSpacing: "0.05em" } } }),
+  );
+  const sections = md.split("\n").filter((l) => l.startsWith("## "));
+  assert.deepEqual(sections, ["## Elements and mods", "## body", "## label"]);
+  assert.include(md, "\n- `type-mod-caps`: letter-spacing `0.05em`\n");
+});
+
+test("typography.md names the use, size, weight or snippet behind each difference", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        title: {
+          extends: ["display"],
+          style: { fontFamily: "sans" },
+          mods: { quiet: { color: "gray" } },
+          offers: ["bold"],
+          sizes: {
+            100: { fontSize: "1rem" },
+            200: {
+              style: { fontSize: "2rem" },
+              mods: { caps: { letterSpacing: "0.12em" } },
+              weights: { bold: { mods: { quiet: { color: "black" } } } },
+            },
+          },
+        },
+      },
+      {
+        default: "title-100",
+        mods: { caps: { letterSpacing: "0.05em" }, quiet: { color: "silver" } },
+        snippets: { display: { mods: { caps: { letterSpacing: "0.08em" } } } },
+      },
+    ),
+  );
+  const title = md.slice(md.indexOf("## title"));
+  const diffs = title.split("\n").filter((l) => l.startsWith("- "));
+  assert.deepEqual(diffs, [
+    "- `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display` (`type-title-100`, `type-title-100-bold`)",
+    "- `type-mod-caps` letter-spacing `0.12em`, set by `uses.title.sizes.200` (`type-title-200`, `type-title-200-bold`)",
+    "- `type-mod-quiet` color `gray`, set by `uses.title` (`type-title-100`, `type-title-100-bold`, `type-title-200`)",
+    "- `type-mod-quiet` color `black`, set by `uses.title.sizes.200.weights.bold` (`type-title-200-bold`)",
+  ]);
+});
+
+test("typography.md lists a use's <strong> face only where it applies, not where strong steps up", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body({
+          elements: { strong: { face: "medium" }, em: { face: "semibold" } },
+          offers: ["semibold"],
+        }),
+      },
+      {
+        elements: { strong: { face: "bold" }, em: { face: keep, style: { fontStyle: "italic" } } },
+      },
+    ),
+  );
+  assert.include(
+    md,
+    "\n- `strong` (`b`, `strong`; `type-mod-strong`): face `bold`\n- `em` (`i`, `em`; `type-mod-em`): face `keep`, font-style `italic`\n",
+  );
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  assert.deepEqual(diffs, [
+    "- `strong` face `medium`, set by `uses.body` (`type-body-300`)",
+    "- `em` face `semibold`, set by `uses.body`",
+  ]);
+});
+
+test("typography.md shows values as configured, and the snippet an element extends", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body({
+          elements: { small: { extends: ["tiny"] } },
+          mods: { quiet: { color: keep } },
+        }),
+      },
+      {
+        fluid: { default: { from: 20, to: 60 } },
+        elements: { small: { fontSize: fluid(0.7, 0.8) } },
+        mods: { quiet: { color: "gray" } },
+        snippets: { tiny: { fontSize: scale(0.7) } },
+      },
+    ),
+  );
+  assert.include(md, "\n- `small` (`small`; `type-mod-small`): font-size `fluid(0.7, 0.8)`\n");
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  assert.deepEqual(diffs, [
+    "- `small` font-size `calc(var(--type-base, 1em) * 0.7)`, set by `snippets.tiny`",
+    "- `type-mod-quiet` color `keep`, set by `uses.body`",
+  ]);
 });
