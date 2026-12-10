@@ -165,6 +165,9 @@ test("typesail generate --target panda writes only typography.md", async () => {
   const { files } = await buildOutputs(small, "/nowhere/typography.config.ts", "/nowhere", "panda");
   assert.deepEqual(Object.keys(files), ["typography.md"]);
   assert.include(files["typography.md"], "later in a `css()` call wins");
+  // keep reaches Panda's preflight, and a mod still holds a property it keeps.
+  assert.include(files["typography.md"], "`keep` leaves a tag's property to Panda's preflight");
+  assert.include(files["typography.md"], "A mod still sets a property it keeps");
 });
 
 test("a Panda build of the example config", { timeout: 60_000 }, async () => {

@@ -296,7 +296,10 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
     }`,
     "",
-    "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. `keep` leaves a property to the browser or the surrounding text." +
+    "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. " +
+      (m.target === "panda"
+        ? "`keep` leaves a tag's property to Panda's preflight or the browser. A mod still sets a property it keeps: to the style's own value on an element with a style, otherwise to what the element would have without the mod."
+        : "`keep` leaves a property to the browser or the surrounding text.") +
       (m.defaultStyle.strong
         ? " `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result."
         : ""),
