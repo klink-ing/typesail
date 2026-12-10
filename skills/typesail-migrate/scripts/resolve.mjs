@@ -1,17 +1,14 @@
 // Resolve Tailwind class combinations to type values through a project's own Tailwind, v3 or v4.
 // Run from any folder; reads the project, writes nothing.
 //
-//   node resolve.mjs <css-entry> < combos.txt              one combination per line
-//   node resolve.mjs <css-entry> --theme                   the theme's type tokens
-//   node resolve.mjs <css-entry> --custom                  plain-CSS classes that set type properties
-//   node resolve.mjs <css-entry> --rich < containers.txt   rich-text containers (`prose prose-lg`), descendants in px
+//   node resolve.mjs <css-entry> < combos.txt    one combination per line
 //
 // On v3, `--config <tailwind.config.*>` names the config when it's neither the entry's `@config`
 // nor the nearest one above the entry.
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { findPackage, richPx, tailwindMajor } from "./css-lib.mjs";
+import { findPackage, tailwindMajor } from "./css-lib.mjs";
 
 /** The project's Tailwind major version, from the `tailwindcss` its entry resolves. */
 export function tailwindVersion(entry) {
@@ -41,35 +38,16 @@ if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const args = process.argv.slice(2);
   const at = args.indexOf("--config");
   const config = at >= 0 ? args.splice(at, 2)[1] : undefined;
-  const [entry, mode] = args;
-  if (!entry)
-    throw new Error(
-      "usage: node resolve.mjs <css-entry> [--config <file>] [--theme|--custom|--rich] < lines",
-    );
+  const [entry] = args;
+  if (!entry) throw new Error("usage: node resolve.mjs <css-entry> [--config <file>] < lines");
   const tw = await load(entry, { config });
-  const lines = () =>
-    readFileSync(0, "utf8")
-      .split("\n")
-      .map((l) => l.trim())
-      .filter(Boolean);
-  if (mode === "--theme") {
-    for (const t of tw.themeTokens()) console.log(JSON.stringify(t));
-  } else if (mode === "--custom") {
-    await tw.prepare([]);
-    for (const c of tw.customClasses()) console.log(JSON.stringify(c));
-  } else {
-    const combos = lines();
-    await tw.prepare(combos.flatMap((l) => l.split(/\s+/)));
-    for (const line of combos) {
-      const r = tw.resolveCombo(line.split(/\s+/));
-      if (mode === "--rich") {
-        console.log(
-          JSON.stringify({ container: line, base: r.resolved.base, descendants: richPx(r) }),
-        );
-      } else {
-        const { descendants: _descendants, ...rest } = r;
-        console.log(JSON.stringify(rest));
-      }
-    }
+  const combos = readFileSync(0, "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  await tw.prepare(combos.flatMap((l) => l.split(/\s+/)));
+  for (const line of combos) {
+    const { descendants: _descendants, ...rest } = tw.resolveCombo(line.split(/\s+/));
+    console.log(JSON.stringify(rest));
   }
 }

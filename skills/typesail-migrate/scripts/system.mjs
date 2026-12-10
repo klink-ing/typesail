@@ -23,6 +23,8 @@ const WEIGHTS = [
   "xbold",
   "black",
 ];
+/** The prefix words of mod and rich preset classes, by default: a role can't be one. */
+const PREFIXES = { mod: "mod", rich: "rich" };
 /** Words that name a size within a role, as in `body-lg` or Material's `label-medium`. */
 const SIZE_WORD = /^(xxs|xs|sm|md|base|lg|xl|xxl|\dxl|small|medium|large)$/;
 const bare = (cls) => {
@@ -84,7 +86,7 @@ const kebab = (s) =>
  * leaves the role (`body-bold` is a weight of `body`'s step at its size); a role is kebab-case, starts
  * with a letter, and isn't the mod or rich prefix word.
  */
-export function nameStyles(styles, prefixes = { mod: "mod", rich: "rich" }) {
+export function nameStyles(styles) {
   const parsed = styles.map((s) => {
     const reasons = [];
     const name = kebab(s.name);
@@ -112,7 +114,7 @@ export function nameStyles(styles, prefixes = { mod: "mod", rich: "rich" }) {
       role = `text-${role}`;
       reasons.push("a role name starts with a letter");
     }
-    for (const [key, word] of Object.entries(prefixes)) {
+    for (const [key, word] of Object.entries(PREFIXES)) {
       if (role !== word) continue;
       reasons.push(`${code(word)} is the ${key} classes' prefix word`);
       role = `${role}-text`;

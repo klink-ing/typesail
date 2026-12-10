@@ -1163,11 +1163,11 @@ export default {
     assert.match(presets, /\| `h2` \| 27px \/ 1\.7778 \| \? \|/);
   });
 
-  test("resolve.mjs resolves a combination and a rich-text container through v3", () => {
-    const resolve = (input: string, ...args: string[]) =>
+  test("resolve.mjs resolves a combination through v3", () => {
+    const resolve = (input: string) =>
       execFileSync(
         process.execPath,
-        [path.join(scripts, "resolve.mjs"), path.join(app, "src/app.css"), ...args],
+        [path.join(scripts, "resolve.mjs"), path.join(app, "src/app.css")],
         { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] },
       )
         .trim()
@@ -1177,9 +1177,5 @@ export default {
     assert.strictEqual(combo.resolved.base["font-size"].px, 19);
     assert.strictEqual(combo.resolved.base["line-height"].px, 28);
     assert.strictEqual(combo.resolved.base["letter-spacing"].em, 0.08);
-    const [rich] = resolve("prose prose-lg\n", "--rich");
-    assert.strictEqual(rich.descendants.h2.fontPx, 27);
-    const custom = resolve("", "--custom").map((c: { class: string }) => c.class);
-    assert.sameMembers(custom, ["meta-text", "eyebrow", "unused-title", "legacy-caption"]);
   });
 });
