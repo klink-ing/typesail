@@ -13,6 +13,7 @@ import {
   type Resolved,
 } from "./resolve";
 import { MANIFEST_FORMAT, type Manifest } from "./manifest";
+import { PROP_GROUPS } from "./merge-groups";
 import type { TailwindClasses } from "./tailwind";
 
 export { TypesailError, names, resolveConfig };
@@ -426,33 +427,6 @@ const STYLE_CONFLICTS = [
   "tracking",
   "text-transform",
 ];
-
-/** tailwind-merge groups for the CSS properties a mod can set. */
-const PROP_GROUPS: Record<string, string[]> = {
-  "font-family": ["font-family"],
-  "font-size": ["font-size"],
-  "font-weight": ["font-weight"],
-  "font-style": ["font-style"],
-  "font-stretch": ["font-stretch"],
-  "line-height": ["leading"],
-  "letter-spacing": ["tracking"],
-  "text-transform": ["text-transform"],
-  "font-variant-numeric": ["fvn-normal", "fvn-figure"],
-  "font-feature-settings": ["font-features"],
-  color: ["text-color"],
-  "background-color": ["bg-color"],
-  "text-decoration-line": ["text-decoration"],
-  "text-decoration-style": ["text-decoration-style"],
-  "text-decoration-thickness": ["text-decoration-thickness"],
-  "text-decoration-color": ["text-decoration-color"],
-  "text-underline-offset": ["underline-offset"],
-  "text-shadow": ["text-shadow"],
-  "border-radius": ["rounded"],
-  padding: ["p", "px", "py", "ps", "pe", "pt", "pr", "pb", "pl"],
-  "padding-inline": ["px", "ps", "pe"],
-  "padding-block": ["py", "pt", "pb"],
-  opacity: ["opacity"],
-};
 
 /**
  * A tailwind-merge config for `extendTailwindMerge`. Styles conflict with each other
