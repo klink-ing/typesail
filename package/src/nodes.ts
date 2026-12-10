@@ -14,7 +14,7 @@ import {
   type PartKeys,
   type RichKeys,
   type SizeKeys,
-  type UseConfig,
+  type RoleConfig,
   type WeightKeys,
   type WeightName,
 } from "./config";
@@ -30,7 +30,7 @@ export interface Block {
 
 /**
  * The config node or snippet that set each value, by `face` or by entry key:
- * `elements.code`, `uses.title.sizes.400`, `snippets.display` …
+ * `elements.code`, `roles.title.sizes.400`, `snippets.display` …
  */
 export type From = Record<string, string>;
 
@@ -49,7 +49,7 @@ export interface PartV {
  */
 export type PartNodeKind = "element" | "mod" | "element override" | "mod override";
 
-/** A resolved layer: a use, size, weight, snippet or rich preset, with snippets applied. */
+/** A resolved layer: a role, size, weight, snippet or rich preset, with snippets applied. */
 export interface Layer {
   face?: WeightName | undefined;
   faces: Faces;
@@ -89,8 +89,8 @@ const PART = { extends: 0, face: 0, style: 0 } satisfies KeysOf<PartKeys>;
 /** Each kind of node and the instruction keys it takes. Everything else in a node is CSS. */
 const NODE_KEYS = {
   snippet: LAYER,
-  use: { ...LAYER, purpose: 0, offers: 0, sizes: 0 } satisfies Record<
-    Exclude<keyof UseConfig, keyof CSSProperties>,
+  role: { ...LAYER, purpose: 0, offers: 0, sizes: 0 } satisfies Record<
+    Exclude<keyof RoleConfig, keyof CSSProperties>,
     0
   >,
   size: { ...LAYER, weights: 0 } satisfies KeysOf<SizeKeys>,
@@ -315,7 +315,7 @@ export class Snippets {
 
   /**
    * An element or mod version. Its snippets may only carry `face` and `style`. `source`
-   * is the use, size, weight, snippet or preset it sits in, or `where` at the top level.
+   * is the role, size, weight, snippet or preset it sits in, or `where` at the top level.
    */
   part(
     raw: unknown,

@@ -21,7 +21,7 @@ The `typesail` command needs Node 24 or later.
 
 - [Quick start](#quick-start)
 - [Concepts](#concepts): styles, weights, elements and mods, rich text, sizes inside a style
-- [Configuration](#configuration): every key, with suggested names for uses, elements and mods
+- [Configuration](#configuration): every key, with suggested names for roles, elements and mods
 - [Generated files](#generated-files), errors and warnings
 - [tailwind-merge](#tailwind-merge)
 - [Lint](#lint)
@@ -36,14 +36,14 @@ In a project that uses Tailwind, install typesail as an exact version:
 pnpm add -D --save-exact @klinking/typesail@alpha
 ```
 
-Write `typography.config.ts` in the project's root. A use is a kind of text, such as body text or titles, and each of its sizes makes a class. `face` picks a weight by name. A use keeps its CSS under `style`, beside typesail's own keys such as `face` and `sizes`, while one with nothing but CSS, like these sizes, can leave `style` out ([nodes](#nodes)).
+Write `typography.config.ts` in the project's root. A role is a kind of text, such as body text or titles, and each of its sizes makes a class. `face` picks a weight by name. A role keeps its CSS under `style`, beside typesail's own keys such as `face` and `sizes`, while one with nothing but CSS, like these sizes, can leave `style` out ([nodes](#nodes)).
 
 ```ts
 // typography.config.ts
 import { defineConfig } from "@klinking/typesail";
 
 export default defineConfig({
-  uses: {
+  roles: {
     // type-body-200 and type-body-300, at the regular weight
     body: {
       style: { fontFamily: "var(--font-sans)" },
@@ -96,7 +96,7 @@ Then use the classes:
 <p class="type-body-200">Run the installer, then <strong>restart</strong> the app.</p>
 ```
 
-The page itself (`html`) gets `type-body-300`'s style, which is why the config defines a `body` use with a `300` size. The [`default`](#top-level-keys) key picks another.
+The page itself (`html`) gets `type-body-300`'s style, which is why the config defines a `body` role with a `300` size. The [`default`](#top-level-keys) key picks another.
 
 Commit the generated files, and run `pnpm typesail generate --out src --check` in CI so they can't fall out of date. Next, turn on the [lint](#lint), and add `tailwind: { css: "./src/app.css" }` to the config ([Tailwind](#tailwind)), so the lint also knows the type utilities your theme adds, such as `font-display` from a `--font-display` theme variable. If your project merges classes, use the [tailwind-merge](#tailwind-merge) config.
 
@@ -106,10 +106,10 @@ The names below use the default prefixes (`type`, `mod`, `rich`), which the [`pr
 
 ### Styles
 
-A **style class** (a **style** for short) is `type-<use>-<step>`, with an optional weight suffix: `type-body-200`, `type-title-400-bold`.
+A **style class** (a **style** for short) is `type-<role>-<step>`, with an optional weight suffix: `type-body-200`, `type-title-400-bold`.
 
-- A **use** is a kind of text, such as body text, titles or labels.
-- A **step** is one of a use's sizes, named by a number: by convention `100`, `200`, `300` and so on, which leaves room to add a size between two others.
+- A **role** is a kind of text, such as body text, titles or labels.
+- A **step** is one of a role's sizes, named by a number: by convention `100`, `200`, `300` and so on, which leaves room to add a size between two others.
 - A **weight** is one of the names in [Weights and faces](#weights-and-faces).
 
 A style class sets the eight **type properties**: font family, font size, line height, letter spacing, font weight, font variation settings, font style and text transform. It sets all eight every time, so a style class resets any of them that an ancestor set. Font family and font size are required and the weight comes from the [face](#weights-and-faces); any other type property the style's config leaves out gets the CSS default, `normal`, or `none` for text transform. A style class also sets the values of the [elements and mods](#elements-and-mods) for its style, so `<strong>` and links inside it take that style's values, not an ancestor's. It sets color, background, text decoration and other properties only when its config says to, so otherwise a color set on an outer element still comes through.
@@ -124,11 +124,11 @@ The weight names, lightest first, are `thin`, `xlight`, `light`, `regular`, `med
 
 A **face** is a weight name together with how it renders: its font weight, and optionally its own font family and `font-variation-settings`. The `face` key picks one by name, as in `face: "semibold"`, and the config's [`faces`](#faces) key changes how a name renders, for instance to load `black` from a separate display font.
 
-Each use has a default weight, which its unsuffixed classes use (a size can set its own). A use can offer more weights, and each one makes a **weight class** with that weight's name as a suffix: `type-title-400-bold`.
+Each role has a default weight, which its unsuffixed classes use (a size can set its own). A role can offer more weights, and each one makes a **weight class** with that weight's name as a suffix: `type-title-400-bold`.
 
 ### Elements and mods
 
-Elements and mods style text inside a style: bold, italic, links, inline code. Their values can change with the use, the size and the weight, so `<strong>` can be medium in body text and black in a title.
+Elements and mods style text inside a style: bold, italic, links, inline code. Their values can change with the role, the size and the weight, so `<strong>` can be medium in body text and black in a title.
 
 - An **element** (a typesail element, as opposed to an HTML element on the page) styles HTML tags. Unless it sets `mod: false`, it also makes a `type-mod-<name>` class with the same values. The `strong` element styles `<b>` and `<strong>`, and `type-mod-strong` makes any element look like them.
 - A **mod** only makes a class, such as `type-mod-caps` for uppercase text with wider tracking.
@@ -194,11 +194,11 @@ Prefer `base` or `scale()`. An `em` size also surprises on the same element as a
 import { base, defineConfig, fluid, keep, scale } from "@klinking/typesail";
 ```
 
-The sections below start with nodes, the shape every part of the config shares, then cover the keys and the rules that span them. Their examples are fragments, and refer to uses and elements declared elsewhere in the same config.
+The sections below start with nodes, the shape every part of the config shares, then cover the keys and the rules that span them. Their examples are fragments, and refer to roles and elements declared elsewhere in the same config.
 
 ### Nodes
 
-Uses, sizes, weights, elements, mods, rich presets and [snippets](#snippets-and-extends) (reusable pieces of config) are all **nodes**. A node keeps typesail's own keys (its **instruction keys**) outside `style`, and CSS inside it:
+Roles, sizes, weights, elements, mods, rich presets and [snippets](#snippets-and-extends) (reusable pieces of config) are all **nodes**. A node keeps typesail's own keys (its **instruction keys**) outside `style`, and CSS inside it:
 
 ```ts
 title: {
@@ -218,7 +218,7 @@ A **style reference** is a style class without its prefix (`type-` by default), 
 
 | Key        | What it sets                                                                            |
 | ---------- | --------------------------------------------------------------------------------------- |
-| `uses`     | The uses and their sizes. Required.                                                     |
+| `roles`    | The roles and their sizes. Required.                                                    |
 | `default`  | The style on `html`, as a style reference. Default `"body-300"`, which must then exist. |
 | `faces`    | How each weight name renders, for every style.                                          |
 | `fluid`    | Named ranges for `fluid()` sizes.                                                       |
@@ -233,10 +233,10 @@ A **style reference** is a style class without its prefix (`type-` by default), 
 
 Any other top-level key is an error.
 
-### Uses, sizes and weights
+### Roles, sizes and weights
 
 ```ts
-uses: {
+roles: {
   title: {
     purpose: "Titles of pages, dialogs, cards and sections.",
     face: "semibold",
@@ -254,19 +254,19 @@ uses: {
 ```
 
 - `purpose` is a line of description for the generated `typography.md`.
-- `face` is the default weight of the use's classes, or of one size's classes when that size sets it. Without one, it's `regular`.
+- `face` is the default weight of the role's classes, or of one size's classes when that size sets it. Without one, it's `regular`.
 - `offers` lists more weights, each with a class of its own. A weight equal to the default makes no class of its own: a size that sets `face: "bold"` makes no `-bold` class.
-- `sizes` maps steps to sizes, and a use needs at least one. Steps are positive whole numbers. Every style class needs a `fontFamily` and a `fontSize`, from its use, size or weight or the snippets they extend; a face's `family` also counts.
+- `sizes` maps steps to sizes, and a role needs at least one. Steps are positive whole numbers. Every style class needs a `fontFamily` and a `fontSize`, from its role, size or weight or the snippets they extend; a face's `family` also counts.
 - `weights` under a size adjusts one offered weight at that size, such as tighter tracking when bold. Its key is the name of a weight in `offers`, and it can't set `face`. To share an adjustment across sizes, put it in a snippet and `extends` it.
-- Uses, sizes and weights also take `extends` ([snippets](#snippets-and-extends)), `elements` and `mods` ([their values in this style](#declaring-elements-and-mods)), `faces` ([faces](#faces)) and `fluid` ([fluid sizes](#fluid-sizes)). [The keys each node takes](#the-keys-each-node-takes) has the full list.
+- Roles, sizes and weights also take `extends` ([snippets](#snippets-and-extends)), `elements` and `mods` ([their values in this style](#declaring-elements-and-mods)), `faces` ([faces](#faces)) and `fluid` ([fluid sizes](#fluid-sizes)). [The keys each node takes](#the-keys-each-node-takes) has the full list.
 
-Use names are kebab-case, can't end in `-<weight>` (as `body-bold` would), and can't be the [prefix](#prefixes) words for mods and rich presets (`mod` and `rich` by default).
+Role names are kebab-case, can't end in `-<weight>` (as `body-bold` would), and can't be the [prefix](#prefixes) words for mods and rich presets (`mod` and `rich` by default).
 
 ### Suggested names
 
-The names are yours. These are the uses the example config defines, as a starting point that keeps projects alike:
+The names are yours. These are the roles the example config defines, as a starting point that keeps projects alike:
 
-| Use         | For                                                           |
+| Role        | For                                                           |
 | ----------- | ------------------------------------------------------------- |
 | `body`      | UI text: controls, lists, table cells.                        |
 | `paragraph` | Long-form reading text, with looser leading.                  |
@@ -275,11 +275,11 @@ The names are yours. These are the uses the example config defines, as a startin
 | `code`      | Code blocks and other monospaced text.                        |
 | `stat`      | Big numbers in cards, sized by the card rather than the page. |
 
-For elements, use the seven built-in names where they fit. A use and an element can share a name, as `code` does in the example. The example declares three mods: `caps` (uppercase with wider tracking), `quiet` (a muted color) and `mark`, a `type-mod-mark` highlight class that doesn't style the `<mark>` tag ([how](#declaring-elements-and-mods)).
+For elements, use the seven built-in names where they fit. A role and an element can share a name, as `code` does in the example. The example declares three mods: `caps` (uppercase with wider tracking), `quiet` (a muted color) and `mark`, a `type-mod-mark` highlight class that doesn't style the `<mark>` tag ([how](#declaring-elements-and-mods)).
 
 ### Faces
 
-`face` must be one of the nine weight names, or [`keep`](#keep-base-and-scale) in an element or mod. `faces` changes how a weight name renders, at the top level or in any use, size, weight, snippet or rich preset:
+`face` must be one of the nine weight names, or [`keep`](#keep-base-and-scale) in an element or mod. `faces` changes how a weight name renders, at the top level or in any role, size, weight, snippet or rich preset:
 
 ```ts
 faces: {
@@ -297,7 +297,7 @@ A `fontWeight` in any node is an error: weights always go through `face`.
 
 When the top-level `strong` sets a `face`, which there must be a weight name, typesail picks `<strong>`'s weight in each style, or `type-mod-strong`'s when `strong` is declared under `mods`. A node can set strong's `face` only when the top-level `strong` does. The **strong face** is the face that strong's `face` key picks, and typesail looks for one in this order:
 
-1. A strong face that the style's own nodes set. For an unsuffixed class, that's the use or the size. For a weight class it's only `weights.<name>`: a use's or size's strong face doesn't reach the use's weight classes, the one exception to the [resolution order](#resolution-order). For a rich preset, its own strong face comes before its base style's. It's an error for that face to be lighter than the style's own weight.
+1. A strong face that the style's own nodes set. For an unsuffixed class, that's the role or the size. For a weight class it's only `weights.<name>`: a role's or size's strong face doesn't reach the role's weight classes, the one exception to the [resolution order](#resolution-order). For a rich preset, its own strong face comes before its base style's. It's an error for that face to be lighter than the style's own weight.
 2. Otherwise the top-level strong face, if it's heavier than the style's weight.
 3. Otherwise the next weight above the style's, up to `black`.
 
@@ -312,7 +312,7 @@ fluid: {
   default: { from: 28, to: 80 },           // the viewport, 28rem to 80rem wide
   card: { from: 16, to: 36, unit: "cqi" }, // the nearest container, 16rem to 36rem wide
 },
-uses: {
+roles: {
   stat: { fluid: "card", sizes: { 300: { fontSize: fluid(1.5, 2.25) } } },
   title: { sizes: { 500: { fontSize: fluid(2.5, 4.5, { from: 40, to: 90 }) } } },
 }
@@ -320,13 +320,13 @@ uses: {
 
 A range says where the size grows: it's `min` while the viewport or container is `from` rem wide or narrower, `max` from `to` rem wide, and in between it grows in a straight line. `unit` is `vw` for the viewport (the default) or `cqi` for the nearest container, which is an element with `container-type` set. Outside any container, `cqi` falls back to the small viewport size: the viewport with the browser's toolbars shown, as `svw` measures it. Each range needs `from` below `to`, and any other `unit` is an error. `typesail generate` checks every range, even one no size uses.
 
-`fluid()` takes its range from its third argument, a range name or a one-off `{ from, to, unit }`. Without one, it uses the `fluid` key of the nearest node that sets one (the weight, the size, then the use, each with the snippets it extends), and then the range named `default`. A node's `fluid` key names a range. A `fluid()` that finds no range is an error, and so is one with `min` above `max`. In an element's or mod's values, `fluid()` uses the style's range, and in a rich preset's `blocks`, the preset's `fluid` key or else its base style's range.
+`fluid()` takes its range from its third argument, a range name or a one-off `{ from, to, unit }`. Without one, it uses the `fluid` key of the nearest node that sets one (the weight, the size, then the role, each with the snippets it extends), and then the range named `default`. A node's `fluid` key names a range. A `fluid()` that finds no range is an error, and so is one with `min` above `max`. In an element's or mod's values, `fluid()` uses the style's range, and in a rich preset's `blocks`, the preset's `fluid` key or else its base style's range.
 
 A fluid size whose `max` is more than 2.5 times its `min` gets a warning, because the text may then not reach 200% under browser zoom ([WCAG 1.4.4](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html)).
 
 ### `keep`, `base` and `scale`
 
-- `keep` makes a node not set a property. At the top level, it declares a property without setting it, so that other nodes can set it: `em: { face: keep }` lets a use give `<em>` a face. In an element's values, the tag then gets the browser's own style for that property, as if neither typesail nor preflight had styled it. `face: keep` does that for the weight, family and variation together. In a mod's values, the element keeps the value it would have without the mod: `mods: { caps: { letterSpacing: keep } }` in the `label` use keeps the label's tracking. `keep` anywhere else is an error.
+- `keep` makes a node not set a property. At the top level, it declares a property without setting it, so that other nodes can set it: `em: { face: keep }` lets a role give `<em>` a face. In an element's values, the tag then gets the browser's own style for that property, as if neither typesail nor preflight had styled it. `face: keep` does that for the weight, family and variation together. In a mod's values, the element keeps the value it would have without the mod: `mods: { caps: { letterSpacing: keep } }` in the `label` role keeps the label's tracking. `keep` anywhere else is an error.
 - `base` is the nearest style's font size and `scale(n)` is n times it, as [Sizes inside a style](#sizes-inside-a-style-base-and-em) explains. They work in any element or mod value, such as a `padding`, and `base` can sit inside a larger expression: `` fontSize: `max(${base} * 0.8, 0.75rem)` ``. Either one in a style's own `fontSize` is an error. (A rich preset's `base` key, below, is unrelated: it names the preset's base style.)
 
 Element and mod values travel in CSS variables, so a CSS-wide keyword (`inherit`, `initial`, `unset`, `revert`, `revert-layer`) would apply to the variable rather than to the property. `typesail generate` rejects them and suggests `keep`, and also `currentColor` for `color: "inherit"` or `1em` for `fontSize: "inherit"`.
@@ -362,7 +362,7 @@ At the top level:
 - Any element or mod can take `face`, which sets its weight and variation together, and its family when the face has one. A face without a family leaves the family to the text around it, so a `<strong>` inside `<code>` keeps the code font. An element or mod with `face` can't also set `fontFamily` or `fontVariationSettings`.
 - Names are kebab-case and can't be in both `elements` and `mods`. `base`, `m` and `x`, and names that start with `base-`, `m-` or `x-`, are reserved for typesail's [variables](#css-variables). `base-` is for the Panda target's `--type-base-<property>`.
 
-The top-level node fixes each element's and mod's set of properties. Other nodes (uses, sizes, weights, snippets and presets) change those values or set them to `keep`, and setting a property the top level doesn't set is an error. `tags`, `mod` and which names exist are top-level only. To leave a tag to the browser in one use, size or preset, set its properties to `keep` there. To make one of an element's tags look different from its others in one use, size or preset, declare a separate element for that tag (taking it out of the first element's tags) and set that element's values there.
+The top-level node fixes each element's and mod's set of properties. Other nodes (roles, sizes, weights, snippets and presets) change those values or set them to `keep`, and setting a property the top level doesn't set is an error. `tags`, `mod` and which names exist are top-level only. To leave a tag to the browser in one role, size or preset, set its properties to `keep` there. To make one of an element's tags look different from its others in one role, size or preset, declare a separate element for that tag (taking it out of the first element's tags) and set that element's values there.
 
 An element or mod node that sets nothing is an error, at the top level and everywhere else. So is a type property under a nesting key such as `"&:hover"` in an element or mod that makes a class; an element with `mod: false` can set one.
 
@@ -370,7 +370,7 @@ An element or mod node that sets nothing is an error, at the top level and every
 
 ### Snippets and `extends`
 
-A **snippet** is a reusable piece of config. A node lists snippets in `extends` to start from them, so several uses can share a font stack or a set of element values:
+A **snippet** is a reusable piece of config. A node lists snippets in `extends` to start from them, so several roles can share a font stack or a set of element values:
 
 ```ts
 snippets: {
@@ -381,7 +381,7 @@ snippets: {
     elements: { strong: { face: "black" } },
   },
 },
-uses: {
+roles: {
   title: { extends: ["display"], … },
 },
 ```
@@ -390,22 +390,22 @@ Snippets generate nothing on their own, but `typesail generate` checks each one,
 
 ### The keys each node takes
 
-| Node                                                                        | Instruction keys                                                                          |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Snippet (`snippets.<name>`)                                                 | `extends`, `face`, `faces`, `fluid`, `elements`, `mods`, `style`                          |
-| Use (`uses.<name>`)                                                         | a snippet's, plus `purpose`, `offers` and `sizes`                                         |
-| Size (`uses.<name>.sizes.<step>`)                                           | a snippet's, plus `weights`                                                               |
-| Weight (`….weights.<weight>`)                                               | a snippet's, except `face`                                                                |
-| Rich preset (`rich.<name>`)                                                 | a snippet's, except `face`, plus `base`, `headings`, `blockSpacing`, `plain` and `blocks` |
-| Element (`elements.<name>`)                                                 | `extends`, `face`, `style`, `tags` and `mod`                                              |
-| Mod (`mods.<name>`)                                                         | `extends`, `face` and `style`                                                             |
-| An element's or mod's values in another node (`uses.title.elements.strong`) | `extends`, `face` and `style`                                                             |
+| Node                                                                         | Instruction keys                                                                          |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Snippet (`snippets.<name>`)                                                  | `extends`, `face`, `faces`, `fluid`, `elements`, `mods`, `style`                          |
+| Role (`roles.<name>`)                                                        | a snippet's, plus `purpose`, `offers` and `sizes`                                         |
+| Size (`roles.<name>.sizes.<step>`)                                           | a snippet's, plus `weights`                                                               |
+| Weight (`….weights.<weight>`)                                                | a snippet's, except `face`                                                                |
+| Rich preset (`rich.<name>`)                                                  | a snippet's, except `face`, plus `base`, `headings`, `blockSpacing`, `plain` and `blocks` |
+| Element (`elements.<name>`)                                                  | `extends`, `face`, `style`, `tags` and `mod`                                              |
+| Mod (`mods.<name>`)                                                          | `extends`, `face` and `style`                                                             |
+| An element's or mod's values in another node (`roles.title.elements.strong`) | `extends`, `face` and `style`                                                             |
 
-Any other instruction key is an error, which names the key and the node: `sizes` in a snippet, `offers` on a size, `plain` on a use. The config types reject them too.
+Any other instruction key is an error, which names the key and the node: `sizes` in a snippet, `offers` on a size, `plain` on a role. The config types reject them too.
 
 ### Resolution order
 
-Each style is built from a chain of nodes: the top-level `faces`, `elements` and `mods`, then the use, then the size, then the weight. Each node starts from the values above it, merges the snippets in its `extends` from left to right, then applies its own keys. Merging adds and overrides properties, and never removes one. `<strong>`'s weight in weight classes is the [one exception](#strongs-weight).
+Each style is built from a chain of nodes: the top-level `faces`, `elements` and `mods`, then the role, then the size, then the weight. Each node starts from the values above it, merges the snippets in its `extends` from left to right, then applies its own keys. Merging adds and overrides properties, and never removes one. `<strong>`'s weight in weight classes is the [one exception](#strongs-weight).
 
 A rich preset starts from its base style's chain and adds its own node. The headings a preset styles keep their own style's chain and take only the preset's element and mod values.
 
@@ -514,7 +514,7 @@ typesail generate [--config <file>] [--out <directory>] [--target tailwind|panda
 `--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It creates the `--out` directory if it doesn't exist, and writes five files:
 
 - `typography.css`: the CSS. Import it after `tailwindcss`.
-- `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each use, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`uses.title.sizes.400`, `snippets.display`). A value that's the same as configured but renders through the use's own `fluid` range or `faces` counts as a difference too, set by that key (`uses.stat.fluid`). The rich presets come last, each with the element and mod values it changes from its base style.
+- `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each role, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`roles.title.sizes.400`, `snippets.display`). A value that's the same as configured but renders through the role's own `fluid` range or `faces` counts as a difference too, set by that key (`roles.stat.fluid`). The rich presets come last, each with the element and mod values it changes from its base style.
 - `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, with its types in `typography.merge.d.ts`.
 - `typography.classes.json`: the manifest, which the [lint](#lint) reads. It lists every class typesail makes, and which of the project's Tailwind classes set type properties.
 
@@ -524,7 +524,7 @@ With `--check`, it writes nothing, and exits with an error when any file is miss
 
 ### Errors and warnings
 
-`typesail generate` stops at the first mistake in the config, prints it with where it is (`uses.title.sizes.400`), and exits with an error. The sections above give each key's rules. Throughout the config, referring to a snippet, style, element or mod that isn't declared is an error.
+`typesail generate` stops at the first mistake in the config, prints it with where it is (`roles.title.sizes.400`), and exits with an error. The sections above give each key's rules. Throughout the config, referring to a snippet, style, element or mod that isn't declared is an error.
 
 Warnings print, and neither stop `typesail generate` nor fail `--check`. There are three: a [fixed leading or tracking](#declaring-elements-and-mods) in a style where an element or mod resizes text, a [fluid size](#fluid-sizes) whose `max` is more than 2.5 times its `min`, and a [`tailwind.css`](#tailwind) that doesn't import `typography.css`.
 
@@ -677,7 +677,7 @@ The [`typography` skill](https://github.com/klink-ing/typesail/tree/main/skills/
 - **`init`** sets typesail up in a Tailwind v4 project: it installs the package, writes the config with a `legacy` map drafted from the project's own type classes, and wires up the CSS import, the generate script, the CI check and the lint.
 - **`sync`** moves a project to a newer typesail and makes the changes the release notes call for.
 - **`audit`** reports how far a project is from typesail's rules, and changes nothing.
-- **`add-use`** adds a use to the config, with a name and steps that fit the project's other uses.
+- **`add-role`** adds a role to the config, with a name and steps that fit the project's other roles.
 
 In Claude Code, add this repo as a plugin marketplace with `/plugin marketplace add klink-ing/typesail`, install the plugin with `/plugin install typesail@typesail`, and run a mode with `/typesail:typography init`. For another agent, copy `skills/typography/` into its skills folder.
 

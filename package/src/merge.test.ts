@@ -77,7 +77,7 @@ test("a mod removes nothing for a property it sets in no style, such as a family
   const merge = extendTailwindMerge<string>(
     mergeConfig(
       defineConfig({
-        uses: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
+        roles: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
         elements: { strong: { face: "bold" } },
       }),
     ),
@@ -89,7 +89,7 @@ describe("mods beyond the type properties", () => {
   const merge = extendTailwindMerge<string>(
     mergeConfig(
       defineConfig({
-        uses: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
+        roles: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
         mods: {
           chip: {
             paddingInline: "0.5em",
@@ -173,7 +173,7 @@ const PROPS = cssProperties().filter((p) => p !== "fontWeight" && p !== "msScrol
 /** One mod per property, `p0`, `p1` …, each setting only that property. */
 const everyProp = mergeConfig(
   defineConfig({
-    uses: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
+    roles: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
     mods: Object.fromEntries(PROPS.map((p, i) => [`p${i}`, { [p]: "1px" }])) as ModsConfig,
   }),
 ).extend;

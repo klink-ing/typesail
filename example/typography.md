@@ -7,7 +7,7 @@ Page default: `type-body-300`.
 
 Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
 
-Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. `keep` leaves a property to the browser or the surrounding text. `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result.
+Global values, from the top-level `elements` and `mods`. Each role below lists where it differs. `keep` leaves a property to the browser or the surrounding text. `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each role's table gives the result.
 
 - `strong` (`b`, `strong`; `type-mod-strong`): face `bold`
 - `em` (`i`, `em`; `type-mod-em`): face `keep`, font-style `italic`
@@ -38,8 +38,8 @@ UI text: controls, lists, table cells.
 
 Elements and mods that differ from the global values:
 
-- `strong` face `medium`, set by `uses.body` (`type-body-100`, `type-body-200`, `type-body-300`)
-- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `uses.body.sizes.100` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
+- `strong` face `medium`, set by `roles.body` (`type-body-100`, `type-body-200`, `type-body-300`)
+- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `roles.body.sizes.100` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
 
 ## paragraph
 
@@ -52,7 +52,7 @@ Long-form reading text.
 
 Elements and mods that differ from the global values:
 
-- `strong` face `semibold`, set by `uses.paragraph`
+- `strong` face `semibold`, set by `roles.paragraph`
 
 ## title
 
@@ -75,7 +75,7 @@ Elements and mods that differ from the global values:
 
 - `strong` face `black`, set by `snippets.display` (`type-title-100`, `type-title-200`, `type-title-300`, `type-title-400`, `type-title-500`)
 - `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display` (`type-title-100`, `type-title-100-bold`, `type-title-200`, `type-title-200-bold`, `type-title-300`, `type-title-300-bold`, `type-title-500`, `type-title-500-bold`)
-- `type-mod-caps` letter-spacing `0.12em`, set by `uses.title.sizes.400` (`type-title-400`, `type-title-400-bold`)
+- `type-mod-caps` letter-spacing `0.12em`, set by `roles.title.sizes.400` (`type-title-400`, `type-title-400-bold`)
 
 ## label
 
@@ -87,9 +87,9 @@ Small uppercase labels and eyebrows.
 
 Elements and mods that differ from the global values:
 
-- `em` face `bold`, set by `uses.label`
-- `em` font-style `normal`, set by `uses.label`
-- `type-mod-caps` letter-spacing `keep`, set by `uses.label`
+- `em` face `bold`, set by `roles.label`
+- `em` font-style `normal`, set by `roles.label`
+- `type-mod-caps` letter-spacing `keep`, set by `roles.label`
 
 ## code
 
@@ -102,10 +102,10 @@ Code blocks and other monospaced text.
 
 Elements and mods that differ from the global values:
 
-- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `uses.code`
-- `code` background-color `keep`, set by `uses.code`
-- `code` padding `keep`, set by `uses.code`
-- `code` border-radius `keep`, set by `uses.code`
+- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `roles.code`
+- `code` background-color `keep`, set by `roles.code`
+- `code` padding `keep`, set by `roles.code`
+- `code` border-radius `keep`, set by `roles.code`
 
 ## stat
 

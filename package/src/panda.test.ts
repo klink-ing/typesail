@@ -10,7 +10,7 @@ const small = defineConfig({
   elements: { strong: { face: "bold" } },
   mods: { caps: { textTransform: "uppercase" } },
   rich: { default: {}, prose: { base: "body-300" } },
-  uses: {
+  roles: {
     body: {
       style: { fontFamily: "sans-serif" },
       offers: ["semibold"],
@@ -71,7 +71,7 @@ test("a mod is the properties it sets, each reading its context variable", () =>
     textTransform: "var(--type-caps-text-transform)",
     letterSpacing: "var(--type-caps-letter-spacing, var(--type-base-letter-spacing, revert-layer))",
   });
-  // The code use keeps the chip. No style sets a background, so there's no own value.
+  // The code role keeps the chip. No style sets a background, so there's no own value.
   assert.equal(
     styles["type-mod-code"]!["backgroundColor"],
     "var(--type-code-background-color, revert-layer)",
@@ -83,7 +83,7 @@ test("a property a mod keeps everywhere isn't one of its keys", () => {
     typesailStyles({
       ...small,
       elements: { strong: { face: "bold" }, em: { face: keep, style: { fontStyle: "italic" } } },
-      uses: { body: { ...small.uses["body"]!, ...body } },
+      roles: { body: { ...small.roles["body"]!, ...body } },
     } as TypesailConfig)["type-mod-em"];
   assert.deepEqual(cfg({}), { fontStyle: "var(--type-em-font-style)" });
   // Once one context gives em a weight, em holds the key in every context. The bold face
@@ -132,7 +132,7 @@ test("the preset carries the context of each style, and registers the style's ow
 
 test("the preset validates the config when Panda loads it", () => {
   assert.throws(
-    () => typesailPreset(defineConfig({ uses: { body: { sizes: {} } } } as TypesailConfig)),
+    () => typesailPreset(defineConfig({ roles: { body: { sizes: {} } } } as TypesailConfig)),
     TypesailError,
     /needs sizes/,
   );

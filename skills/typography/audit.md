@@ -52,15 +52,15 @@ Done when every typesail report is in a group, and the groups' counts add up to 
 
 ## 5. Count the legacy classes
 
-For each key in the config's `legacy` map ([Legacy classes](https://github.com/klink-ing/typesail#legacy-classes)), count its uses:
+For each key in the config's `legacy` map ([Legacy classes](https://github.com/klink-ing/typesail#legacy-classes)), count its occurrences:
 
 - the `legacy-class` reports from step 4 that name it;
-- its uses in the files step 3 listed as out of the lint's reach, found by searching their class attributes for it as a whole class name;
+- its occurrences in the files step 3 listed as out of the lint's reach, found by searching their class attributes for it as a whole class name;
 - when step 2 found `typography.classes.json` out of date, any key the manifest's `legacy` lacks, counted by searching every source file, since the lint doesn't know it yet.
 
-A key with no uses left is done: its entry can come out of the config, and its definition in the project's CSS, if any, is dead CSS.
+A key with no occurrences left is done: its entry can come out of the config, and its definition in the project's CSS, if any, is dead CSS.
 
-Done when every key in `legacy` has a count, zeros included, and the files its uses are in.
+Done when every key in `legacy` has a count, zeros included, and the files it occurs in.
 
 ## 6. Report
 
@@ -72,7 +72,7 @@ Tell the user, under these headings:
 - **Lint setup**: the items in place, and each gap from step 3 with the change that closes it.
 - **Lint report**: the step 4 groups, each rule with its total, and under it each file with its count and the classes or tags reported. Mark it as read from a stale manifest when step 2 found one.
 - **Legacy classes**: each key with its count and files, zeros included, with the dead CSS for each zero.
-- **Next steps**, in this order: close the setup gaps and regenerate, so the next lint is complete; delete the zero-use legacy entries and their dead CSS; apply the `legacy-class` fixes with the lint script's `--fix`, which needs the rule on in the project's config, then by hand the message entries and the uses in files out of the lint's reach; then the raw utilities and unstyled headings, file by file.
+- **Next steps**, in this order: close the setup gaps and regenerate, so the next lint is complete; delete the legacy entries with no occurrences left and their dead CSS; apply the `legacy-class` fixes with the lint script's `--fix`, which needs the rule on in the project's config, then by hand the message entries and the occurrences in files out of the lint's reach; then the raw utilities and unstyled headings, file by file.
 - **Changes**: whether the audit changed anything, from the check above.
 
 Done when the report is sent.

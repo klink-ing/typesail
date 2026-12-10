@@ -6,7 +6,7 @@ import {
   keep,
   scale,
   type TypesailConfig,
-  type UseConfig,
+  type RoleConfig,
 } from "./config";
 import {
   generateCss,
@@ -16,10 +16,10 @@ import {
   TypesailError,
 } from "./generate";
 
-const body = (extra: Partial<UseConfig> = {}): UseConfig =>
-  ({ style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } }, ...extra }) as UseConfig;
-const cfg = (uses: Record<string, UseConfig>, rest: Partial<TypesailConfig> = {}) =>
-  defineConfig({ uses, ...rest });
+const body = (extra: Partial<RoleConfig> = {}): RoleConfig =>
+  ({ style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } }, ...extra }) as RoleConfig;
+const cfg = (roles: Record<string, RoleConfig>, rest: Partial<TypesailConfig> = {}) =>
+  defineConfig({ roles, ...rest });
 const byClass = (c: TypesailConfig) =>
   Object.fromEntries(resolveConfig(c).styles.map((s) => [s.className, s]));
 /** The body of one rule or utility in generated CSS. */
@@ -68,7 +68,7 @@ test("<strong> goes one step above heavier text, and an explicit lighter one fai
   assert.equal(mod["type-body-300-bold"]!.strongName, "xbold");
 });
 
-test("layers: snippets merge before a layer's own fields, sizes and weights override uses", () => {
+test("layers: snippets merge before a layer's own fields, sizes and weights override roles", () => {
   const s = byClass(
     cfg(
       {
@@ -142,7 +142,7 @@ test("a face's variation settings reach the style, the html default and <strong>
     rule(css, "  html"),
     /font-variation-settings: var\(--type-m-font-variation-settings, "wght" 400\);/,
   );
-  // A use's faces replace the global face of the same name.
+  // A role's faces replace the global face of the same name.
   const display = rule(css, "@utility type-display-300");
   assert.match(display, /font-weight: var\(--type-m-font-weight, 650\);/);
   assert.match(
@@ -384,12 +384,12 @@ test("h1–h6 get no global style; only a rich preset styles them, inside itself
     },
     mods: { caps: { textTransform: "uppercase" } },
   };
-  const uses = { body: body(), title: body() };
+  const roles = { body: body(), title: body() };
   const heading = /\bh[1-6]\b/;
-  assert.notMatch(generateCss(cfg(uses, rest)), heading);
+  assert.notMatch(generateCss(cfg(roles, rest)), heading);
   for (const scoping of ["compat", "off"] as const) {
     const css = generateCss(
-      cfg(uses, { ...rest, scoping, rich: { prose: { headings: { h1: "title-300" } } } }),
+      cfg(roles, { ...rest, scoping, rich: { prose: { headings: { h1: "title-300" } } } }),
     );
     const lines = css.split("\n").filter((l) => heading.test(l));
     assert.isNotEmpty(lines);
@@ -506,11 +506,11 @@ test("prefix.var can't be any of Tailwind v4's theme namespaces", () => {
 });
 
 test("scoping: compat excludes boundaries and other presets, native uses @scope, off does neither", () => {
-  const uses = { body: body(), title: body() };
+  const roles = { body: body(), title: body() };
   const rich = { prose: { headings: { h1: "title-300" as const } }, chat: {} };
-  const compat = generateCss(cfg(uses, { rich }));
-  const native = generateCss(cfg(uses, { rich, scoping: "native" }));
-  const off = generateCss(cfg(uses, { rich, scoping: "off" }));
+  const compat = generateCss(cfg(roles, { rich }));
+  const native = generateCss(cfg(roles, { rich, scoping: "native" }));
+  const off = generateCss(cfg(roles, { rich, scoping: "off" }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   assert.ok(
     compat.includes(
@@ -522,7 +522,7 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
       `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O}, .type-rich-prose ${O} .type-rich-prose ${O} *))`,
     ),
   );
-  const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 3 } }));
+  const deep = generateCss(cfg(roles, { rich, scoping: { mode: "compat", depth: 3 } }));
   const at = deep.indexOf(":where(.type-rich-prose) :where(h1)");
   assert.equal(deep.slice(at, deep.indexOf("{", at)).split(",\n").length, 4);
   assert.notMatch(compat, /@scope/);
@@ -532,7 +532,7 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
 });
 
 test("rich presets write their blocks under the preset's scoping, and no block values of their own", () => {
-  const uses = { body: body() };
+  const roles = { body: body() };
   const rich = {
     prose: {
       blocks: {
@@ -542,7 +542,7 @@ test("rich presets write their blocks under the preset's scoping, and no block v
     },
     chat: {},
   };
-  const compat = generateCss(cfg(uses, { rich }));
+  const compat = generateCss(cfg(roles, { rich }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   const at = compat.indexOf(
     `\n  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O}, .type-rich-prose ${O} *)),\n`,
@@ -562,21 +562,21 @@ test("rich presets write their blocks under the preset's scoping, and no block v
   // Blocks come after block spacing, which keeps its 1em default.
   assert.ok(compat.indexOf("margin-top: 1em;") < compat.indexOf("list-style: square;"));
 
-  const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 2 } }));
+  const deep = generateCss(cfg(roles, { rich, scoping: { mode: "compat", depth: 2 } }));
   const d = deep.indexOf(":where(.type-rich-prose) :where(ul)");
   assert.equal(deep.slice(d, deep.indexOf("{", d)).split(",\n").length, 3);
 
-  const native = generateCss(cfg(uses, { rich, scoping: "native" }));
+  const native = generateCss(cfg(roles, { rich, scoping: "native" }));
   assert.match(
     native,
     /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\) \{[^@]*\n {4}:where\(ul\) \{\n {6}list-style: square;/,
   );
-  const off = generateCss(cfg(uses, { rich, scoping: "off" }));
+  const off = generateCss(cfg(roles, { rich, scoping: "off" }));
   assert.match(off, /\n {2}\.type-rich-prose :where\(ul\) \{\n {4}list-style: square;/);
 
   // A block nests like any style block.
   const marker = generateCss(
-    cfg(uses, {
+    cfg(roles, {
       scoping: "off",
       rich: { prose: { blocks: { li: { "&::marker": { color: "red" }, paddingInlineStart: 0 } } } },
     }),
@@ -587,10 +587,10 @@ test("rich presets write their blocks under the preset's scoping, and no block v
   );
 
   // A fluid() size in a block uses the preset's range, as the preset's own size does.
-  const fluidBlocks = (preset: object, use: Partial<UseConfig> = {}) =>
+  const fluidBlocks = (preset: object, role: Partial<RoleConfig> = {}) =>
     generateCss(
       cfg(
-        { body: body(use) },
+        { body: body(role) },
         {
           scoping: "off",
           fluid: { default: { from: 20, to: 80 }, card: { from: 16, to: 36, unit: "cqi" } },
@@ -768,7 +768,7 @@ test("the manifest lists the rich-none boundary, and none under scoping: off", (
   assert.deepEqual(boundaries({ scoping: "off" }), []);
 });
 
-test("a node that sets nothing and a use without sizes fail", () => {
+test("a node that sets nothing and a role without sizes fail", () => {
   assert.throws(
     () => resolveConfig(cfg({ body: body() }, { mods: { caps: {} } })),
     /mods\.caps: sets nothing; give it properties or remove it/,
@@ -779,7 +779,7 @@ test("a node that sets nothing and a use without sizes fail", () => {
   );
   assert.throws(
     () => resolveConfig(cfg({ body: body(), title: body({ sizes: {} }) })),
-    /uses\.title: needs sizes; a use without them generates no classes/,
+    /roles\.title: needs sizes; a role without them generates no classes/,
   );
 });
 
@@ -788,13 +788,13 @@ test("the config types reject the keys generate rejects", () => {
   const configs = [
     () =>
       defineConfig({
-        uses: { body: sized },
+        roles: { body: sized },
         // @ts-expect-error a rich preset's weight comes from its base style
         rich: { chat: { face: "bold" } },
       }),
     () =>
       defineConfig({
-        uses: {
+        roles: {
           body: {
             ...sized,
             offers: ["bold"],
@@ -805,17 +805,17 @@ test("the config types reject the keys generate rejects", () => {
       }),
     () =>
       defineConfig({
-        uses: { body: sized },
+        roles: { body: sized },
         // @ts-expect-error a snippet has a layer's keys
         snippets: { s: { sizes: {} } },
       }),
     () =>
       defineConfig({
         // @ts-expect-error a size takes no offers
-        uses: { body: { ...sized, sizes: { 300: { offers: [], style: { fontSize: "1rem" } } } } },
+        roles: { body: { ...sized, sizes: { 300: { offers: [], style: { fontSize: "1rem" } } } } },
       }),
-    // @ts-expect-error a use takes no plain
-    () => defineConfig({ uses: { body: { ...sized, plain: true } } }),
+    // @ts-expect-error a role takes no plain
+    () => defineConfig({ roles: { body: { ...sized, plain: true } } }),
   ];
   for (const c of configs) assert.throws(() => resolveConfig(c()), /isn't an? [a-z ]+ key/);
 });
@@ -824,7 +824,7 @@ test("a node that mixes config keys with bare CSS fails to type-check and to gen
   const sized = { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } };
   const mixedSize = () =>
     defineConfig({
-      uses: {
+      roles: {
         body: {
           ...sized,
           // @ts-expect-error a size is config keys with CSS in `style`, or bare CSS
@@ -834,13 +834,13 @@ test("a node that mixes config keys with bare CSS fails to type-check and to gen
     });
   const mixedElement = () =>
     defineConfig({
-      uses: { body: sized },
+      roles: { body: sized },
       // @ts-expect-error an element is config keys with CSS in `style`, or bare CSS
       elements: { strong: { face: "bold", color: "red" } },
     });
   assert.throws(
     () => resolveConfig(mixedSize()),
-    /uses\.body\.sizes\.300: mixes config keys \(extends\) with CSS \(fontSize\)/,
+    /roles\.body\.sizes\.300: mixes config keys \(extends\) with CSS \(fontSize\)/,
   );
   assert.throws(
     () => resolveConfig(mixedElement()),
@@ -860,9 +860,9 @@ test("an element or mod can't extend a snippet that carries elements or mods", (
     mods: { caps: { textTransform: "uppercase", letterSpacing: "0.05em" } },
   };
   const fails =
-    (uses: Record<string, UseConfig>, rest: Partial<TypesailConfig> = {}) =>
+    (roles: Record<string, RoleConfig>, rest: Partial<TypesailConfig> = {}) =>
     () =>
-      resolveConfig(cfg(uses, { ...top, ...rest }));
+      resolveConfig(cfg(roles, { ...top, ...rest }));
   assert.throws(
     fails(
       { body: body() },
@@ -876,11 +876,11 @@ test("an element or mod can't extend a snippet that carries elements or mods", (
   );
   assert.throws(
     fails({ body: body({ elements: { link: { extends: ["loud"] } } }) }),
-    /uses\.body\.elements\.link: snippet "loud" carries elements or mods/,
+    /roles\.body\.elements\.link: snippet "loud" carries elements or mods/,
   );
   assert.throws(
     fails({ body: body({ mods: { caps: { extends: ["linked"] } } }) }),
-    /uses\.body\.mods\.caps: snippet "linked" carries elements or mods/,
+    /roles\.body\.mods\.caps: snippet "linked" carries elements or mods/,
   );
   // A snippet of plain CSS styles one, and a layer extends either kind.
   const css = generateCss(
@@ -900,16 +900,16 @@ test("an element or mod override that sets nothing fails at every layer", () => 
     mods: { caps: { textTransform: "uppercase" } },
   };
   const fails =
-    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    (roles: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
     () =>
-      resolveConfig(cfg(uses as never, { ...top, ...rest } as never));
+      resolveConfig(cfg(roles as never, { ...top, ...rest } as never));
   assert.throws(
     fails({ body: body({ elements: { code: {} } }) }),
-    /uses\.body\.elements\.code: sets nothing; give it properties or remove it/,
+    /roles\.body\.elements\.code: sets nothing; give it properties or remove it/,
   );
   assert.throws(
     fails({ body: body({ sizes: { 300: { style: { fontSize: "1rem" }, mods: { caps: {} } } } }) }),
-    /uses\.body\.sizes\.300\.mods\.caps: sets nothing/,
+    /roles\.body\.sizes\.300\.mods\.caps: sets nothing/,
   );
   assert.throws(
     fails({
@@ -918,7 +918,7 @@ test("an element or mod override that sets nothing fails at every layer", () => 
         sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { mods: { caps: {} } } } } },
       }),
     }),
-    /uses\.body\.sizes\.300\.weights\.bold\.mods\.caps: sets nothing/,
+    /roles\.body\.sizes\.300\.weights\.bold\.mods\.caps: sets nothing/,
   );
   assert.throws(
     fails({ body: body() }, { snippets: { s: { elements: { code: { style: {} } } } } }),
@@ -967,9 +967,9 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
   assert.match(css, /@utility type-mod-strong \{/);
   assert.notMatch(css, /\n {2}b,\n {2}strong \{/);
   const fails =
-    (rest: Partial<TypesailConfig>, uses = { body: body() }) =>
+    (rest: Partial<TypesailConfig>, roles = { body: body() }) =>
     () =>
-      resolveConfig(cfg(uses, rest));
+      resolveConfig(cfg(roles, rest));
   assert.throws(
     fails({ elements: { kbd: { borderBottomWidth: "2px" } } }),
     /elements\.kbd: needs tags, the selectors it styles; a class-only mod goes in mods/,
@@ -1031,7 +1031,7 @@ test("unknown top-level keys fail instead of being ignored", () => {
   );
 });
 
-test("typography.md lists the global element and mod values before the uses", () => {
+test("typography.md lists the global element and mod values before the roles", () => {
   const md = generateMarkdown(
     cfg({ body: body(), label: body() }, { mods: { caps: { letterSpacing: "0.05em" } } }),
   );
@@ -1040,7 +1040,7 @@ test("typography.md lists the global element and mod values before the uses", ()
   assert.include(md, "\n- `type-mod-caps`: letter-spacing `0.05em`\n");
 });
 
-test("typography.md names the use, size, weight or snippet behind each difference", () => {
+test("typography.md names the role, size, weight or snippet behind each difference", () => {
   const md = generateMarkdown(
     cfg(
       {
@@ -1070,13 +1070,13 @@ test("typography.md names the use, size, weight or snippet behind each differenc
   const diffs = title.split("\n").filter((l) => l.startsWith("- "));
   assert.deepEqual(diffs, [
     "- `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display` (`type-title-100`, `type-title-100-bold`)",
-    "- `type-mod-caps` letter-spacing `0.12em`, set by `uses.title.sizes.200` (`type-title-200`, `type-title-200-bold`)",
-    "- `type-mod-quiet` color `gray`, set by `uses.title` (`type-title-100`, `type-title-100-bold`, `type-title-200`)",
-    "- `type-mod-quiet` color `black`, set by `uses.title.sizes.200.weights.bold` (`type-title-200-bold`)",
+    "- `type-mod-caps` letter-spacing `0.12em`, set by `roles.title.sizes.200` (`type-title-200`, `type-title-200-bold`)",
+    "- `type-mod-quiet` color `gray`, set by `roles.title` (`type-title-100`, `type-title-100-bold`, `type-title-200`)",
+    "- `type-mod-quiet` color `black`, set by `roles.title.sizes.200.weights.bold` (`type-title-200-bold`)",
   ]);
 });
 
-test("typography.md lists a use's <strong> face only where it applies, not where strong steps up", () => {
+test("typography.md lists a role's <strong> face only where it applies, not where strong steps up", () => {
   const md = generateMarkdown(
     cfg(
       {
@@ -1096,8 +1096,8 @@ test("typography.md lists a use's <strong> face only where it applies, not where
   );
   const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
   assert.deepEqual(diffs, [
-    "- `strong` face `medium`, set by `uses.body` (`type-body-300`)",
-    "- `em` face `semibold`, set by `uses.body`",
+    "- `strong` face `medium`, set by `roles.body` (`type-body-300`)",
+    "- `em` face `semibold`, set by `roles.body`",
   ]);
 });
 
@@ -1122,11 +1122,11 @@ test("typography.md shows values as configured, and the snippet an element exten
   const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
   assert.deepEqual(diffs, [
     "- `small` font-size `calc(var(--type-base, 1em) * 0.7)`, set by `snippets.tiny`",
-    "- `type-mod-quiet` color `keep`, set by `uses.body`",
+    "- `type-mod-quiet` color `keep`, set by `roles.body`",
   ]);
 });
 
-test("typography.md lists a value a use renders differently through its fluid range or faces", () => {
+test("typography.md lists a value a role renders differently through its fluid range or faces", () => {
   const md = generateMarkdown(
     cfg(
       {
@@ -1149,8 +1149,8 @@ test("typography.md lists a value a use renders differently through its fluid ra
   const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
   // <strong> is left out: its column in the table gives its face and weight per class.
   assert.deepEqual(diffs, [
-    "- `small` font-size `fluid(0.7, 0.8)` over range `card`, set by `uses.stat.fluid`",
-    "- `em` face `semibold` (650, family `Display`), set by `uses.stat.faces.semibold`",
+    "- `small` font-size `fluid(0.7, 0.8)` over range `card`, set by `roles.stat.fluid`",
+    "- `em` face `semibold` (650, family `Display`), set by `roles.stat.faces.semibold`",
   ]);
   assert.include(md, "| bold (750) |");
 });
@@ -1172,7 +1172,7 @@ test("typography.md lists the element and mod values each rich preset changes fr
     ),
   );
   const rich = md.slice(md.indexOf("## Rich text")).split("\n");
-  // The base style's own difference, quiet's silver, is listed under its use, not again here.
+  // The base style's own difference, quiet's silver, is listed under its role, not again here.
   assert.deepEqual(
     rich.filter((l) => l.startsWith("Elements and mods") || l.startsWith("- ")),
     [
@@ -1210,9 +1210,9 @@ test("fluid ranges are checked where they're defined, even when no size uses the
 
 test("each node kind takes only its own instruction keys", () => {
   const fails =
-    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    (roles: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
     () =>
-      resolveConfig(cfg(uses as never, rest as never));
+      resolveConfig(cfg(roles as never, rest as never));
   const snippet = (s: Record<string, unknown>) =>
     fails({ body: body({ extends: ["s"] }) }, { snippets: { s } });
   assert.throws(
@@ -1231,11 +1231,11 @@ test("each node kind takes only its own instruction keys", () => {
     fails({
       body: body({ sizes: { 300: { offers: ["bold"], style: { fontSize: "1rem" } } } } as never),
     }),
-    /uses\.body\.sizes\.300: "offers" isn't a size key; a size takes extends, face, faces, fluid, elements, mods, style, weights/,
+    /roles\.body\.sizes\.300: "offers" isn't a size key; a size takes extends, face, faces, fluid, elements, mods, style, weights/,
   );
   assert.throws(
     fails({ body: body({ plain: true } as never) }),
-    /uses\.body: "plain" isn't a use key; a use takes .*, purpose, offers, sizes/,
+    /roles\.body: "plain" isn't a role key; a role takes .*, purpose, offers, sizes/,
   );
   assert.throws(
     fails({
@@ -1244,7 +1244,7 @@ test("each node kind takes only its own instruction keys", () => {
         sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { face: "bold" } } } },
       } as never),
     }),
-    /uses\.body\.sizes\.300\.weights\.bold: "face" isn't a weight key; a weight's face is its name/,
+    /roles\.body\.sizes\.300\.weights\.bold: "face" isn't a weight key; a weight's face is its name/,
   );
   assert.throws(
     fails({ body: body() }, { rich: { chat: { face: "bold" } } }),
@@ -1257,10 +1257,13 @@ test("each node kind takes only its own instruction keys", () => {
   // blocks belong to rich presets only.
   const blocks = { ul: { listStyleType: "disc" } };
   assert.throws(snippet({ blocks }), /snippets\.s: "blocks" isn't a snippet key/);
-  assert.throws(fails({ body: body({ blocks } as never) }), /uses\.body: "blocks" isn't a use key/);
+  assert.throws(
+    fails({ body: body({ blocks } as never) }),
+    /roles\.body: "blocks" isn't a role key/,
+  );
   assert.throws(
     fails({ body: body({ sizes: { 300: { blocks, style: { fontSize: "1rem" } } } } as never) }),
-    /uses\.body\.sizes\.300: "blocks" isn't a size key/,
+    /roles\.body\.sizes\.300: "blocks" isn't a size key/,
   );
   // Element and mod values take only extends, face and style.
   assert.throws(
@@ -1268,7 +1271,7 @@ test("each node kind takes only its own instruction keys", () => {
       { body: body({ elements: { code: { fluid: "card", style: { color: "red" } } } } as never) },
       { elements: { code: { color: "blue" } } },
     ),
-    /uses\.body\.elements\.code: "fluid" isn't an element override key; an element override takes extends, face, style/,
+    /roles\.body\.elements\.code: "fluid" isn't an element override key; an element override takes extends, face, style/,
   );
   assert.throws(
     fails({ body: body() }, { mods: { caps: { faces: {}, style: { color: "red" } } } }),

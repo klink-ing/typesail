@@ -153,7 +153,7 @@ export default defineConfig({
     caption: { message: "use type-label-100, or type-body-100 for sentences" },
   },
 
-  uses: {
+  roles: {
     body: {
       purpose: "UI text: controls, lists, table cells.",
       extends: ["sans"],
