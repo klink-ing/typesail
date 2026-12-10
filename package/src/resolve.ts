@@ -693,7 +693,8 @@ class Resolver {
         let value: string;
         if (info.hasFace && !v.sel && FACE_PROPS.includes(v.camel)) {
           if (!pf) value = "initial";
-          else if (v.prop === "font-family") value = pf.family ?? family;
+          // A face without a family leaves it to the text around it: <code>'s, inside code.
+          else if (v.prop === "font-family") value = pf.family ?? "initial";
           else if (v.prop === "font-weight") value = String(pf.weight);
           else value = pf.variation ?? "normal";
         } else {

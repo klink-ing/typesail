@@ -528,12 +528,17 @@ export function mergeConfig(cfg: TypesailConfig, m = resolveConfig(cfg)) {
     "typesail-rich": man.rich,
   };
   const conflictingClassGroups: Record<string, string[]> = { "typesail-style": STYLE_CONFLICTS };
-  for (const mod of man.mods) {
-    const id = `typesail-${mod.class}`;
-    classGroups[id] = [mod.class];
-    const groups = new Set(
-      mod.properties.filter((p) => !p.startsWith("&")).flatMap((p) => PROP_GROUPS[p] ?? []),
-    );
+  for (const mod of m.mods) {
+    const cls = modClass(m.n, mod);
+    const id = `typesail-${cls}`;
+    classGroups[id] = [cls];
+    // A property the mod keeps in every style, such as the family of a face without one,
+    // never takes effect, so it removes nothing.
+    const props = m.parts
+      .get(mod)!
+      .vars.filter((v) => !v.sel && m.rootVars.get(`${mod}-${v.slug}`) !== "initial")
+      .map((v) => v.prop);
+    const groups = new Set(props.flatMap((p) => PROP_GROUPS[p] ?? []));
     if (groups.size) conflictingClassGroups[id] = [...groups];
   }
   return { extend: { classGroups, conflictingClassGroups } };
