@@ -629,7 +629,7 @@ Inside those, the lint reads string literals, the fixed text of template literal
 
 When `tailwind.reset` removed the utility, the message adds: "tailwind.reset removed it, so it does nothing here."
 
-The lint knows which classes set which properties from the [manifest](#generated-files). So `text-sm` is a size, `text-red-500` is a color, and, with `tailwind.css`, a custom `font-display` is a family. It reads arbitrary values as Tailwind does: `text-[13px]` is a size, `text-[13px]/6` a size and a line height, `text-[#333]`, `text-(--brand)` and `text-[0]` are colors, `font-[650]` and `font-(--w)` are weights, and `font-[Inter]` is a family.
+The lint knows which classes set which properties from the [manifest](#generated-files). So `text-sm` is a size, `text-red-500` is a color, and, with `tailwind.css`, a custom `font-display` is a family. It reads arbitrary values as Tailwind does: `text-[13px]` is a size, `text-[13px]/6` a size and a line height, `text-[#333]`, `text-(--brand)` and `text-[0]` are colors, `font-[650]` and `font-(--w)` are weights, and `font-[Inter]` is a family. A modifier counts only where Tailwind takes one: `text-sm/tight` sets a line height too, while `font-bold/50` and `text-sm/foo`, with no `--leading-foo` in the theme, write no CSS and aren't flagged.
 
 The `allow` option takes exact class names, or groups: `size`, `leading`, `tracking`, `weight` (font weight and variation settings), `family`, `style` (font style, such as `italic`), `transform`, and `decoration` (the decoration utilities):
 

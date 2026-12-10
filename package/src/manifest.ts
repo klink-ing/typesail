@@ -40,6 +40,11 @@ export interface Manifest {
   tailwind?: {
     classes: Record<string, string[]>;
     removed: string[];
+    /**
+     * The theme's `--leading-*` names, for `text-sm/<name>`. Missing from manifests written
+     * before typesail recorded them; the lint then takes any name.
+     */
+    leading?: string[];
     /** Content hashes of the Tailwind files read, keyed by path relative to the manifest. */
     files: Record<string, string>;
   };

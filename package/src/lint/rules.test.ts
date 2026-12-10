@@ -151,6 +151,8 @@ describe("no-raw-type-utilities", () => {
       { code: `const label = "text-sm";` },
       { code: `const x = { title: "font-bold" };` },
       { code: `<p className="text-sm font-bold" />`, options: [{ allow: ["size", "font-bold"] }] },
+      // Modifiers Tailwind writes no CSS for: on a weight, and a leading the theme lacks.
+      { code: `<p className="font-bold/50 leading-6/2 text-[13px]/foo" />` },
       // Nothing in this manifest sets decoration, so decoration utilities are free.
       { code: `<p className="underline decoration-2" />`, manifest: plain },
       // cva: variant names and defaultVariants aren't classes.

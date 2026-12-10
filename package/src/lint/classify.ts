@@ -147,11 +147,15 @@ const isMultiplier = (v: string) =>
 /** The size types `text-[type:…]` takes; any other hint reads as a color. */
 const SIZE_HINTS = new Set(["size", "length", "percentage", "absolute-size", "relative-size"]);
 
-/** Whether `text-[size]/mod` resolves a line height for its modifier. */
-function leadingModifier(mod: string): boolean {
+/**
+ * Whether a text size's modifier resolves a line height: an arbitrary value, a spacing
+ * multiple, `none`, or the name of a `--leading-*` theme value. Without the theme's names
+ * (`leading`, from a manifest written before they were recorded), any name counts.
+ */
+function leadingModifier(mod: string, leading: ReadonlySet<string> | undefined): boolean {
   if (/^\[.+\]$/.test(mod) || /^\(.+\)$/.test(mod)) return true;
-  // A name is a `--leading-*` theme value the lint can't see, so it counts.
-  return NUMBER.test(mod) ? isMultiplier(mod) : true;
+  if (NUMBER.test(mod)) return isMultiplier(mod);
+  return mod === "none" || !leading || leading.has(mod);
 }
 
 /**
@@ -159,7 +163,11 @@ function leadingModifier(mod: string): boolean {
  * can't name. A copy of Tailwind 4.3's rules, checked against it in `classify.test.ts`:
  * `text-*` is a color unless the value is a size, `font-*` a family only for a family name.
  */
-function infer(base: string, mod: string | undefined): string[] | undefined {
+function infer(
+  base: string,
+  mod: string | undefined,
+  leading: ReadonlySet<string> | undefined,
+): string[] | undefined {
   const m = /^(-?)(text|font|leading|tracking|decoration|underline-offset)-(.+)$/.exec(base);
   if (!m) return undefined;
   const [, , root, raw] = m as unknown as [string, string, string, string];
@@ -200,7 +208,7 @@ function infer(base: string, mod: string | undefined): string[] | undefined {
           (isLength(value) || isPercent(value) || SIZE_KEYWORDS.has(value));
       if (!size) return undefined;
       if (mod === undefined) return ["font-size"];
-      return leadingModifier(mod) ? ["font-size", "line-height"] : undefined;
+      return leadingModifier(mod, leading) ? ["font-size", "line-height"] : undefined;
     }
     case "font": {
       const family = hint
@@ -219,19 +227,42 @@ function infer(base: string, mod: string | undefined): string[] | undefined {
   return undefined;
 }
 
-/** The lint properties a utility sets, in declaration order, or undefined for none. */
-export function classify(base: string, table: Record<string, string[]>): string[] | undefined {
+/**
+ * A named class from the table with a modifier. As in Tailwind, only text sizes (a line
+ * height) and colors (an opacity) take one; on anything else the class writes no CSS.
+ */
+function modified(
+  stem: string,
+  props: string[],
+  mod: string,
+  leading: ReadonlySet<string> | undefined,
+): string[] | undefined {
+  if (stem.startsWith("text-") && props.includes("font-size")) {
+    return leadingModifier(mod, leading) ? ["font-size", "line-height"] : undefined;
+  }
+  if (props.length === 1 && props[0] === "text-decoration-color") return props;
+  return undefined;
+}
+
+/**
+ * The lint properties a utility sets, in declaration order, or undefined for none.
+ * `table` is the manifest's named classes; `leading` its theme's `--leading-*` names.
+ */
+export function classify(
+  base: string,
+  table: Record<string, string[]>,
+  leading?: ReadonlySet<string>,
+): string[] | undefined {
   const hit = table[base];
   if (hit) return hit;
   const slash = modifierAt(base);
-  if (slash > 0) {
-    const bare = table[base.slice(0, slash)];
-    if (bare) return bare;
-  }
   const stem = slash > 0 ? base.slice(0, slash) : base;
+  const mod = slash > 0 ? base.slice(slash + 1) : undefined;
+  const bare = mod === undefined ? undefined : table[stem];
+  if (bare) return modified(stem, bare, mod!, leading);
   const prop = /^\[([a-z-]+):.+\]$/.exec(stem)?.[1];
   if (prop) return LINT_PROPS.has(prop) ? [prop] : undefined;
-  return infer(stem, slash > 0 ? base.slice(slash + 1) : undefined);
+  return infer(stem, mod, leading);
 }
 
 /** The `allow` group of a property. */

@@ -50,6 +50,8 @@ test("without an entry: Tailwind's default theme, and what the reset removes", a
   assert.notInclude(tw.removed, "italic");
   assert.notInclude(tw.removed, "tracking-wide");
   assert.equal(tw.importsTypesail, true);
+  // The theme's leading names, for text-sm/<name>.
+  assert.deepEqual(tw.leading, ["tight", "snug", "normal", "relaxed", "loose"]);
   const files = Object.keys(tw.files);
   assert.ok(files.some((f) => f.endsWith("tailwindcss/index.css")));
   assert.ok(files.some((f) => f.endsWith("tailwindcss/package.json")));
@@ -62,6 +64,7 @@ test("with an entry: the project's own theme and utilities, and every file it re
     [
       '@import "tailwindcss";',
       '@import "./fonts.css";',
+      "@theme { --leading-*: initial; --leading-cozy: 1.4; }",
       "@utility text-trim-cap { text-box-trim: trim-both; }",
     ].join("\n"),
   );
@@ -72,6 +75,7 @@ test("with an entry: the project's own theme and utilities, and every file it re
     relTo: dir,
   });
   assert.deepEqual(tw.classes["font-heading"], ["font-family"]);
+  assert.deepEqual(tw.leading, ["cozy"]);
   // A custom text-* utility that sets none of the type properties.
   assert.equal(tw.classes["text-trim-cap"], undefined);
   assert.equal(tw.importsTypesail, false);

@@ -40,6 +40,8 @@ export interface State {
   boundaries: Set<string>;
   removed: Set<string>;
   table: Record<string, string[]>;
+  /** The theme's `--leading-*` names, when the manifest records them. */
+  leading: Set<string> | undefined;
   /** By property: the tags and classes (`<em>`, `type-mod-em`) of elements and mods that set it. */
   setters: Map<string, string[]>;
   /** By tag or class from `setters`: every type property it sets. */
@@ -147,6 +149,7 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
     boundaries: new Set(manifest.boundaries),
     removed: new Set(manifest.tailwind?.removed ?? []),
     table: manifest.tailwind?.classes ?? {},
+    leading: manifest.tailwind?.leading && new Set(manifest.tailwind.leading),
     setters,
     setterProps,
     ownsDecoration: [...setters.keys()].some(
