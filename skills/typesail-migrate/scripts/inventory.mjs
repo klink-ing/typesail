@@ -124,7 +124,11 @@ for (const file of files) {
 // v3 builds every class it resolves in one run, so it gets them all first.
 await tw.prepare([
   ...new Set([
-    ...out.flatMap((o) => [...(o.combos ?? []).flat(), ...(o.optional ?? [])]),
+    ...out.flatMap((o) => [
+      ...(o.always ?? []),
+      ...(o.optional ?? []),
+      ...(o.groups ?? []).flatMap((g) => g.options.flatMap((opt) => opt.classes)),
+    ]),
     ...loose.map((l) => l.candidate),
   ]),
 ]);
@@ -182,26 +186,59 @@ for (const { candidate: _candidate, classes, ...site } of looseSites.values()) {
   print({
     ...site,
     classes,
-    typeCombos: [{ classes, other: [], resolved: tw.resolveCombo(classes).resolved }],
+    typeCombos: [{ classes, resolved: tw.resolveCombo(classes).resolved }],
   });
 }
+/** More combinations than this at one site, and each variant's options get rows of their own. */
+const MAX_COMBINATIONS = 24;
 const cache = new Map();
 for (const o of out) {
   if (o.type !== "occurrence") {
     print(o);
     continue;
   }
+  const typed = (classes) => classes.filter((cls) => info(cls));
+  // Each group's options by the type classes they add: options that add the same ones are one option.
+  const groups = o.groups.map((g) => {
+    const byClasses = new Map();
+    for (const opt of g.options) {
+      const classes = typed(opt.classes);
+      const e = byClasses.get(classes.join(" ")) ?? { keys: [], classes };
+      e.keys.push(opt.key);
+      byClasses.set(classes.join(" "), e);
+    }
+    return { via: g.via, options: [...byClasses.values()] };
+  });
+  // Each combination is the always classes and one option of each group. With too many, each group's
+  // options go with the always classes alone, and the tally says so under Not read.
+  const count = groups.reduce((n, g) => n * g.options.length, 1);
+  const picks =
+    count <= MAX_COMBINATIONS
+      ? groups.reduce(
+          (acc, g) => acc.flatMap((p) => g.options.map((opt) => [...p, [g, opt]])),
+          [[]],
+        )
+      : groups
+          .filter((g) => g.options.length > 1)
+          .flatMap((g) => g.options.map((opt) => [[g, opt]]));
+  if (count > MAX_COMBINATIONS) {
+    o.unlisted = { groups: groups.filter((g) => g.options.length > 1).map((g) => g.via), count };
+  }
   o.typeCombos = [];
-  for (const c of o.combos) {
-    const typed = c.filter((cls) => info(cls));
-    if (!typed.length) continue;
-    const key = typed.join(" ");
-    if (!cache.has(key)) cache.set(key, tw.resolveCombo(typed).resolved);
-    printRich(typed);
+  for (const p of picks) {
+    const classes = [...new Set([...typed(o.always), ...p.flatMap(([, opt]) => opt.classes)])];
+    if (!classes.length) continue;
+    const key = classes.join(" ");
+    if (!cache.has(key)) cache.set(key, tw.resolveCombo(classes).resolved);
+    printRich(classes);
+    // The options that pick it, from the groups with more than one.
+    const options = p
+      .filter(([g]) => g.options.length > 1)
+      .map(([g, opt]) => ({ via: g.via, keys: opt.keys }));
     o.typeCombos.push({
-      classes: typed,
-      other: c.filter((x) => !typed.includes(x)),
+      classes,
       resolved: cache.get(key),
+      ...(options.length ? { options } : {}),
     });
   }
   o.optionalType = o.optional.filter((cls) => info(cls));
@@ -211,10 +248,9 @@ for (const o of out) {
       const classes = [...new Set([...c.classes, ...o.optionalType])];
       const key = classes.join(" ");
       if (!cache.has(key)) cache.set(key, tw.resolveCombo(classes).resolved);
-      o.typeCombos.push({ classes, other: c.other, resolved: cache.get(key), optional: true });
+      o.typeCombos.push({ ...c, classes, resolved: cache.get(key), optional: true });
     }
   }
-  delete o.combos;
   // A site with only dynamic parts stays, so its parts can be traced (tally.mjs links imported constants).
   if (o.typeCombos.length || o.optionalType.length || o.dynamic.length) print(o);
 }
@@ -473,16 +509,6 @@ function scanJs(src, rel, lineOf, spans, file) {
     for (let p = n.parent; p; p = p.parent) if (p.type === "JSXAttribute") return true;
     return false;
   };
-  // Combinations: the always classes plus one option from each group (capped), with optional ones listed apart.
-  const combos = (r) => {
-    let acc = [r.always];
-    for (const g of r.groups) {
-      const next = [];
-      for (const c of acc) for (const o of g.options) next.push([...c, ...o.classes]);
-      acc = next.length > 24 ? acc : next;
-    }
-    return acc.map((c) => [...new Set(c)]);
-  };
   const record = (kind, n, r, extra) => {
     if (!r.always.length && !r.optional.length && !r.groups.length && !r.dynamic.length) return;
     out.push({
@@ -496,7 +522,6 @@ function scanJs(src, rel, lineOf, spans, file) {
       groups: r.groups,
       dynamic: r.dynamic,
       follows: [...new Set(r.follows)],
-      combos: combos(r),
     });
   };
 
@@ -670,7 +695,6 @@ function scanMarkup(src, rel, lineOf, spans) {
         optional: [],
         groups: [],
         dynamic: [],
-        combos: [always],
       });
     }
   }

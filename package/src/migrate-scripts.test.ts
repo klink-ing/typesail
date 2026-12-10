@@ -948,6 +948,54 @@ describe("a project with a type system of its own", () => {
   });
 });
 
+const optionFiles: Record<string, string> = {
+  "src/app.css": `@import "tailwindcss";\n`,
+  "src/Big.tsx": `import { cva } from "class-variance-authority";
+
+const big = cva("", {
+  variants: {
+    size: { a: "text-xs", b: "text-sm", c: "text-base", d: "text-lg" },
+    weight: { a: "font-light", b: "font-normal", c: "font-medium", d: "font-bold" },
+    track: { a: "tracking-tight", b: "tracking-normal", c: "tracking-wide" },
+  },
+});
+
+export function Big(props: { size?: "a"; weight?: "a"; track?: "a" }) {
+  return <p className={big(props)}>Big</p>;
+}
+`,
+};
+
+describe("a component's options", () => {
+  let opt: Fixture;
+  beforeAll(() => {
+    opt = fixtureProject(optionFiles);
+  }, 60_000);
+
+  test("a cva with too many combinations to list gives each variant's options rows of their own, and says so under Not read", () => {
+    const listed = new Set(opt.tally.combinations.flatMap((c) => c.classes));
+    for (const cls of [
+      "text-xs",
+      "text-sm",
+      "text-base",
+      "text-lg",
+      "font-light",
+      "font-normal",
+      "font-medium",
+      "font-bold",
+      "tracking-tight",
+      "tracking-normal",
+      "tracking-wide",
+    ])
+      assert.isTrue(listed.has(cls), cls);
+    const notRead = sectionOf(opt.draft, "### Not read");
+    assert.match(
+      notRead,
+      /^- src\/Big\.tsx:\d+ `<p>` Big: `big\.size × big\.weight × big\.track`, 100 combinations/m,
+    );
+  });
+});
+
 describe("Tailwind v3", () => {
   // The markup above, with v3's directives, @layer rules for @utility, and the theme and plugin in
   // tailwind.config.js. A file outside the config's content globs isn't read.

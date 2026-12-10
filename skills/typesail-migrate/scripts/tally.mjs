@@ -47,13 +47,19 @@ export function tally(records) {
   // Every site, with the combinations it can produce: its own, or a linked constant's.
   const uses = []; // { site, classes } for counting theme and class uses
   for (const o of occurrences) {
-    const several = o.typeCombos.filter((c) => !c.optional).length > 1;
+    if (o.unlisted) {
+      unread.push({
+        ...siteOf(o),
+        what: o.unlisted.groups.join(" × "),
+        note: `${o.unlisted.count} combinations, so each variant's options have rows of their own: read the callers for the combinations they use`,
+      });
+    }
     // Optional classes that set no type property, such as `dirty && "text-amber-600"`, go with the site.
     const also = (o.optionalType ?? []).filter((cls) => !infos.get(cls)?.setsType);
     for (const c of o.typeCombos) {
       const site = siteOf(o, {
         ...(o.definition ? { name: o.name } : {}),
-        ...(several ? { option: true } : {}),
+        ...(c.options ? { option: true } : {}),
         ...(c.optional ? { optional: true } : also.length ? { also } : {}),
       });
       add(c, site, o.definition);
