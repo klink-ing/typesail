@@ -325,7 +325,7 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
   assert.match(css, /:where\(\[class\*="ts-x-"\]\)/);
   assert.match(
     css,
-    /:where\(\.ts-prose-article\) :where\(ul\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
+    /:where\(\.ts-prose-article\) :where\(p, [^)]*\) \+ :where\(\*\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
   );
   assert.notMatch(css, /--type-|\btype-/);
   // Variables follow the type prefix unless prefix.var says otherwise.
@@ -366,6 +366,108 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
   assert.match(native, /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\)/);
   assert.match(off, /\.type-rich-prose :where\(h1\) \{/);
   assert.notMatch(off.slice(off.indexOf(".type-rich-prose {")), /rich-none|@scope|:not\(/);
+});
+
+test("rich presets write their blocks under the preset's scoping, and no block values of their own", () => {
+  const uses = { body: body() };
+  const rich = {
+    prose: {
+      blocks: {
+        ul: { listStyle: "square", paddingInlineStart: "2em" },
+        "dl dt": { fontStyle: "italic" },
+      },
+    },
+    chat: {},
+  };
+  const compat = generateCss(cfg(uses, { rich }));
+  const O = ":is(.type-rich-none, .type-rich-chat)";
+  const at = compat.indexOf(
+    `\n  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} *)),\n`,
+  );
+  assert.ok(at >= 0, "no compat ul rule");
+  const ul = compat.slice(at, compat.indexOf("\n  }", at) + 4);
+  assert.ok(
+    ul.includes(
+      `:where(.type-rich-prose ${O} .type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} .type-rich-prose ${O} *))`,
+    ),
+  );
+  assert.match(ul, /\{\n {4}list-style: square;\n {4}padding-inline-start: 2em;\n {2}\}/);
+  assert.match(
+    compat,
+    /:where\(\.type-rich-prose\) :where\(dl dt\):not\([^{]*\{\n {4}font-style: italic;/,
+  );
+  // Blocks come after block spacing, which keeps its 1em default.
+  assert.ok(compat.indexOf("margin-top: 1em;") < compat.indexOf("list-style: square;"));
+
+  const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 2 } }));
+  const d = deep.indexOf(":where(.type-rich-prose) :where(ul)");
+  assert.equal(deep.slice(d, deep.indexOf("{", d)).split(",\n").length, 3);
+
+  const native = generateCss(cfg(uses, { rich, scoping: "native" }));
+  assert.match(
+    native,
+    /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\) \{[^@]*\n {4}:where\(ul\) \{\n {6}list-style: square;/,
+  );
+  const off = generateCss(cfg(uses, { rich, scoping: "off" }));
+  assert.match(off, /\n {2}\.type-rich-prose :where\(ul\) \{\n {4}list-style: square;/);
+
+  // A block nests like any style block.
+  const marker = generateCss(
+    cfg(uses, {
+      scoping: "off",
+      rich: { prose: { blocks: { li: { "&::marker": { color: "red" }, paddingInlineStart: 0 } } } },
+    }),
+  );
+  assert.match(
+    marker,
+    /\n {2}\.type-rich-prose :where\(li\) \{\n {4}padding-inline-start: 0;\n {4}&::marker \{\n {6}color: red;\n {4}\}\n {2}\}/,
+  );
+
+  // A fluid() size in a block uses the preset's range, as the preset's own size does.
+  const fluidBlocks = (preset: object, use: Partial<UseConfig> = {}) =>
+    generateCss(
+      cfg(
+        { body: body(use) },
+        {
+          scoping: "off",
+          fluid: { default: { from: 20, to: 80 }, card: { from: 16, to: 36, unit: "cqi" } },
+          rich: { prose: { ...preset, blocks: { blockquote: { fontSize: fluid(1, 1.25) } } } },
+        },
+      ),
+    );
+  assert.match(fluidBlocks({}), /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*vw/);
+  assert.match(
+    fluidBlocks({ fluid: "card" }),
+    /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*cqi/,
+  );
+  assert.match(
+    fluidBlocks({}, { fluid: "card" }),
+    /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*cqi/,
+  );
+
+  // chat has no blocks: typesail leaves its lists and quotes to the browser and preflight.
+  for (const css of [compat, native, off]) {
+    const start = css.search(/@scope \(\.type-rich-chat\)|\n {2}\.type-rich-chat \{/);
+    assert.ok(start >= 0, "no chat preset");
+    const chat = css.slice(start);
+    assert.notMatch(chat, /:where\((ul|ol|blockquote)\)|list-style|border-inline-start|opacity/);
+    assert.match(chat, /margin-top: 1em;/);
+  }
+});
+
+test("a preset's blocks fail on keep, a block that sets nothing, and a non-object", () => {
+  const fails = (blocks: unknown) => () =>
+    resolveConfig(cfg({ body: body() }, { rich: { prose: { blocks } as never } }));
+  assert.throws(
+    fails({ ul: { listStyle: keep } }),
+    /rich\.prose\.blocks\["ul"\]: `keep` is for elements and mods; leave the property out to keep the browser's style/,
+  );
+  assert.throws(
+    fails({ ul: { "&::marker": {} } }),
+    /rich\.prose\.blocks\["ul"\]: sets nothing; give it properties or remove it/,
+  );
+  assert.throws(fails("ul"), /rich\.prose\.blocks must be an object of selectors/);
+  assert.throws(fails({ ul: "disc" }), /rich\.prose\.blocks\["ul"\]: style must be an object/);
 });
 
 test("tailwind.reset emits the theme reset and refuses references into it", () => {
