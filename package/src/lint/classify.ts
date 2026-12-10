@@ -54,11 +54,38 @@ function modifierAt(base: string): number {
   return -1;
 }
 
-const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/;
-const LENGTH =
-  /^-?(?:\d+\.?\d*|\.\d+)(?:px|r?em|ex|r?ch|r?cap|r?ic|r?lh|[sdl]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc)$/;
-const MATH = /^(?:calc|min|max|clamp)\(/;
-const PERCENT = /^-?(?:\d+\.?\d*|\.\d+)%$/;
+// Tailwind's data types (`utils/infer-data-type.ts`), as far as these roots use them.
+const NUM = String.raw`[+-]?\d*\.?\d+(?:[eE][+-]?\d+)?`;
+const UNITS =
+  "cm|mm|Q|in|pc|pt|px|em|ex|ch|cap|ic|rem|rex|rch|rcap|ric|lh|rlh|vw|vh|vmin|vmax|vb|vi|" +
+  "svw|svh|svi|svb|svmin|svmax|lvw|lvh|lvi|lvb|lvmin|lvmax|dvw|dvh|dvi|dvb|dvmin|dvmax|" +
+  "cqw|cqh|cqi|cqb|cqmin|cqmax";
+const LENGTH = new RegExp(`^${NUM}(?:${UNITS})$`);
+const PERCENT = new RegExp(`^${NUM}%$`);
+const NUMBER = new RegExp(`^${NUM}$`);
+const MATH_FNS = [
+  "calc",
+  "min",
+  "max",
+  "clamp",
+  "mod",
+  "rem",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "pow",
+  "sqrt",
+  "hypot",
+  "log",
+  "exp",
+  "round",
+];
+/** Named colors are left out: none of them passes a size check. */
+const COLOR_FN = /^(?:rgba?|hsla?|hwb|color|(?:ok)?(?:lab|lch)|light-dark|color-mix|--alpha)\(/i;
 const SIZE_KEYWORDS = new Set([
   "xx-small",
   "x-small",
@@ -71,23 +98,80 @@ const SIZE_KEYWORDS = new Set([
   "larger",
   "smaller",
 ]);
-const isLength = (v: string) => LENGTH.test(v) || MATH.test(v) || v === "0";
-const isSize = (v: string) => isLength(v) || PERCENT.test(v) || SIZE_KEYWORDS.has(v);
+/** A math function anywhere in the value makes it a number, a length and a percentage. */
+const hasMath = (v: string) => v.includes("(") && MATH_FNS.some((f) => v.includes(`${f}(`));
+const isColor = (v: string) => v.startsWith("#") || COLOR_FN.test(v);
+const isLength = (v: string) => LENGTH.test(v) || /^--spacing\(/i.test(v) || hasMath(v);
+const isPercent = (v: string) => PERCENT.test(v) || hasMath(v);
+const isNumber = (v: string) => NUMBER.test(v) || hasMath(v);
+/** A family list: no name starts with a digit, and at least one isn't a variable. */
+function isFamily(v: string): boolean {
+  let names = 0;
+  for (const name of splitTop(v, ",")) {
+    if (/^\d/.test(name)) return false;
+    if (!name.startsWith("var(")) names++;
+  }
+  return names > 0;
+}
+
+/** Splits at `sep` outside brackets and quotes. */
+function splitTop(v: string, sep: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let from = 0;
+  for (let i = 0; i < v.length; i++) {
+    const c = v[i]!;
+    if (c === "\\") i++;
+    else if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c) && depth > 0) depth--;
+    else if (c === sep && depth === 0) {
+      out.push(v.slice(from, i));
+      from = i + 1;
+    }
+  }
+  out.push(v.slice(from));
+  return out;
+}
+
+/** Whole pixels: `underline-offset-3`, `decoration-3`. */
+const isWhole = (v: string) =>
+  Number.isInteger(Number(v)) && Number(v) >= 0 && String(Number(v)) === v;
+/** Spacing multipliers: `leading-13`, `text-[…]/6`. */
+const isMultiplier = (v: string) =>
+  Number(v) >= 0 && Number(v) % 0.25 === 0 && String(Number(v)) === v;
+
+/** The size types `text-[type:…]` takes; any other hint reads as a color. */
+const SIZE_HINTS = new Set(["size", "length", "percentage", "absolute-size", "relative-size"]);
+
+/** Whether `text-[size]/mod` resolves a line height for its modifier. */
+function leadingModifier(mod: string): boolean {
+  if (/^\[.+\]$/.test(mod) || /^\(.+\)$/.test(mod)) return true;
+  // A name is a `--leading-*` theme value the lint can't see, so it counts.
+  return NUMBER.test(mod) ? isMultiplier(mod) : true;
+}
 
 /**
  * Tailwind's reading of `text-[…]`, `font-(…)` and friends, for values its class list
- * can't name. Mirrors Tailwind 4.3: `text-*` is a color unless the value is a size,
- * `font-*` is a weight for numbers and variables and a family otherwise.
+ * can't name. A copy of Tailwind 4.3's rules, checked against it in `classify.test.ts`:
+ * `text-*` is a color unless the value is a size, `font-*` a family only for a family name.
  */
-function infer(base: string): string[] | undefined {
-  const m = /^-?(text|font|leading|tracking|decoration|underline-offset)-(.+)$/.exec(base);
+function infer(base: string, mod: string | undefined): string[] | undefined {
+  const m = /^(-?)(text|font|leading|tracking|decoration|underline-offset)-(.+)$/.exec(base);
   if (!m) return undefined;
-  const [, root, raw] = m as unknown as [string, string, string];
+  const [, , root, raw] = m as unknown as [string, string, string, string];
+  if (m[1] && root !== "tracking" && root !== "underline-offset") return undefined;
+  // Only text sizes and colors take a modifier.
+  if (mod !== undefined && root !== "text" && root !== "decoration") return undefined;
   const arb = /^\[(.+)\]$/.exec(raw) ?? /^\((.+)\)$/.exec(raw);
   if (!arb) {
-    // Bare values outside the class list: only plain numbers mean anything here.
-    if (!NUMBER.test(raw)) return undefined;
-    if (root === "leading") return ["line-height"];
+    // Bare values outside the class list: only numbers mean anything here.
+    if (mod !== undefined) return undefined;
+    if (root === "leading") return isMultiplier(raw) ? ["line-height"] : undefined;
+    if (!isWhole(raw)) return undefined;
     if (root === "underline-offset") return ["text-underline-offset"];
     if (root === "decoration") return ["text-decoration-thickness"];
     return undefined;
@@ -95,8 +179,12 @@ function infer(base: string): string[] | undefined {
   let value = arb[1]!.replaceAll("_", " ");
   let hint = "";
   const h = /^([a-z-]+):(.+)$/.exec(value);
-  if (h && !value.startsWith("var(")) [, hint, value] = h as unknown as [string, string, string];
-  const isVar = value.startsWith("--") || value.startsWith("var(");
+  if (h) [, hint, value] = h as unknown as [string, string, string];
+  if (raw.startsWith("(")) {
+    // `(…)` holds a variable and nothing else.
+    if (!value.startsWith("--")) return undefined;
+    value = `var(${value})`;
+  }
   switch (root) {
     case "leading":
       return ["line-height"];
@@ -104,28 +192,29 @@ function infer(base: string): string[] | undefined {
       return ["letter-spacing"];
     case "underline-offset":
       return ["text-underline-offset"];
-    case "text":
-      if (hint)
-        return /^(length|percentage|absolute-size|relative-size)$/.test(hint)
-          ? ["font-size"]
-          : undefined;
-      return !isVar && isSize(value) ? ["font-size"] : undefined;
-    case "font":
-      if (hint) {
-        if (/^(number|weight)$/.test(hint)) return ["font-weight"];
-        if (/^(family-name|generic-name)$/.test(hint)) return ["font-family"];
-        return undefined;
-      }
-      return isVar || NUMBER.test(value) ? ["font-weight"] : ["font-family"];
-    case "decoration":
-      if (hint)
-        return /^(length|percentage)$/.test(hint)
-          ? ["text-decoration-thickness"]
-          : ["text-decoration-color"];
-      return !isVar &&
-        (isLength(value) || PERCENT.test(value) || value === "from-font" || value === "auto")
-        ? ["text-decoration-thickness"]
-        : ["text-decoration-color"];
+    case "text": {
+      const size = hint
+        ? SIZE_HINTS.has(hint)
+        : !value.startsWith("var(") &&
+          !isColor(value) &&
+          (isLength(value) || isPercent(value) || SIZE_KEYWORDS.has(value));
+      if (!size) return undefined;
+      if (mod === undefined) return ["font-size"];
+      return leadingModifier(mod) ? ["font-size", "line-height"] : undefined;
+    }
+    case "font": {
+      const family = hint
+        ? hint === "family-name" || hint === "generic-name"
+        : !value.startsWith("var(") && !isNumber(value) && isFamily(value);
+      return family ? ["font-family"] : ["font-weight"];
+    }
+    case "decoration": {
+      const thickness = hint
+        ? hint === "length" || hint === "percentage"
+        : !value.startsWith("var(") && !isColor(value) && (isLength(value) || isPercent(value));
+      if (!thickness) return ["text-decoration-color"];
+      return mod === undefined ? ["text-decoration-thickness"] : undefined;
+    }
   }
   return undefined;
 }
@@ -139,9 +228,10 @@ export function classify(base: string, table: Record<string, string[]>): string[
     const bare = table[base.slice(0, slash)];
     if (bare) return bare;
   }
-  const prop = /^\[([a-z-]+):.+\]$/.exec(base)?.[1];
+  const stem = slash > 0 ? base.slice(0, slash) : base;
+  const prop = /^\[([a-z-]+):.+\]$/.exec(stem)?.[1];
   if (prop) return LINT_PROPS.has(prop) ? [prop] : undefined;
-  return infer(slash > 0 ? base.slice(0, slash) : base);
+  return infer(stem, slash > 0 ? base.slice(slash + 1) : undefined);
 }
 
 /** The `allow` group of a property. */

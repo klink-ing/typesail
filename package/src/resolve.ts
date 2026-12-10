@@ -12,12 +12,12 @@ import {
   type Face,
   type Faces,
   type FluidRange,
+  type Keep,
   type RichKeys,
   type TypesailConfig,
   type WeightName,
 } from "./config";
 import {
-  LAYER_KEYS,
   Snippets,
   TypesailError,
   block,
@@ -30,6 +30,7 @@ import {
   mergeLayer,
   slug,
   type Layer,
+  type NodeKind,
   type PartV,
   type RawNode,
   type Val,
@@ -94,7 +95,10 @@ export const BUILTIN_TAGS: Record<ElementName, string[]> = {
   u: ["u"],
 };
 
-/** Tailwind v4's theme namespaces. Variables under them would replace theme values. */
+/**
+ * Tailwind v4's theme namespaces (tailwindcss.com/docs/theme, and `text-shadow` from the
+ * default theme). Variables under them would replace theme values.
+ */
 const TAILWIND_NAMESPACES = new Set([
   "color",
   "font",
@@ -102,6 +106,7 @@ const TAILWIND_NAMESPACES = new Set([
   "font-weight",
   "tracking",
   "leading",
+  "tab-size",
   "breakpoint",
   "container",
   "spacing",
@@ -109,8 +114,10 @@ const TAILWIND_NAMESPACES = new Set([
   "shadow",
   "inset-shadow",
   "drop-shadow",
+  "text-shadow",
   "blur",
   "perspective",
+  "zoom",
   "aspect",
   "ease",
   "animate",
@@ -191,6 +198,33 @@ export interface PartInfo {
   root: PartV;
 }
 
+/**
+ * An element or mod value: its `face`, or one style entry (`sel` is "" or a nesting
+ * suffix, `prop` camelCase), with the config node or snippet that set it.
+ */
+export type PartValue = {
+  part: string;
+  /** `elements.code` for a top-level value; else `uses.title.sizes.400`, `snippets.display` … */
+  from: string;
+} & ({ face: WeightName | Keep } | { sel: string; prop: string; value: Val });
+
+/** A face a node set explicitly, and the node or snippet that set it. */
+interface SetFace {
+  face: WeightName;
+  from: string;
+}
+
+/** A part version's values. `face` replaces the version's own, as for `<strong>`. */
+function valuesOf(name: string, v: PartV, face?: PartValue): PartValue[] {
+  const out: PartValue[] = [];
+  if (face) out.push(face);
+  else if (v.face !== undefined) out.push({ part: name, face: v.face, from: v.from["face"]! });
+  for (const e of flatten(v.style)) {
+    out.push({ part: name, sel: e.sel, prop: e.prop, value: e.value, from: v.from[entryKey(e)]! });
+  }
+  return out;
+}
+
 /** A declaration: `sel` is "" or a nesting suffix. */
 export interface Decl {
   sel: string;
@@ -213,6 +247,12 @@ export interface Resolved {
   own: Decl[];
   /** Context values by variable suffix (`code-font-size`), `initial` for `keep`. */
   context: Map<string, string>;
+  /**
+   * The element and mod values in effect, as configured, with where each came from.
+   * `<strong>`'s face is the top-level one unless a node set it explicitly; a `plain`
+   * preset resets strong and em on top of these.
+   */
+  parts: PartValue[];
 }
 
 export interface ResolvedStyle extends Resolved {
@@ -244,6 +284,8 @@ export interface Model {
   presets: ResolvedPreset[];
   /** Elements, then mods, as declared. */
   parts: Map<string, PartInfo>;
+  /** The top-level element and mod values, which uses differ from. */
+  globals: PartValue[];
   /** Names with a `type-mod-*` class, in precedence order: later wins. */
   mods: string[];
   /** Properties style classes read through `--type-m-*`, kebab-case. */
@@ -282,6 +324,17 @@ function checkVarValue(e: { sel: string; prop: string; value: Val }, where: stri
   );
 }
 
+/** A fluid range, checked where it's defined, used or not. `at` starts the message. */
+function checkRange(r: FluidRange, at: string) {
+  if (!isBlock(r)) throw new TypesailError(`${at} must be { from, to, unit? }`);
+  if (typeof r.from !== "number" || typeof r.to !== "number" || !(r.from < r.to)) {
+    throw new TypesailError(`${at} from ${String(r.from)} must be below to ${String(r.to)}`);
+  }
+  if (r.unit !== undefined && r.unit !== "vw" && r.unit !== "cqi") {
+    throw new TypesailError(`${at} unit "${String(r.unit)}" must be vw or cqi`);
+  }
+}
+
 class Resolver {
   n: Names;
   snippets: Snippets;
@@ -302,7 +355,9 @@ class Resolver {
       }
     }
     this.n = names(cfg);
+    for (const [name, r] of Object.entries(cfg.fluid ?? {})) checkRange(r, `fluid.${name}:`);
     this.snippets = new Snippets(cfg.snippets as Record<string, unknown> | undefined);
+    this.snippets.checkAll();
     this.checkThemeReset();
     this.root = this.rootLayer();
     const strong = this.parts.get("strong");
@@ -337,7 +392,7 @@ class Resolver {
             `${where}: "${name}" is already in elements; a name goes in one of them`,
           );
         }
-        const part = this.snippets.part(raw, where, [], key);
+        const part = this.snippets.part(raw, kind, where);
         (kind === "element" ? layer.elements : layer.mods)[name] = part;
         this.parts.set(name, this.partInfo(name, kind, part));
       }
@@ -403,9 +458,6 @@ class Resolver {
     if (hasFace) {
       for (const p of FACE_PROPS) vars.push({ slug: kebab(p), sel: "", prop: kebab(p), camel: p });
     }
-    if (!vars.length) {
-      throw new TypesailError(`${where}: sets nothing; give it properties or remove it`);
-    }
     const seen = new Set<string>();
     for (const v of vars) {
       if (seen.has(v.slug)) throw new TypesailError(`${where}: two properties map to "${v.slug}"`);
@@ -453,9 +505,7 @@ class Resolver {
       if (!r) throw new TypesailError(`${where}: no fluid range "${name}"`);
     }
     if (!(min <= max)) throw new TypesailError(`${where}: fluid min ${min} is above max ${max}`);
-    if (!(r.from < r.to)) {
-      throw new TypesailError(`${where}: fluid range from ${r.from} must be below to ${r.to}`);
-    }
+    if (typeof range === "object") checkRange(r, `${where}: fluid range`);
     if (max / min > 2.5) {
       this.warnings.push(
         `${where}: fluid size ${min}–${max}rem spans ×${(max / min).toFixed(2)}; above ×2.5, text may not reach 200% under browser zoom (WCAG 1.4.4)`,
@@ -485,7 +535,7 @@ class Resolver {
     layers: Layer[],
     o: {
       faceName: WeightName;
-      explicitStrong: WeightName | undefined;
+      explicitStrong: SetFace | undefined;
       label: string;
       plain?: boolean;
     },
@@ -564,12 +614,12 @@ class Resolver {
     if (this.rootStrong === undefined) {
       strongName = undefined;
     } else if (o.explicitStrong !== undefined) {
-      if (rank(o.explicitStrong) < rank(o.faceName)) {
+      if (rank(o.explicitStrong.face) < rank(o.faceName)) {
         throw new TypesailError(
-          `${where}: strong "${o.explicitStrong}" is lighter than the text weight "${o.faceName}"`,
+          `${where}: strong "${o.explicitStrong.face}" is lighter than the text weight "${o.faceName}"`,
         );
       }
-      strongName = o.explicitStrong;
+      strongName = o.explicitStrong.face;
     } else {
       strongName =
         rank(this.rootStrong) > rank(o.faceName)
@@ -580,9 +630,19 @@ class Resolver {
 
     // Context values for every element and mod.
     const context = new Map<string, string>();
+    const parts: PartValue[] = [];
     for (const info of this.parts.values()) {
       const version = (info.kind === "element" ? m.elements : m.mods)[info.name]!;
       const pw = `${where} ${keyOf(info.kind)}.${info.name}`;
+      // <strong>'s face is explicit or follows the top-level one, whatever the layers say.
+      const strongFace: PartValue | undefined =
+        info.name === "strong" && strong
+          ? {
+              part: info.name,
+              ...(o.explicitStrong ?? { face: info.root.face!, from: info.root.from["face"]! }),
+            }
+          : undefined;
+      parts.push(...valuesOf(info.name, version, strongFace));
       const values = new Map<string, Val>();
       for (const e of flatten(version.style)) values.set(entryKey(e), e.value);
       const allowed = new Set(flatten(info.root.style).map(entryKey));
@@ -652,24 +712,29 @@ class Resolver {
       tracking: typeValues["letter-spacing"]!,
       own,
       context,
+      parts,
     };
   }
 }
 
 /** The long form of a node, for its instruction keys. */
-function keysOf(raw: unknown): RawNode {
-  return nodeForm(raw, LAYER_KEYS, "config");
+function keysOf(raw: unknown, kind: NodeKind): RawNode {
+  return nodeForm(raw, kind, "config");
 }
 
-function explicitStrongOf(layers: Layer[], where: string): WeightName | undefined {
+function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   let f: unknown;
+  let from = "";
   for (const l of layers) {
     const strong = l.elements["strong"] ?? l.mods["strong"];
-    if (strong?.face !== undefined) f = strong.face;
+    if (strong?.face !== undefined) {
+      f = strong.face;
+      from = strong.from["face"]!;
+    }
   }
   if (f === undefined) return undefined;
   if (!isWeight(f)) throw new TypesailError(`${where}: strong's face must be a weight name`);
-  return f;
+  return { face: f, from };
 }
 
 export function resolveConfig(cfg: TypesailConfig): Model {
@@ -678,7 +743,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
   const styles: ResolvedStyle[] = [];
   const layersOf = new Map<
     string,
-    { layers: Layer[]; faceName: WeightName; explicitStrong: WeightName | undefined }
+    { layers: Layer[]; faceName: WeightName; explicitStrong: SetFace | undefined }
   >();
 
   for (const [useName, rawUse] of Object.entries(cfg.uses)) {
@@ -690,21 +755,21 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         `use name "${useName}" is reserved by prefix.${useName === n.mod ? "mod" : "rich"}`,
       );
     }
-    const useLayer = r.snippets.layer(rawUse, `uses.${useName}`);
-    const sizes = keysOf(rawUse).sizes;
+    const useLayer = r.snippets.layer(rawUse, "use", `uses.${useName}`);
+    const sizes = keysOf(rawUse, "use").sizes;
     if (!isBlock(sizes) || !Object.keys(sizes).length) {
       throw new TypesailError(
         `uses.${useName}: needs sizes; a use without them generates no classes`,
       );
     }
-    const offers = (keysOf(rawUse).offers as WeightName[] | undefined) ?? [];
+    const offers = (keysOf(rawUse, "use").offers as WeightName[] | undefined) ?? [];
     for (const [stepKey, rawSize] of Object.entries(sizes)) {
       const step = Number(stepKey);
       const sw = `uses.${useName}.sizes.${stepKey}`;
       if (!Number.isInteger(step) || step <= 0)
         throw new TypesailError(`${sw}: steps are whole numbers`);
-      const sizeLayer = r.snippets.layer(rawSize, sw);
-      const weights = keysOf(rawSize).weights as Record<string, unknown> | undefined;
+      const sizeLayer = r.snippets.layer(rawSize, "size", sw);
+      const weights = keysOf(rawSize, "size").weights as Record<string, unknown> | undefined;
       const defaultFace = mergeLayer(useLayer, sizeLayer).face ?? "regular";
       if (!isWeight(defaultFace)) throw new TypesailError(`${sw}: unknown face "${defaultFace}"`);
       const variants: WeightName[] = [defaultFace, ...offers.filter((w) => w !== defaultFace)];
@@ -718,7 +783,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         const ref = `${useName}-${step}${isDefault ? "" : `-${weightName}`}`;
         const layers = [useLayer, sizeLayer];
         if (!isDefault && weights?.[weightName] !== undefined) {
-          const wl = r.snippets.layer(weights[weightName], `${sw}.weights.${weightName}`);
+          const wl = r.snippets.layer(weights[weightName], "weight", `${sw}.weights.${weightName}`);
           if (wl.face !== undefined) {
             throw new TypesailError(`${sw}.weights.${weightName}: a weight's face is its name`);
           }
@@ -755,8 +820,8 @@ export function resolveConfig(cfg: TypesailConfig): Model {
     if (name === "none" || !/^[a-z][a-z0-9-]*$/.test(name)) {
       throw new TypesailError(`rich preset "${name}" must be kebab-case and not "none"`);
     }
-    const node = keysOf(raw) as RichKeys;
-    const layer = r.snippets.layer(raw, where);
+    const layer = r.snippets.layer(raw, "rich preset", where);
+    const node = keysOf(raw, "rich preset") as RichKeys;
     if (layer.face !== undefined) {
       throw new TypesailError(`${where}: a preset's weight comes from its base style`);
     }
@@ -773,7 +838,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       );
     }
     // A strong face set on the preset counts as explicit, over the base style's own.
-    const explicit = (style: { explicitStrong: WeightName | undefined }) =>
+    const explicit = (style: { explicitStrong: SetFace | undefined }) =>
       explicitStrongOf([layer], where) ?? style.explicitStrong;
     const container = r.resolve([...b.layers, layer], {
       faceName: b.faceName,
@@ -894,6 +959,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
     defaultStyle,
     presets,
     parts: r.parts,
+    globals: [...r.parts.values()].flatMap((p) => valuesOf(p.name, p.root)),
     mods,
     shared,
     perStyle,

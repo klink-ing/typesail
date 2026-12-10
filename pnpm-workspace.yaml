@@ -8,7 +8,11 @@ catalog:
   "@types/node": ^26.6.11
   csstype: ^3.2.4
   eslint: ^10.16.0
+  # The lint's oldest supported linters: the floors in package/package.json's
+  # peerDependencies. The rule tests run on these as well as the current versions.
+  eslint-floor: npm:eslint@9.0.0
   oxlint: ^1.97.0
+  oxlint-floor: npm:oxlint@1.55.0
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
   typescript: ^7.0.2

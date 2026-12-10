@@ -3,6 +3,23 @@
 
 Page default: `type-body-300`.
 
+## Elements and mods
+
+Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
+
+Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. `keep` leaves a property to the browser or the surrounding text. `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result.
+
+- `strong` (`b`, `strong`; `type-mod-strong`): face `bold`
+- `em` (`i`, `em`; `type-mod-em`): face `keep`, font-style `italic`
+- `link` (`a`; `type-mod-link`): color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`, text-decoration-color `color-mix(in oklab, currentColor 40%, transparent)`, &:hover text-decoration-color `currentColor`
+- `code` (`code:not(pre *)`, `samp:not(pre *)`; `type-mod-code`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
+- `kbd` (`kbd:not(pre *)`; `type-mod-kbd`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.85)`, padding `0.1em 0.35em`, border `1px solid color-mix(in oklab, currentColor 30%, transparent)`, border-bottom-width `2px`, border-radius `0.3em`
+- `small` (`small`; `type-mod-small`): font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
+- `u` (`u`): text-decoration-line `underline`, text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
+- `type-mod-mark`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
+- `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
+- `type-mod-quiet`: color `var(--color-gray-500)`, &:hover color `currentColor`
+
 ## body
 
 UI text: controls, lists, table cells.
@@ -19,9 +36,10 @@ UI text: controls, lists, table cells.
 | `type-body-300-medium` | `1rem` | 1.5 | normal | medium (500) | bold (700) |
 | `type-body-300-semibold` | `1rem` | 1.5 | normal | semibold (600) | bold (700) |
 
-Elements and mods that differ from the page default:
+Elements and mods that differ from the global values:
 
-- `code-font-size`: `calc(var(--type-base, 1em) * 1)` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
+- `strong` face `medium`, set by `uses.body` (`type-body-100`, `type-body-200`, `type-body-300`)
+- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `uses.body.sizes.100` (`type-body-100`, `type-body-100-medium`, `type-body-100-semibold`)
 
 ## paragraph
 
@@ -31,6 +49,10 @@ Long-form reading text.
 |---|---|---|---|---|---|
 | `type-paragraph-200` | `0.875rem` | 1.625 | normal | regular (400) | semibold (600) |
 | `type-paragraph-300` | `1rem` | 1.75 | normal | regular (400) | semibold (600) |
+
+Elements and mods that differ from the global values:
+
+- `strong` face `semibold`, set by `uses.paragraph`
 
 ## title
 
@@ -49,10 +71,11 @@ Titles of pages, dialogs, cards and sections.
 | `type-title-500` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 | `type-title-500-bold` | `clamp(2.5rem, calc(4vw + 0.9rem), 4.5rem)` | 1.1 | -0.025em | bold (700) | xbold (800) |
 
-Elements and mods that differ from the page default:
+Elements and mods that differ from the global values:
 
-- `caps-letter-spacing`: `0.08em` (`type-title-100`, `type-title-100-bold`, `type-title-200`, `type-title-200-bold`, `type-title-300`, `type-title-300-bold`, `type-title-500`, `type-title-500-bold`)
-- `caps-letter-spacing`: `0.12em` (`type-title-400`, `type-title-400-bold`)
+- `strong` face `black`, set by `snippets.display` (`type-title-100`, `type-title-200`, `type-title-300`, `type-title-400`, `type-title-500`)
+- `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display` (`type-title-100`, `type-title-100-bold`, `type-title-200`, `type-title-200-bold`, `type-title-300`, `type-title-300-bold`, `type-title-500`, `type-title-500-bold`)
+- `type-mod-caps` letter-spacing `0.12em`, set by `uses.title.sizes.400` (`type-title-400`, `type-title-400-bold`)
 
 ## label
 
@@ -62,13 +85,11 @@ Small uppercase labels and eyebrows.
 |---|---|---|---|---|---|
 | `type-label-100` | `0.75rem` | 1.3 | 0.05em | semibold (650) | bold (700) |
 
-Elements and mods that differ from the page default:
+Elements and mods that differ from the global values:
 
-- `em-font-style`: `normal`
-- `em-font-family`: `var(--font-sans)`
-- `em-font-weight`: `700`
-- `em-font-variation-settings`: `normal`
-- `caps-letter-spacing`: `initial`
+- `em` face `bold`, set by `uses.label`
+- `em` font-style `normal`, set by `uses.label`
+- `type-mod-caps` letter-spacing `keep`, set by `uses.label`
 
 ## code
 
@@ -79,12 +100,12 @@ Code blocks and other monospaced text.
 | `type-code-200` | `0.875rem` | 1.6 | normal | regular (400) | bold (700) |
 | `type-code-300` | `1rem` | 1.6 | normal | regular (400) | bold (700) |
 
-Elements and mods that differ from the page default:
+Elements and mods that differ from the global values:
 
-- `code-font-size`: `calc(var(--type-base, 1em) * 1)`
-- `code-background-color`: `initial`
-- `code-padding`: `initial`
-- `code-border-radius`: `initial`
+- `code` font-size `calc(var(--type-base, 1em) * 1)`, set by `uses.code`
+- `code` background-color `keep`, set by `uses.code`
+- `code` padding `keep`, set by `uses.code`
+- `code` border-radius `keep`, set by `uses.code`
 
 ## stat
 
@@ -95,26 +116,10 @@ Big numbers in dashboard cards, sized by the card rather than the page.
 | `type-stat-300` | `clamp(1.5rem, calc(3.75cqi + 0.9rem), 2.25rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 | `type-stat-400` | `clamp(2rem, calc(5cqi + 1.2rem), 3rem)` | 1.1 | -0.025em | semibold (600) | black (900) |
 
-Elements and mods that differ from the page default:
+Elements and mods that differ from the global values:
 
-- `caps-letter-spacing`: `0.08em`
-
-## Elements and mods
-
-Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: `type-mod-strong`, `type-mod-em`, `type-mod-link`, `type-mod-code`, `type-mod-kbd`, `type-mod-small`, `type-mod-mark`, `type-mod-caps`, `type-mod-quiet`. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.
-
-Page-default values (`initial` leaves the browser's own style):
-
-- `strong` (`b`, `strong`; `type-mod-strong`): font-family `var(--font-sans)`, font-weight `500`, font-variation-settings `normal`
-- `em` (`i`, `em`; `type-mod-em`): font-style `italic`, font-family `initial`, font-weight `initial`, font-variation-settings `initial`
-- `link` (`a`; `type-mod-link`): color `var(--color-primary)`, text-decoration-line `underline`, text-underline-offset `0.15em`, text-decoration-color `color-mix(in oklab, currentColor 40%, transparent)`, &:hover text-decoration-color `currentColor`
-- `code` (`code:not(pre *)`, `samp:not(pre *)`; `type-mod-code`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.9)`, background-color `var(--color-muted)`, padding `0.1em 0.3em`, border-radius `0.25em`
-- `kbd` (`kbd:not(pre *)`; `type-mod-kbd`): font-family `var(--font-mono)`, font-size `calc(var(--type-base, 1em) * 0.85)`, padding `0.1em 0.35em`, border `1px solid color-mix(in oklab, currentColor 30%, transparent)`, border-bottom-width `2px`, border-radius `0.3em`
-- `small` (`small`; `type-mod-small`): font-size `max(var(--type-base, 1em) * 0.8, 0.75rem)`
-- `u` (`u`): text-decoration-line `underline`, text-decoration-style `wavy`, text-decoration-color `var(--color-red-500)`
-- `type-mod-mark`: background-color `var(--color-yellow-200)`, color `var(--color-yellow-950)`
-- `type-mod-caps`: text-transform `uppercase`, letter-spacing `0.05em`
-- `type-mod-quiet`: color `var(--color-gray-500)`, &:hover color `currentColor`
+- `strong` face `black`, set by `snippets.display`
+- `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display`
 
 ## Rich text
 
