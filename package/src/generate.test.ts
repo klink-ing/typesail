@@ -703,6 +703,32 @@ test("the manifest records each mod's properties and parent-relative sizes", () 
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small")!.parentRelativeSize, []);
 });
 
+test("vendor-prefixed properties keep their leading dash, csstype's obsolete Khtml ones too", () => {
+  const man = generateManifest(
+    cfg(
+      { body: body() },
+      {
+        mods: {
+          old: {
+            KhtmlOpacity: "0.5",
+            WebkitLineClamp: "2",
+            MozAppearance: "none",
+            msFilter: "none",
+            OTransition: "none",
+          },
+        },
+      },
+    ),
+  );
+  assert.deepEqual(man.mods[0]!.properties, [
+    "-khtml-opacity",
+    "-webkit-line-clamp",
+    "-moz-appearance",
+    "-ms-filter",
+    "-o-transition",
+  ]);
+});
+
 test("the manifest has a format, element properties and the reset namespaces", () => {
   const man = generateManifest(
     cfg(
