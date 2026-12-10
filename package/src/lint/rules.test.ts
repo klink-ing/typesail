@@ -1,17 +1,21 @@
 /**
  * Every case runs through ESLint's RuleTester and oxlint's, so the rules behave the same
- * in both. Cases that need TypeScript syntax run in oxlint only: ESLint's TypeScript
- * parser doesn't support this repo's TypeScript version.
+ * in both. Each linter runs twice: at the version the catalog installs, and at the floor,
+ * the oldest version package.json's peerDependencies accept. Cases that need TypeScript
+ * syntax run in oxlint only: ESLint's TypeScript parser doesn't support this repo's
+ * TypeScript version.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { RuleTester as ESLintTester } from "eslint";
+import { RuleTester as ESLintFloorTester } from "eslint-floor";
 import { RuleTester as OxlintTester } from "oxlint/plugins-dev";
+import { RuleTester as OxlintFloorTester } from "oxlint-floor/plugins-dev";
 import { assert, describe, it, test } from "vitest";
 import type { Manifest } from "../manifest";
 import typesail from "./index";
 
-for (const T of [ESLintTester, OxlintTester]) {
+for (const T of [ESLintTester, ESLintFloorTester, OxlintTester, OxlintFloorTester]) {
   T.describe = describe;
   T.it = it;
   T.itOnly = it.only;
@@ -76,13 +80,25 @@ interface Cases {
   ts?: { valid?: Case[]; invalid?: Invalid[] };
 }
 
-const eslint = new ESLintTester({
-  languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
-});
-const oxlint = new OxlintTester({
+/** The version of a package installed in this one's node_modules, aliases included. */
+const installed = (name: string): string =>
+  JSON.parse(
+    readFileSync(new URL(`../../node_modules/${name}/package.json`, import.meta.url), "utf8"),
+  ).version;
+
+const eslintConfig = { languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } };
+const eslints = [
+  [`eslint ${installed("eslint")}`, new ESLintTester(eslintConfig)],
+  [`eslint ${installed("eslint-floor")}`, new ESLintFloorTester(eslintConfig)],
+] as const;
+const oxlintConfig = {
   eslintCompat: true,
-  languageOptions: { parserOptions: { lang: "tsx" } },
-});
+  languageOptions: { parserOptions: { lang: "tsx" as const } },
+};
+const oxlints = [
+  [`oxlint ${installed("oxlint")}`, new OxlintTester(oxlintConfig)],
+  [`oxlint ${installed("oxlint-floor")}`, new OxlintFloorTester(oxlintConfig)],
+] as const;
 
 const withSettings = <T extends Case>({ manifest = example, typesail, ...c }: T) => ({
   ...c,
@@ -93,12 +109,16 @@ function run(name: keyof typeof typesail.rules, cases: Cases) {
   const rule = typesail.rules[name]!;
   const valid = cases.valid.map(withSettings);
   const invalid = cases.invalid.map(withSettings);
-  describe("eslint", () => eslint.run(name, rule as never, { valid, invalid } as never));
-  describe("oxlint", () =>
-    oxlint.run(name, rule, {
-      valid: [...valid, ...(cases.ts?.valid ?? []).map(withSettings)],
-      invalid: [...invalid, ...(cases.ts?.invalid ?? []).map(withSettings)],
-    } as never));
+  const withTs = {
+    valid: [...valid, ...(cases.ts?.valid ?? []).map(withSettings)],
+    invalid: [...invalid, ...(cases.ts?.invalid ?? []).map(withSettings)],
+  };
+  for (const [linter, tester] of eslints) {
+    describe(linter, () => tester.run(name, rule as never, { valid, invalid } as never));
+  }
+  for (const [linter, tester] of oxlints) {
+    describe(linter, () => tester.run(name, rule as never, withTs as never));
+  }
 }
 
 const owned = (cls: string, prop: string, instead: string, removed = false) =>
@@ -431,6 +451,14 @@ describe("legacy-class", () => {
       },
     ],
   });
+});
+
+test("the floors under test are the oldest linters package.json accepts", () => {
+  const { peerDependencies } = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(peerDependencies.eslint, `>=${installed("eslint-floor")}`);
+  assert.equal(peerDependencies.oxlint, `>=${installed("oxlint-floor")}`);
 });
 
 test("the plugin exposes every rule to ESLint and a recommended config", () => {
