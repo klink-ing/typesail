@@ -1,4 +1,5 @@
-import { type TypesailConfig } from "./config";
+import { base, fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
+import { entryKey, kebab } from "./nodes";
 import {
   BUILTIN_TAGS,
   TYPE_PROPS,
@@ -9,6 +10,7 @@ import {
   type Model,
   type Names,
   type PartInfo,
+  type PartValue,
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
@@ -52,15 +54,37 @@ function styleLines(m: Model, r: Resolved): { top: string[]; nested: Map<string,
   return { top, nested };
 }
 
-/** A full rule for a style, at an indent, with nested blocks. */
-function styleRule(m: Model, sel: string, r: Resolved, indent: string): string[] {
-  const { top, nested } = styleLines(m, r);
+/** A rule at an indent: its declarations, then nested `&…` blocks. */
+function writeRule(
+  sel: string,
+  top: string[],
+  nested: Map<string, string[]>,
+  indent: string,
+): string[] {
   const out = [`${indent}${sel} {`, ...top.map((l) => `${indent}  ${l}`)];
   for (const [s, lines] of nested) {
     out.push(`${indent}  &${s} {`, ...lines.map((l) => `${indent}    ${l}`), `${indent}  }`);
   }
   out.push(`${indent}}`);
   return out;
+}
+
+/** A full rule for a style, at an indent, with nested blocks. */
+function styleRule(m: Model, sel: string, r: Resolved, indent: string): string[] {
+  const { top, nested } = styleLines(m, r);
+  return writeRule(sel, top, nested, indent);
+}
+
+/** A rule from plain declarations, nested ones grouped by their selector. */
+function declRule(sel: string, decls: Decl[], indent: string): string[] {
+  const top: string[] = [];
+  const nested = new Map<string, string[]>();
+  for (const d of decls) {
+    const line = `${d.prop}: ${d.value};`;
+    if (d.sel) nested.set(d.sel, [...(nested.get(d.sel) ?? []), line]);
+    else top.push(line);
+  }
+  return writeRule(sel, top, nested, indent);
 }
 
 /** `var(--type-x-<last>-…, var(… var(--type-x-<first>-…)))` over the mods setting it. */
@@ -182,22 +206,14 @@ function readerCss(m: Model): string[] {
  */
 function richCss(m: Model, p: ResolvedPreset): string[] {
   const { n, cfg } = m;
-  // [child selector, rule body lines]; selectors are relative to the preset element.
-  const rules: [string, string[]][] = [
+  // [child selector, declarations]; selectors are relative to the preset element.
+  // Block spacing, then the preset's own blocks: typesail writes no block values itself.
+  const rules: [string, Decl[]][] = [
     [
       ":where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*)",
-      [`margin-top: ${p.blockSpacing};`],
+      [{ sel: "", prop: "margin-top", value: p.blockSpacing }],
     ],
-    [":where(ul)", ["list-style: disc;", "padding-inline-start: 1.5em;"]],
-    [":where(ol)", ["list-style: decimal;", "padding-inline-start: 1.5em;"]],
-    [
-      ":where(blockquote)",
-      [
-        "border-inline-start: 3px solid currentColor;",
-        "padding-inline-start: 1em;",
-        "opacity: 0.8;",
-      ],
-    ],
+    ...p.blocks.map(([sel, decls]): [string, Decl[]] => [`:where(${sel})`, decls]),
   ];
   const headingRules: [string, Resolved][] = p.headings.map(([h, r]) => [`:where(${h})`, r]);
 
@@ -212,17 +228,11 @@ function richCss(m: Model, p: ResolvedPreset): string[] {
   const others = [boundary, ...m.presets.filter((o) => o !== p).map((o) => `.${o.className}`)].join(
     ", ",
   );
-  const plainRule = (sel: string, lines: string[], indent: string) => [
-    `${indent}${sel} {`,
-    ...lines.map((l) => `${indent}  ${l}`),
-    `${indent}}`,
-  ];
-
   if (scoping === "native") {
     return [
       `  @scope (${self}) to (${others}) {`,
       ...styleRule(m, ":scope", p.container, "    "),
-      ...rules.flatMap(([sel, lines]) => plainRule(sel, lines, "    ")),
+      ...rules.flatMap(([sel, decls]) => declRule(sel, decls, "    ")),
       ...headingRules.flatMap(([sel, r]) => styleRule(m, sel, r, "    ")),
       "  }",
       "",
@@ -242,7 +252,7 @@ function richCss(m: Model, p: ResolvedPreset): string[] {
       return `:where(${chain}) ${sel}:not(:where(${chain} ${o} *))`;
     }).join(",\n  ");
   };
-  for (const [sel, lines] of rules) out.push(...plainRule(selectorFor(sel), lines, "  "));
+  for (const [sel, decls] of rules) out.push(...declRule(selectorFor(sel), decls, "  "));
   for (const [sel, r] of headingRules) out.push(...styleRule(m, selectorFor(sel), r, "  "));
   out.push("");
   return out;
@@ -257,21 +267,54 @@ export function generateCss(cfg: TypesailConfig, m = resolveConfig(cfg)): string
   return parts.join("\n");
 }
 
-/** Context values that differ from the page default's, per style class. */
-function differences(m: Model) {
-  const def = m.defaultStyle.context;
-  const byUse = new Map<string, Map<string, Map<string, string[]>>>();
-  for (const s of m.styles) {
-    for (const [key, val] of s.context) {
-      if (key.startsWith("strong-font-") || val === def.get(key)) continue;
-      const use = byUse.get(s.use) ?? new Map();
-      const vals = use.get(key) ?? new Map<string, string[]>();
-      vals.set(val, [...(vals.get(val) ?? []), s.className]);
-      use.set(key, vals);
-      byUse.set(s.use, use);
+/** Identifies a part value across targets: its part, and `face` or its style entry. */
+const entryOf = (pv: PartValue) => `${pv.part}\u0000${"face" in pv ? "face" : entryKey(pv)}`;
+
+/** A part value's property, with nesting: `face`, `font-size`, `&:hover color`. */
+const shownProp = (pv: PartValue) =>
+  "face" in pv ? "face" : `${pv.sel ? `&${pv.sel} ` : ""}${kebab(pv.prop)}`;
+
+/** A part value as configured, as typography.md shows it. */
+function shownValue(n: Names, pv: PartValue): string {
+  const v = "face" in pv ? pv.face : pv.value;
+  if (v === keep) return "keep";
+  if (isFluid(v)) {
+    const { min, max, range } = fluidArgs(v);
+    return `fluid(${[min, max, ...(range === undefined ? [] : [JSON.stringify(range)])].join(", ")})`;
+  }
+  return String(v).replaceAll(base, `var(${n.v("base")}, 1em)`);
+}
+
+/**
+ * Each use's element and mod values that differ from the global ones, as list lines
+ * naming the node or snippet that set them, in the order of the global values.
+ */
+function differences(m: Model, useName: string): string[] {
+  const { n } = m;
+  const styles = m.styles.filter((s) => s.use === useName);
+  const byStyle = styles.map((s) => new Map(s.parts.map((pv) => [entryOf(pv), pv])));
+  const out: string[] = [];
+  for (const g of m.globals) {
+    const global = shownValue(n, g);
+    const groups = new Map<string, { pv: PartValue; value: string; classes: string[] }>();
+    styles.forEach((s, i) => {
+      const pv = byStyle[i]!.get(entryOf(g))!;
+      const value = shownValue(n, pv);
+      if (value === global) return;
+      const key = `${value}\u0000${pv.from}`;
+      const group = groups.get(key) ?? { pv, value, classes: [] };
+      group.classes.push(s.className);
+      groups.set(key, group);
+    });
+    const info = m.parts.get(g.part)!;
+    const name = info.kind === "element" ? g.part : `${n.cls(n.mod)}-${g.part}`;
+    for (const { pv, value, classes } of groups.values()) {
+      const which =
+        classes.length === styles.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
+      out.push(`- \`${name}\` ${shownProp(pv)} \`${value}\`, set by \`${pv.from}\`${which}`);
     }
   }
-  return byUse;
+  return out;
 }
 
 export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): string {
@@ -284,7 +327,29 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
     `Page default: \`${m.defaultStyle.className}\`.`,
     "",
   ];
-  const diffs = differences(m);
+  lines.push(
+    "## Elements and mods",
+    "",
+    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
+    "",
+    "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. `keep` leaves a property to the browser or the surrounding text." +
+      (m.defaultStyle.strong
+        ? " `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result."
+        : ""),
+    "",
+  );
+  for (const [name, info] of m.parts) {
+    const vals = m.globals
+      .filter((pv) => pv.part === name)
+      .map((pv) => `${shownProp(pv)} \`${shownValue(n, pv)}\``);
+    const what =
+      info.kind === "element"
+        ? `\`${name}\` (${info.tags.map((t) => `\`${t}\``).join(", ")}${info.hasMod ? `; \`${mod}-${name}\`` : ""})`
+        : `\`${mod}-${name}\``;
+    lines.push(`- ${what}: ${vals.join(", ")}`);
+  }
+  lines.push("");
+
   for (const [useName, use] of Object.entries(cfg.uses)) {
     lines.push(`## ${useName}`, "");
     if (typeof use.purpose === "string") lines.push(use.purpose, "");
@@ -297,42 +362,12 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.faceName} (${s.face.weight}) | ${s.strong ? `${s.strongName} (${s.strong.weight})` : "browser"} |`,
       );
     }
-    const d = diffs.get(useName);
-    if (d) {
-      lines.push("", "Elements and mods that differ from the page default:", "");
-      for (const [key, vals] of d) {
-        for (const [val, classes] of vals) {
-          const all = classes.length === m.styles.filter((x) => x.use === useName).length;
-          lines.push(
-            `- \`${key}\`: \`${val}\`${all ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`}`,
-          );
-        }
-      }
+    const d = differences(m, useName);
+    if (d.length) {
+      lines.push("", "Elements and mods that differ from the global values:", "", ...d);
     }
     lines.push("");
   }
-
-  lines.push(
-    "## Elements and mods",
-    "",
-    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
-    "",
-    "Page-default values (`initial` leaves the browser's own style):",
-    "",
-  );
-  for (const [name, info] of m.parts) {
-    if (!info.vars.length) continue;
-    const vals = info.vars.map(
-      (pv) =>
-        `${pv.sel ? `&${pv.sel} ` : ""}${pv.prop} \`${m.defaultStyle.context.get(`${name}-${pv.slug}`)}\``,
-    );
-    const what =
-      info.kind === "element"
-        ? `\`${name}\` (${info.tags.map((t) => `\`${t}\``).join(", ")}${info.hasMod ? `; \`${mod}-${name}\`` : ""})`
-        : `\`${mod}-${name}\``;
-    lines.push(`- ${what}: ${vals.join(", ")}`);
-  }
-  lines.push("");
 
   if (m.presets.length) {
     lines.push(
