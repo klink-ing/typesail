@@ -3,7 +3,8 @@
  * written to a temporary folder. The project links this package's node_modules, so its
  * Tailwind is the one this package installs, found the way pnpm lays it out. The local
  * plugin stands in for a package such as @tailwindcss/typography, outside the folder
- * Tailwind scans.
+ * Tailwind scans. The same markup on Tailwind v3, with its theme in tailwind.config.js, runs
+ * at the end.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -124,6 +125,10 @@ interface Combination {
   resolved: Record<string, Record<string, Px>>;
   uses: number;
   sites: Site[];
+}
+interface ScaleSize {
+  utility?: string;
+  resolved: Combination["resolved"];
 }
 interface Tally {
   meta: { tailwind: string; entry: string };
@@ -636,5 +641,216 @@ describe("a project with a type system of its own", () => {
     ])
       assert.include(legacy, `| \`${cls}\` | src/app.css:${line} (theme) | ${uses} | ? | ? |`);
     assert.notInclude(legacy, "`text-lg`");
+  });
+});
+
+describe("Tailwind v3", () => {
+  // The markup above, with v3's directives, @layer rules for @utility, and the theme and plugin in
+  // tailwind.config.js. A file outside the config's content globs isn't read.
+  const v3: Record<string, string> = {
+    ...files,
+    "src/app.css": `@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer utilities {
+  .meta-text {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-label text-gray-500;
+  }
+  .unused-title {
+    @apply text-5xl font-bold;
+  }
+}
+
+.legacy-caption {
+  font-size: 13px;
+  line-height: 18px;
+}
+`,
+    "tailwind.config.js": `import prose from "../plugin/prose.js";
+
+export default {
+  content: ["./index.html", "./src/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      fontSize: {
+        sm: ["0.875rem", { lineHeight: "1.5" }],
+        lg: ["1.1875rem", { lineHeight: "1.75rem" }],
+        caption: ["0.8125rem", { lineHeight: "1.35" }],
+      },
+      letterSpacing: { label: "0.08em" },
+    },
+  },
+  plugins: [prose],
+};
+`,
+    "stories/Ignored.tsx": `export const Ignored = () => <p className="text-[99px]">Outside content</p>;\n`,
+  };
+  const v3Plugin = `export default function ({ addComponents }) {
+  addComponents({
+    ".prose": { fontSize: "1rem", lineHeight: "1.75", "& h2": { fontSize: "1.5em" } },
+    ".prose-lg": { fontSize: "1.125rem", lineHeight: "1.7777778" },
+  });
+}
+`;
+  let dir: string;
+  let app: string;
+  let untouched: string;
+  let t3: Tally;
+  let draft3: string;
+
+  beforeAll(() => {
+    dir = mkdtempSync(path.join(tmpdir(), "typesail-migrate-v3-"));
+    app = path.join(dir, "app");
+    for (const [f, body] of Object.entries(v3)) {
+      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
+      writeFileSync(path.join(app, f), body);
+    }
+    mkdirSync(path.join(dir, "plugin"));
+    writeFileSync(path.join(dir, "plugin/prose.js"), v3Plugin);
+    // Only Tailwind is v3: the project's node_modules holds the workspace's tailwindcss-v3 as tailwindcss.
+    mkdirSync(path.join(app, "node_modules"));
+    symlinkSync(
+      path.join(pkg, "../node_modules/tailwindcss-v3"),
+      path.join(app, "node_modules/tailwindcss"),
+    );
+    untouched = hash(app);
+    writeFileSync(
+      path.join(dir, "inventory.jsonl"),
+      run("inventory.mjs", app, path.join(app, "src/app.css")),
+    );
+    const tallied = run("tally.mjs", path.join(dir, "inventory.jsonl"));
+    writeFileSync(path.join(dir, "tally.json"), tallied);
+    t3 = JSON.parse(tallied);
+    draft3 = run("draft.mjs", path.join(dir, "tally.json"));
+  }, 60_000);
+
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const combo3 = (classes: string) => {
+    const key = classes.split(" ").sort().join(" ");
+    const c = t3.combinations.find((c) => c.key === key);
+    assert.isDefined(c, `no combination ${classes}`);
+    return c!;
+  };
+  const base3 = (classes: string) => combo3(classes).resolved["base"]!;
+
+  test("values resolve through the project's v3 and its tailwind.config.js", () => {
+    assert.strictEqual(t3.meta.tailwind, "3.4.19");
+    // The config sets text-sm's leading to 1.5 and text-lg to 19px on a 1.75rem leading.
+    assert.strictEqual(base3("text-sm")["font-size"]?.px, 14);
+    assert.strictEqual(base3("text-sm")["line-height"]?.ratio, 1.5);
+    // v3's own scale: text-2xl is 1.5rem on a 2rem leading, md:text-4xl 2.25rem on 2.5rem.
+    const heading = combo3("text-2xl md:text-4xl font-bold").resolved;
+    assert.strictEqual(heading["base"]?.["font-size"]?.px, 24);
+    assert.strictEqual(heading["base"]?.["line-height"]?.px, 32);
+    assert.strictEqual(heading["md"]?.["font-size"]?.px, 36);
+    assert.strictEqual(heading["md"]?.["line-height"]?.px, 40);
+    // The project's classes: @apply through the config's tracking, @layer utilities, plain CSS, a plugin's.
+    assert.strictEqual(base3("eyebrow")["letter-spacing"]?.em, 0.08);
+    assert.strictEqual(base3("eyebrow")["color"]?.css, "rgb(107 114 128 / 1)");
+    assert.strictEqual(base3("meta-text text-gray-500")["font-size"]?.px, 12);
+    assert.strictEqual(base3("legacy-caption")["line-height"]?.px, 18);
+    assert.strictEqual(base3("prose prose-lg")["font-size"]?.px, 18);
+    assert.isUndefined(base3("text-[22px]")["line-height"]);
+  });
+
+  test("the scripts write nothing in the project", () => {
+    assert.strictEqual(hash(app), untouched);
+  });
+
+  test("the class sites come from the config's content globs, through v3's own extractor", () => {
+    assert.strictEqual(combo3("text-sm").uses, 3);
+    assert.strictEqual(combo3("text-xs md:text-sm").sites[0]?.tag, "footer");
+    assert.isTrue(combo3("font-medium text-sm").sites[0]?.option);
+    const caption = combo3("text-[13px] leading-[1.35]");
+    assert.match(caption.sites[0]!.via!, /^captionClass \(src\/styles\.ts\)$/);
+    // A prop the lint doesn't read: v3's extractor finds its classes.
+    const loose = combo3("text-[22px]").sites[0]!;
+    assert.deepEqual([loose.tag, loose.component, loose.unattributed], ["Note", "App", "textSize"]);
+    // stories/ is outside the content globs.
+    assert.isUndefined(t3.combinations.find((c) => c.key === "text-[99px]"));
+  });
+
+  test("the project's type classes are its CSS and the config's plugins, not Tailwind's utilities", () => {
+    const classes = Object.fromEntries(
+      t3.classes.map((c) => [c.class, [c.definition.kind, c.uses]]),
+    );
+    assert.deepEqual(classes, {
+      eyebrow: ["@apply", 1],
+      "legacy-caption": ["css", 1],
+      "meta-text": ["css", 1],
+      prose: ["plugin", 1],
+      "prose-lg": ["plugin", 1],
+      "unused-title": ["@apply", 0],
+    });
+    assert.include(draft3, "`../plugin/prose.js` (tailwind.config.js:15)");
+  });
+
+  test("the theme is tailwind.config.js's, each value marked as the project's or Tailwind's", () => {
+    const theme = Object.fromEntries(t3.theme.map((t) => [t.name, [t.value, t.source, t.uses]]));
+    // The config replaces text-sm's leading, not its size. eyebrow @applies text-xs and tracking-label.
+    assert.deepEqual(theme["fontSize.sm"], ["0.875rem", "default", 5]);
+    assert.deepEqual(theme["fontSize.sm.lineHeight"], ["1.5", "project", 5]);
+    assert.deepEqual(theme["fontSize.lg"], ["1.1875rem", "project", 0]);
+    assert.deepEqual(theme["letterSpacing.label"], ["0.08em", "project", 1]);
+    assert.deepEqual(theme["fontSize.xs"], ["0.75rem", "default", 3]);
+    assert.isUndefined(theme["fontSize.9xl"]);
+    assert.include(
+      draft3,
+      "| `letterSpacing.label` | 0.08em | project (tailwind.config.js:12) | 1 |",
+    );
+  });
+
+  test("a size the config names itself is a step of the project's scale, which system.mjs lists", () => {
+    const theme = (t3.theme as (Tally["theme"][number] & ScaleSize)[]).filter((t) => t.utility);
+    // text-lg is Tailwind's own name, with a value of the project's: not the project's scale.
+    assert.deepEqual(
+      theme.map((t) => [t.name, t.utility]),
+      [["fontSize.caption", "text-caption"]],
+    );
+    assert.strictEqual(theme[0]!.resolved["base"]?.["font-size"]?.px, 13);
+    assert.strictEqual(theme[0]!.resolved["base"]?.["line-height"]?.ratio, 1.35);
+    assert.include(
+      run("system.mjs", path.join(dir, "tally.json")),
+      "- `text-caption`: 13px / 1.35, defined at tailwind.config.js:10, 0 uses",
+    );
+  });
+
+  test("the draft names the config, and says typesail-init needs Tailwind v4 first", () => {
+    const head = draft3.split("## Roles")[0]!;
+    assert.include(
+      head,
+      "Read with Tailwind 3.4.19, through `src/app.css` and `tailwind.config.js`.",
+    );
+    assert.match(head, /`typesail-init` needs Tailwind v4/);
+    assert.notMatch(draft.split("## Roles")[0]!, /needs Tailwind v4/);
+  });
+
+  test("resolve.mjs resolves a combination and a rich-text container through v3", () => {
+    const resolve = (input: string, ...args: string[]) =>
+      execFileSync(
+        process.execPath,
+        [path.join(scripts, "resolve.mjs"), path.join(app, "src/app.css"), ...args],
+        { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] },
+      )
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+    const [combo] = resolve("text-lg tracking-label\n");
+    assert.strictEqual(combo.resolved.base["font-size"].px, 19);
+    assert.strictEqual(combo.resolved.base["line-height"].px, 28);
+    assert.strictEqual(combo.resolved.base["letter-spacing"].em, 0.08);
+    const [rich] = resolve("prose prose-lg\n", "--rich");
+    assert.strictEqual(rich.descendants.h2.fontPx, 27);
+    const custom = resolve("", "--custom").map((c: { class: string }) => c.class);
+    assert.sameMembers(custom, ["meta-text", "eyebrow", "unused-title", "legacy-caption"]);
   });
 });

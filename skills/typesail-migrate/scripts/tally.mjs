@@ -173,7 +173,12 @@ export function tally(records) {
     .sort((a, b) => b.uses - a.uses || a.class.localeCompare(b.class));
 
   return {
-    meta: { tailwind: meta.tailwind, entry: meta.entry, files: meta.files },
+    meta: {
+      tailwind: meta.tailwind,
+      entry: meta.entry,
+      ...(meta.config ? { config: meta.config } : {}),
+      files: meta.files,
+    },
     theme,
     classes,
     combinations,

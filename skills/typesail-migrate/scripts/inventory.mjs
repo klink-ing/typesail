@@ -1,25 +1,30 @@
-// Find every class combination in a Tailwind v4 project's markup, with its element and component,
-// and resolve each through the project's Tailwind. Reads the project, writes nothing.
+// Find every class combination in a Tailwind v3 or v4 project's markup, with its element and
+// component, and resolve each through the project's Tailwind. Reads the project, writes nothing.
 //
-//   node inventory.mjs <project-root> <css-entry> > inventory.jsonl
+//   node inventory.mjs <project-root> <css-entry> [--config <tailwind.config.*>] > inventory.jsonl
 //
-// Needs oxc-parser installed next to this script. One JSON record per line:
-//   {type:"meta"}          the Tailwind version and entry
-//   {type:"theme"}         a theme type token, from the project's @theme or Tailwind's default
+// On v3, the config is the one `--config` names, the entry's `@config`, or the nearest
+// tailwind.config.* above the entry. Needs oxc-parser installed next to this script. One JSON
+// record per line:
+//   {type:"meta"}          the Tailwind version and entry, and on v3 the config
+//   {type:"theme"}         a theme type token: the project's (v4 @theme, v3 config) or Tailwind's default
 //   {type:"class"}         a class that sets a type property: Tailwind's own, or the project's and where it's defined
 //   {type:"occurrence"}    a class site: its tag, component, and the combinations of type classes it can produce
 //   {type:"unattributed"}  a type class Tailwind's own scanner finds outside every class site read
 //   {type:"error"}         a file that didn't parse
-import { createRequire } from "node:module";
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
 import { load } from "./resolve.mjs";
 
-const [rootArg, entryArg] = process.argv.slice(2);
-if (!rootArg || !entryArg) throw new Error("usage: node inventory.mjs <project-root> <css-entry>");
+const args = process.argv.slice(2);
+const at = args.indexOf("--config");
+const config = at >= 0 ? args.splice(at, 2)[1] : undefined;
+const [rootArg, entryArg] = args;
+if (!rootArg || !entryArg)
+  throw new Error("usage: node inventory.mjs <project-root> <css-entry> [--config <file>]");
 const root = realpathSync(path.resolve(rootArg));
-const tw = await load(entryArg);
+const tw = await load(entryArg, { config });
 const rel = (f) => path.relative(root, f);
 const print = (o) => console.log(JSON.stringify(o));
 
@@ -42,34 +47,34 @@ const isAttr = glob(["class", "classlist", "*classname"]);
 const isCallee = glob(["cn", "cx", "clsx", "twMerge", "twJoin", "cva", "tv"]);
 const isClassVar = glob(["*class*", "*size*", "*variant*", "*style*"]);
 
-// Tailwind's scanner, from the project's own install, for the file list and the completeness check.
-const oxideDir =
-  tw.findPackage("@tailwindcss/oxide") ??
-  ["@tailwindcss/vite", "@tailwindcss/postcss", "@tailwindcss/cli", "@tailwindcss/webpack"]
-    .map((v) => tw.findPackage(v))
-    .filter(Boolean)
-    .map((d) => {
-      try {
-        return path.dirname(
-          createRequire(path.join(d, "package.json")).resolve("@tailwindcss/oxide"),
-        );
-      } catch {}
-    })
-    .find(Boolean);
-if (!oxideDir) throw new Error("no @tailwindcss/oxide in the project's install");
-const { Scanner } = createRequire(import.meta.url)(path.join(oxideDir, "index.js"));
-const scanner = new Scanner({ sources: tw.scanSources(root) });
-scanner.scan();
-const files = scanner.files.filter((f) => /\.(m?[jt]sx?|html|vue|svelte|astro|mdx?)$/.test(f));
+// The project's Tailwind's own scanner, for the file list and the completeness check.
+const scanner = tw.scanner(root);
+// Sorted, since Tailwind's scanner lists them in a different order each run.
+const files = scanner.files
+  .filter((f) => /\.(m?[jt]sx?|html|vue|svelte|astro|mdx?)$/.test(f))
+  .sort();
 
-print({ type: "meta", tailwind: tw.version, entry: rel(tw.entry), files: files.length });
-for (const t of tw.themeTokens()) {
-  // A size the project names itself, such as `--text-heading-1`, is a step of its own scale: resolve
-  // the utility it makes, so the scale's values are known even where the markup doesn't use it alone.
-  const utility =
-    t.source === "project" && !t.stock && /^--text-(?!.*--)/.test(t.name)
-      ? `text-${t.name.slice("--text-".length)}`
-      : undefined;
+print({
+  type: "meta",
+  tailwind: tw.version,
+  entry: rel(tw.entry),
+  ...(tw.config ? { config: rel(tw.config) } : {}),
+  files: files.length,
+});
+// A size the project names itself, such as `--text-heading-1` (`fontSize.heading-1` in a v3 config), is
+// a step of its own scale: resolve the utility it makes, so the scale's values are known even where the
+// markup doesn't use it alone.
+const scaleUtility = (t) => {
+  if (t.source !== "project" || t.stock) return undefined;
+  if (/^--text-(?!.*--)/.test(t.name)) return `text-${t.name.slice("--text-".length)}`;
+  if (/^fontSize\.(?!DEFAULT$)[^.]+$/.test(t.name))
+    return `text-${t.name.slice("fontSize.".length)}`;
+};
+const theme = [...tw.themeTokens()].map((t) => ({ t, utility: scaleUtility(t) }));
+const scale = theme.flatMap((s) => s.utility ?? []);
+// v3 resolves only the classes it has built.
+if (scale.length) await tw.prepare(scale);
+for (const { t, utility } of theme) {
   print({
     type: "theme",
     ...t,
@@ -105,6 +110,13 @@ for (const file of files) {
 }
 
 // ---- Resolve: keep only the classes that set a type, color or decoration property in each combination.
+// v3 builds every class it resolves in one run, so it gets them all first.
+await tw.prepare([
+  ...new Set([
+    ...out.flatMap((o) => [...(o.combos ?? []).flat(), ...(o.optional ?? [])]),
+    ...loose.map((l) => l.candidate),
+  ]),
+]);
 const infos = new Map();
 const info = (cls) => {
   if (!infos.has(cls)) {

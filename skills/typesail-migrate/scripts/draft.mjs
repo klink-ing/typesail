@@ -95,7 +95,9 @@ function definedIn(d) {
   if (!d) return "?";
   if (d.kind === "plugin") {
     return d.plugins?.length
-      ? d.plugins.map((p) => `${code(`@plugin "${p.name}"`)} (${p.file}:${p.line})`).join(", ")
+      ? d.plugins
+          .map((p) => `${code(p.text ?? `@plugin "${p.name}"`)} (${p.file}:${p.line})`)
+          .join(", ")
       : "a plugin";
   }
   return d.file ? `${d.file}:${d.line}` : "?";
@@ -195,8 +197,14 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "Status: draft",
     "",
-    `Read with Tailwind ${t.meta.tailwind}, through ${code(t.meta.entry)}.`,
+    `Read with Tailwind ${t.meta.tailwind}, through ${code(t.meta.entry)}${t.meta.config ? ` and ${code(t.meta.config)}` : ""}.`,
     "",
+    ...(/^[0-3]\./.test(t.meta.tailwind ?? "")
+      ? [
+          "`typesail-init` needs Tailwind v4: upgrade the project to v4 before it builds the config from this proposal.",
+          "",
+        ]
+      : []),
     `Thresholds: sizes within ${thresholds.size}px, unitless leading within ${thresholds.leading} and tracking within ${thresholds.tracking}em are near-duplicates, and each such pair is a merge below.`,
     "",
     ...(system ? systemSection(t, system, candidates, outliers) : []),
@@ -330,7 +338,9 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       t.theme.map((v) => [
         code(v.name),
         themeValue(v.value),
-        v.source === "project" ? `project (${v.file}:${v.line})` : "Tailwind default",
+        v.source === "project"
+          ? `project (${v.file}${v.line ? `:${v.line}` : ""})`
+          : "Tailwind default",
         v.uses,
       ]),
     ),

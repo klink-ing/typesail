@@ -1,6 +1,7 @@
-// A project's own type system, from a tally: its scale (the theme's `--text-*` sizes under names
-// Tailwind's theme doesn't have, such as `--text-heading-1`) and its text components (a component's
-// variant whose every option sets a size), with how much of the markup's type goes through them.
+// A project's own type system, from a tally: its scale (the theme's sizes under names Tailwind's theme
+// doesn't have, such as `--text-heading-1`, or `fontSize.heading-1` in a v3 config) and its text
+// components (a component's variant whose every option sets a size), with how much of the markup's type
+// goes through them.
 //
 //   node system.mjs tally.json     lists them, so the agent can decide whether the project has a system
 //

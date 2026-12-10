@@ -1,6 +1,6 @@
 // Shared by tw4.mjs and tw3.mjs: a small CSS parser, selector tests, var()/calc() resolution and the
 // per-element cascade. No dependencies.
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
 export const TYPE = [
@@ -420,4 +420,62 @@ export function richPx(r) {
     out[sel] = row;
   }
   return out;
+}
+
+/** The entry and the local CSS files it imports, each with its `@theme` variables, `@utility` names and `@plugin`s. */
+export function cssSources(entry) {
+  const out = [];
+  const seen = new Set();
+  const visit = (file) => {
+    if (seen.has(file) || !existsSync(file)) return;
+    seen.add(file);
+    const text = readFileSync(file, "utf8");
+    const lineAt = (i) => text.slice(0, i).split("\n").length;
+    const theme = [];
+    for (const block of text.matchAll(/@theme\b[^{]*\{/g)) {
+      const start = block.index + block[0].length;
+      const end = matchBrace(text, start - 1);
+      const body = text.slice(start, end);
+      for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+        theme.push({ name: m[1], value: m[2].trim(), line: lineAt(start + m.index) });
+      }
+    }
+    const utilities = [...text.matchAll(/@utility\s+([\w-]+(?:-\*)?)\s*\{/g)].map((m) => ({
+      name: m[1],
+      line: lineAt(m.index),
+    }));
+    const plugins = [...text.matchAll(/@plugin\s+["']([^"']+)["']/g)].map((m) => ({
+      name: m[1],
+      line: lineAt(m.index),
+    }));
+    out.push({ file, text, theme, utilities, plugins });
+    for (const m of text.matchAll(/@import\s+["'](\.{1,2}\/[^"']+)["']/g)) {
+      visit(path.resolve(path.dirname(file), m[1]));
+    }
+  };
+  visit(entry);
+  return out;
+}
+
+/** The index of the `}` that closes the `{` at `open`. */
+export function matchBrace(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    else if (text[i] === "}" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+/** The first rule in a CSS source whose selector names `.cls`, and whether its block uses `@apply`. */
+export function findRule(text, cls) {
+  const name = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`\\.${name}(?![\\w-])[^;{}]*\\{`, "g");
+  const m = re.exec(text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")));
+  if (!m) return undefined;
+  const open = m.index + m[0].length - 1;
+  return {
+    line: text.slice(0, m.index).split("\n").length,
+    apply: /@apply\b/.test(text.slice(open, matchBrace(text, open))),
+  };
 }
