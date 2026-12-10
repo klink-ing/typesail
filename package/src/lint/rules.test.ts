@@ -37,6 +37,31 @@ writeFileSync(
   } satisfies Manifest),
 );
 
+/** A manifest from a config with `prefix: { type: "ts" }`. */
+const tsPrefix = `${tmp}ts-prefix.classes.json`;
+writeFileSync(
+  tsPrefix,
+  JSON.stringify({
+    format: 1,
+    styles: ["ts-body-100", "ts-body-100-medium"],
+    elements: [],
+    mods: [{ class: "ts-mod-small", properties: ["font-size"], parentRelativeSize: ["em"] }],
+    rich: [],
+    boundaries: [],
+    legacy: {},
+    reset: [],
+    tailwind: {
+      classes: {
+        "text-sm": ["font-size", "line-height"],
+        "font-mono": ["font-family"],
+        "font-bold": ["font-weight"],
+      },
+      removed: [],
+      files: {},
+    },
+  } satisfies Manifest),
+);
+
 /** Lint settings beside the manifest path. */
 type Settings = { attributes?: string[]; callees?: string[]; variables?: string[] };
 type Case = { code: string; options?: unknown[]; manifest?: string; typesail?: Settings };
@@ -288,8 +313,33 @@ describe("settings change where classes are read", () => {
   });
 });
 
-const unstyled = (tag: string) =>
-  `<${tag}> has no typesail style. Give it a style class such as \`type-body-100\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
+describe("no-raw-type-utilities with a custom type prefix", () => {
+  run("no-raw-type-utilities", {
+    valid: [{ code: `<p className="ts-body-100 ts-mod-small" />`, manifest: tsPrefix }],
+    invalid: [
+      {
+        code: `<p className="text-sm font-mono font-bold" />`,
+        manifest: tsPrefix,
+        errors: [
+          {
+            message: owned(
+              "text-sm",
+              "font-size",
+              "a `ts-*` style such as `ts-body-100` or `ts-mod-small`",
+            ),
+          },
+          { message: owned("font-mono", "font-family", "a `ts-*` style such as `ts-body-100`") },
+          {
+            message: owned("font-bold", "font-weight", "a weight class like `ts-body-100-medium`"),
+          },
+        ],
+      },
+    ],
+  });
+});
+
+const unstyled = (tag: string, style = "type-body-100") =>
+  `<${tag}> has no typesail style. Give it a style class such as \`${style}\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
 
 describe("heading-needs-style", () => {
   run("heading-needs-style", {
@@ -334,6 +384,11 @@ describe("heading-needs-style", () => {
         code: `<h1 className="type-title-400">x</h1>`,
         typesail: { attributes: ["tw"] },
         errors: [{ message: unstyled("h1") }],
+      },
+      {
+        code: `<h6>x</h6>`,
+        manifest: tsPrefix,
+        errors: [{ message: unstyled("h6", "ts-body-100") }],
       },
     ],
   });

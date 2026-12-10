@@ -109,3 +109,15 @@ test("tailwind.css must exist, and an entry without typesail's CSS gets a warnin
     "tailwind.css doesn't import typography.css, so the type-* classes don't exist there",
   ]);
 });
+
+test("generate warnings name a custom type prefix", async () => {
+  writeFileSync(path.join(dir, "app.css"), '@import "tailwindcss";\n');
+  const { warnings } = await buildOutputs(
+    config({ prefix: { type: "ts" }, tailwind: { css: "./app.css" } }),
+    path.join(dir, "typography.config.ts"),
+    dir,
+  );
+  assert.deepEqual(warnings, [
+    "tailwind.css doesn't import typography.css, so the ts-* classes don't exist there",
+  ]);
+});
