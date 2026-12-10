@@ -46,6 +46,8 @@ export interface State {
   setterProps: Map<string, Set<string>>;
   /** Whether any element or mod sets a decoration property, which turns on that group. */
   ownsDecoration: boolean;
+  /** The class prefix (`prefix.type`), read off the style names: `type` in `type-body-300`. */
+  prefix: string;
   /** Example classes for messages. */
   exampleStyle: string;
   exampleWeight: string | undefined;
@@ -132,6 +134,8 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
   }
   for (const m of manifest.mods) add([m.class], m.properties);
   const weightSuffix = new RegExp(`-(${WEIGHTS.join("|")})$`);
+  // `prefix.type` is letters and digits, so it ends at a style name's first hyphen.
+  const prefix = manifest.styles[0]?.split("-")[0] ?? "type";
   return {
     manifestPath,
     manifest,
@@ -148,8 +152,9 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
     ownsDecoration: [...setters.keys()].some(
       (p) => p.startsWith("text-decoration") || p === "text-underline-offset",
     ),
+    prefix,
     exampleStyle:
-      manifest.styles.find((c) => !weightSuffix.test(c)) ?? manifest.styles[0] ?? "type-*",
+      manifest.styles.find((c) => !weightSuffix.test(c)) ?? manifest.styles[0] ?? `${prefix}-*`,
     exampleWeight: manifest.styles.find((c) => weightSuffix.test(c)),
   };
 }

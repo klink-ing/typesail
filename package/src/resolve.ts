@@ -20,6 +20,7 @@ import {
   LAYER_KEYS,
   Snippets,
   TypesailError,
+  block,
   nodeForm,
   emptyLayer,
   entryKey,
@@ -231,6 +232,8 @@ export interface ResolvedPreset {
   headingRefs: [string, string][];
   container: Resolved;
   headings: [string, Resolved][];
+  /** Block selectors and their declarations, from the preset's `blocks`. */
+  blocks: [string, Decl[]][];
 }
 
 export interface Model {
@@ -799,6 +802,31 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         ]);
       }
     }
+    // Blocks are plain CSS the project owns; `fluid()` sizes use the preset's range.
+    const fluidRange = [...b.layers, layer].reduce<string | undefined>(
+      (f, l) => l.fluid ?? f,
+      undefined,
+    );
+    const blocks: [string, Decl[]][] = [];
+    if (node.blocks !== undefined && !isBlock(node.blocks)) {
+      throw new TypesailError(`${where}.blocks must be an object of selectors and style blocks`);
+    }
+    for (const [sel, rawBlock] of Object.entries(node.blocks ?? {})) {
+      const bw = `${where}.blocks["${sel}"]`;
+      const entries = flatten(block(rawBlock, bw));
+      if (!entries.length) {
+        throw new TypesailError(`${bw}: sets nothing; give it properties or remove it`);
+      }
+      const decls = entries.map((e) => {
+        if (e.value === keep) {
+          throw new TypesailError(
+            `${bw}: \`keep\` is for elements and mods; leave the property out to keep the browser's style`,
+          );
+        }
+        return { sel: e.sel, prop: kebab(e.prop), value: r.css(e.value, fluidRange, bw) };
+      });
+      blocks.push([sel, decls]);
+    }
     presets.push({
       name,
       className: name === "default" ? n.cls(n.rich) : `${n.cls(n.rich)}-${name}`,
@@ -808,6 +836,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       headingRefs,
       container,
       headings,
+      blocks,
     });
   }
 

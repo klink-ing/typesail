@@ -177,6 +177,12 @@ export interface RichKeys extends LayerKeys {
   blockSpacing?: string;
   /** Plain browser `<b>`/`<i>` (bolder/italic) instead of the context's strong/em, e.g. outgoing mail. */
   plain?: boolean;
+  /**
+   * Styles for blocks inside the preset, keyed by selector (`ul`, `ol`, `blockquote`,
+   * `dl dt` …). They stop where the preset stops. typesail writes no block values of its
+   * own: without this, lists and quotes keep the browser's and Tailwind's preflight styles.
+   */
+  blocks?: Record<string, StyleBlock>;
 }
 
 /**

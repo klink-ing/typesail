@@ -37,7 +37,34 @@ writeFileSync(
   } satisfies Manifest),
 );
 
-type Case = { code: string; options?: unknown[]; manifest?: string };
+/** A manifest from a config with `prefix: { type: "ts" }`. */
+const tsPrefix = `${tmp}ts-prefix.classes.json`;
+writeFileSync(
+  tsPrefix,
+  JSON.stringify({
+    format: 1,
+    styles: ["ts-body-100", "ts-body-100-medium"],
+    elements: [],
+    mods: [{ class: "ts-mod-small", properties: ["font-size"], parentRelativeSize: ["em"] }],
+    rich: [],
+    boundaries: [],
+    legacy: {},
+    reset: [],
+    tailwind: {
+      classes: {
+        "text-sm": ["font-size", "line-height"],
+        "font-mono": ["font-family"],
+        "font-bold": ["font-weight"],
+      },
+      removed: [],
+      files: {},
+    },
+  } satisfies Manifest),
+);
+
+/** Lint settings beside the manifest path. */
+type Settings = { attributes?: string[]; callees?: string[]; variables?: string[] };
+type Case = { code: string; options?: unknown[]; manifest?: string; typesail?: Settings };
 type Invalid = Case & {
   errors: { message: string; line?: number; column?: number; endColumn?: number }[];
   output?: string | null;
@@ -57,9 +84,9 @@ const oxlint = new OxlintTester({
   languageOptions: { parserOptions: { lang: "tsx" } },
 });
 
-const withSettings = <T extends Case>({ manifest = example, ...c }: T) => ({
+const withSettings = <T extends Case>({ manifest = example, typesail, ...c }: T) => ({
   ...c,
-  settings: { typesail: { manifest } },
+  settings: { typesail: { manifest, ...typesail } },
 });
 
 function run(name: keyof typeof typesail.rules, cases: Cases) {
@@ -91,6 +118,14 @@ describe("no-raw-type-utilities", () => {
       { code: `<p className={size} />` },
       { code: "<p className={`text-${size} font-${w}`} />" },
       { code: `<p className={other("text-sm")} />` },
+      // Only a `const` is followed: not a `let`, a `var`, a function's result or an import.
+      { code: `let size = "text-sm";\nconst A = () => <p className={size} />;` },
+      { code: `var size = "text-sm";\nconst A = () => <p className={size} />;` },
+      { code: `const size = () => "text-sm";\nconst A = () => <p className={cn(size())} />;` },
+      {
+        code: `function size() {\n  return "text-sm";\n}\nconst A = () => <p className={size()} />;`,
+      },
+      { code: `import { size } from "./sizes";\nconst A = () => <p className={size} />;` },
       // Not a class attribute, helper or class-named constant.
       { code: `<p data-x="text-sm" title="font-bold" />` },
       { code: `const label = "text-sm";` },
@@ -168,6 +203,11 @@ describe("no-raw-type-utilities", () => {
         ],
       },
       {
+        // A `const` is followed to its value.
+        code: `const size = "text-sm";\nconst A = () => <p className={size} />;`,
+        errors: [{ message: owned("text-sm", "font-size", size, true), line: 1, column: 15 }],
+      },
+      {
         // A constant used twice reports once, at its definition.
         code: [
           `const sizes = { sm: "text-sm", lg: "p-4" };`,
@@ -194,6 +234,34 @@ describe("no-raw-type-utilities", () => {
         ],
       },
       {
+        // Class keys count in an object passed as a prop, such as a router link's active styles.
+        code: `<Link activeProps={{ class: "font-bold" }} inactiveProps={{ className: "text-sm" }} />`,
+        errors: [
+          { message: owned("font-bold", "font-weight", weight, true), column: 30 },
+          { message: owned("text-sm", "font-size", size, true), column: 73 },
+        ],
+      },
+      {
+        // Both sides of `||` and `??` can be the class list.
+        code: `<p className={(big && "text-lg") || "text-sm"} />`,
+        errors: [
+          { message: owned("text-lg", "font-size", size, true), column: 24 },
+          { message: owned("text-sm", "font-size", size, true), column: 38 },
+        ],
+      },
+      {
+        code: `const x = cn((em ? "italic" : null) ?? "uppercase");`,
+        errors: [
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`") },
+          { message: owned("uppercase", "text-transform", "`type-mod-caps`") },
+        ],
+      },
+      {
+        // Solid's classList, read by default, maps classes to conditions.
+        code: `<p classList={{ "text-sm": big, "mt-2": true }} />`,
+        errors: [{ message: owned("text-sm", "font-size", size, true), column: 18 }],
+      },
+      {
         code: `<p className="text-sm font-bold" />`,
         options: [{ allow: ["weight"] }],
         errors: [{ message: owned("text-sm", "font-size", size, true) }],
@@ -214,8 +282,64 @@ describe("no-raw-type-utilities", () => {
   });
 });
 
-const unstyled = (tag: string) =>
-  `<${tag}> has no typesail style. Give it a style class such as \`type-body-100\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
+describe("settings change where classes are read", () => {
+  run("no-raw-type-utilities", {
+    valid: [
+      // A list replaces the defaults.
+      { code: `<p className="text-sm" />`, typesail: { attributes: ["tw"] } },
+      { code: `const x = cn("text-sm");`, typesail: { callees: ["styles"] } },
+      { code: `export const cardClasses = "text-sm";`, typesail: { variables: ["*Styles"] } },
+    ],
+    invalid: [
+      {
+        code: `<p tw="text-sm" />`,
+        typesail: { attributes: ["tw"] },
+        errors: [{ message: owned("text-sm", "font-size", size, true), column: 8 }],
+      },
+      {
+        code: `const x = ui.styles("text-sm", buttonVariants("italic"));`,
+        typesail: { callees: ["styles", "*Variants"] },
+        errors: [
+          { message: owned("text-sm", "font-size", size, true) },
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`") },
+        ],
+      },
+      {
+        code: `export const buttonStyles = "text-sm";`,
+        typesail: { variables: ["*Styles"] },
+        errors: [{ message: owned("text-sm", "font-size", size, true) }],
+      },
+    ],
+  });
+});
+
+describe("no-raw-type-utilities with a custom type prefix", () => {
+  run("no-raw-type-utilities", {
+    valid: [{ code: `<p className="ts-body-100 ts-mod-small" />`, manifest: tsPrefix }],
+    invalid: [
+      {
+        code: `<p className="text-sm font-mono font-bold" />`,
+        manifest: tsPrefix,
+        errors: [
+          {
+            message: owned(
+              "text-sm",
+              "font-size",
+              "a `ts-*` style such as `ts-body-100` or `ts-mod-small`",
+            ),
+          },
+          { message: owned("font-mono", "font-family", "a `ts-*` style such as `ts-body-100`") },
+          {
+            message: owned("font-bold", "font-weight", "a weight class like `ts-body-100-medium`"),
+          },
+        ],
+      },
+    ],
+  });
+});
+
+const unstyled = (tag: string, style = "type-body-100") =>
+  `<${tag}> has no typesail style. Give it a style class such as \`${style}\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
 
 describe("heading-needs-style", () => {
   run("heading-needs-style", {
@@ -231,6 +355,10 @@ describe("heading-needs-style", () => {
       // A rich preset styles the headings inside it.
       { code: `<article className="type-rich-prose"><section><h2>x</h2></section></article>` },
       { code: `<div className="type-rich-none"><h3 className="type-title-100">x</h3></div>` },
+      // classList is read by default, and custom attributes replace the defaults.
+      { code: `<h2 classList={{ "type-title-200": true }}>x</h2>` },
+      { code: `<h1 tw="type-title-400">x</h1>`, typesail: { attributes: ["tw"] } },
+      { code: `<div tw="type-rich"><h2>x</h2></div>`, typesail: { attributes: ["tw"] } },
     ],
     invalid: [
       { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1"), column: 2, endColumn: 4 }] },
@@ -251,6 +379,16 @@ describe("heading-needs-style", () => {
       {
         code: `<div className="type-title-400"><h5>x</h5></div>`,
         errors: [{ message: unstyled("h5") }],
+      },
+      {
+        code: `<h1 className="type-title-400">x</h1>`,
+        typesail: { attributes: ["tw"] },
+        errors: [{ message: unstyled("h1") }],
+      },
+      {
+        code: `<h6>x</h6>`,
+        manifest: tsPrefix,
+        errors: [{ message: unstyled("h6", "ts-body-100") }],
       },
     ],
   });
