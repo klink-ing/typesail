@@ -2,7 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/@klinking/typesail/alpha.svg)](https://www.npmjs.com/package/@klinking/typesail)
 
-typesail is a typography system for Tailwind CSS v4. Without one, every Tailwind project grows its own type: one page sets `text-sm font-medium leading-5`, the next sets `text-[13px] font-semibold`, `<strong>` inside a black title is no bolder than the title, and the docs site and the app disagree about what a caption is. typesail sets the structure below, and each project sets every value:
+typesail is a typography system for Tailwind CSS v4. Without one, every Tailwind project grows its own type: one page sets `text-sm font-medium leading-5`, the next sets `text-[13px] font-semibold`, `<strong>` gets whatever weight the browser's `bolder` picks, whatever the text around it, and the docs site and the app disagree about what a caption is. typesail sets the structure below, and each project sets every value:
 
 - **Style classes** such as `type-body-200` or `type-title-400-bold` set font size, leading, tracking, family, weight, variation settings, font style and text transform together.
 - **Elements and mods** make `<strong>`, `<em>`, `<a>`, `<code>` and other inline tags look right inside each style class, and `type-mod-*` classes apply those looks, or looks of their own such as uppercase labels, to any element.
@@ -33,7 +33,7 @@ In a project that uses Tailwind, install typesail as an exact version:
 pnpm add -D --save-exact @klinking/typesail@alpha
 ```
 
-Write `typography.config.ts` in the project's root. A use is a kind of text, such as body text or titles, and each of its sizes makes a class. `face` picks a weight by name. A use keeps its CSS under `style`, beside typesail's own keys such as `face` and `sizes`, while a node with nothing but CSS, like these sizes, can leave `style` out ([nodes](#nodes)).
+Write `typography.config.ts` in the project's root. A use is a kind of text, such as body text or titles, and each of its sizes makes a class. `face` picks a weight by name. A use keeps its CSS under `style`, beside typesail's own keys such as `face` and `sizes`, while one with nothing but CSS, like these sizes, can leave `style` out ([nodes](#nodes)).
 
 ```ts
 // typography.config.ts
@@ -109,11 +109,11 @@ A **style class** (a **style** for short) is `type-<use>-<step>`, with an option
 - A **step** is one of a use's sizes, named by a number: by convention `100`, `200`, `300` and so on, which leaves room to add a size between two others.
 - A **weight** is one of the names in [Weights and faces](#weights-and-faces).
 
-A style class sets the eight **type properties**: font family, font size, line height, letter spacing, font weight, font variation settings, font style and text transform. It sets all eight every time, so a style class resets any of them that an ancestor set. A type property the style's config leaves out gets the CSS default: `normal`, or `none` for text transform. A style class also sets the element and mod values for its style, so `<strong>` and links inside it take that style's values, not an ancestor's. It sets color, background, text decoration and other properties only when its config says to, so otherwise a color set on an outer element still comes through.
+A style class sets the eight **type properties**: font family, font size, line height, letter spacing, font weight, font variation settings, font style and text transform. It sets all eight every time, so a style class resets any of them that an ancestor set. Font family and font size are required and the weight comes from the [face](#weights-and-faces); any other type property the style's config leaves out gets the CSS default, `normal`, or `none` for text transform. A style class also sets the values of the [elements and mods](#elements-and-mods) for its style, so `<strong>` and links inside it take that style's values, not an ancestor's. It sets color, background, text decoration and other properties only when its config says to, so otherwise a color set on an outer element still comes through.
 
 Style classes are Tailwind utilities, so they take variants: `md:type-title-400`. Like any Tailwind utility, a style class reaches the CSS only when Tailwind finds it in your source files. Classes that appear only in content Tailwind doesn't scan, such as CMS output, or that you build from parts, such as `` `type-body-${size}` ``, need listing with `@source inline(…)` (Tailwind 4.1 or later): `@source inline("type-body-{200,300}");`.
 
-`h1`–`h6` have no style of their own: they inherit the text around them. Give each heading a style class, or put it inside a [rich text preset](#rich-text) that maps headings to styles. The [lint](#rules) flags a heading without a style class unless it's inside a preset.
+`h1`–`h6` have no style of their own: they inherit the text around them. Give each heading a style class, or put it inside a [rich text preset](#rich-text) that maps headings to styles. The [lint](#rules) flags a heading without a style class unless it's inside a preset in the same file.
 
 ### Weights and faces
 
@@ -144,13 +144,13 @@ Only the elements and mods your config declares exist. Seven element names are b
 | `mark`   | `mark`                                                 |
 | `u`      | `u`                                                    |
 
-`code:not(pre *)` matches inline code and leaves code inside a `<pre>` block alone. A built-in name brings its default tags and nothing else: you set every value. Other names [list their own tags](#declaring-elements-and-mods), for things such as `del`, `sub` and `sup`, `abbr`, or `kbd` styled as keys, which needs `code` to list its tags without `kbd`.
+`code:not(pre *)` matches inline code and leaves code inside a `<pre>` block alone. A built-in name brings its default tags and nothing else: you set every value. Other names [list their own tags](#declaring-elements-and-mods), for things such as `del`, `sub` and `sup`, `abbr`, or `kbd` styled as keys, which needs `code` to list its tags without `kbd`, since two elements' selectors can't start with the same tag.
 
 Which value wins, whatever the order of the classes in `class`:
 
 - Tailwind's own utilities beat a style class or a mod class on the same element, for the properties they set, because Tailwind writes them after style classes, and mod classes take effect in an earlier layer: `type-body-200 text-sm` has `text-sm`'s size, and `type-mod-caps tracking-tight` has tight tracking.
 - A style class or a mod class on a tag beats the element's values for that tag: `<strong class="type-body-200">` has body text's weight.
-- A mod class beats the style class on the same element: in `class="type-label-100 type-mod-caps"`, the mod's tracking wins.
+- A mod class beats the style class on the same element, because the style class reads the mod's values ([how](#css-variables)): in `class="type-label-100 type-mod-caps"`, the mod's tracking wins.
 - When two mod classes set the same property, the one whose element or mod comes later in the config wins: `elements` in the order written, then `mods` in the order written.
 
 ### Rich text
@@ -165,8 +165,8 @@ A **rich text preset** styles everything inside one element: the text, the inlin
 
 - The preset named `default` makes the bare `type-rich` class. Any other name makes `type-rich-<name>`.
 - The element with the preset class gets the preset's **base style**, one of your style classes. The headings inside get the styles the preset maps them to.
-- A preset's **block rules** are CSS it gives to blocks inside it, such as lists and quotes. Its **block spacing** is the space above each element that follows a paragraph or another block [listed under `blockSpacing`](#rich-presets).
-- Presets are plain CSS in `@layer components`, which comes before Tailwind's utilities, so preset classes take no variants. A style class or any other Tailwind utility on the preset's element, on an element inside it, or applied from the preset's element with a variant such as `[&_h1]:type-title-200`, beats the preset. A mod class on a block the preset styles doesn't beat the block's CSS where both set a property.
+- A preset's **block rules** are CSS it gives to blocks inside it, such as lists and quotes. Its **block spacing** is the space above each element that follows a paragraph or another block [listed in the `blockSpacing` entry](#rich-presets).
+- Presets are plain CSS in `@layer components`, which comes before Tailwind's utilities, so preset classes take no variants. A style class or any other Tailwind utility on the preset's element, on an element inside it, or applied from the preset's element with a variant such as `[&_h1]:type-title-200` or `[&_pre]:type-code-200`, beats the preset. A mod class on a block the preset styles doesn't beat the block's CSS where both set a property.
 
 `type-rich-none` marks a **boundary**, for a component embedded in rich text. The preset's own rules stop there: its heading styles, its block rules and its block spacing don't apply to the boundary element or anything inside it, so give the boundary element its own margin if it needs space above it. What inherits in CSS still comes through from the preset's element: the eight type properties of its base style, inherited CSS the preset sets itself (such as `overflow-wrap`), and its element and mod values, such as a link color. A style class inside the boundary replaces the type properties and the element and mod values with its own, as it does anywhere, and leaves the preset's other inherited CSS.
 
@@ -292,7 +292,7 @@ A `fontWeight` in any node is an error: weights always go through `face`.
 
 ### `<strong>`'s weight
 
-When the top-level `strong` sets a `face`, whether it's declared under `elements` or under `mods` (where it makes only `type-mod-strong`), typesail picks `<strong>`'s weight in each style. A node can set strong's `face` only when the top-level `strong` does. The **strong face** is the face that strong's `face` key picks, and typesail looks for one in this order:
+When the top-level `strong` sets a `face`, which there must be a weight name, typesail picks `<strong>`'s weight in each style, or `type-mod-strong`'s when `strong` is declared under `mods`. A node can set strong's `face` only when the top-level `strong` does. The **strong face** is the face that strong's `face` key picks, and typesail looks for one in this order:
 
 1. A strong face that the style's own nodes set. For an unsuffixed class, that's the use or the size. For a weight class it's only `weights.<name>`: a use's or size's strong face doesn't reach the use's weight classes, the one exception to the [resolution order](#resolution-order). For a rich preset, its own strong face comes before its base style's. It's an error for that face to be lighter than the style's own weight.
 2. Otherwise the top-level strong face, if it's heavier than the style's weight.
@@ -323,8 +323,8 @@ A fluid size whose `max` is more than 2.5 times its `min` gets a warning, becaus
 
 ### `keep`, `base` and `scale`
 
-- `keep` makes a node not set a property. In an element's values, the tag then gets the browser's own style for that property, as if neither typesail nor preflight had styled it. `face: keep` does that for the weight, family and variation together. In a mod's values, the element keeps the value it would have without the mod: `mods: { caps: { letterSpacing: keep } }` in the `label` use keeps the label's tracking. `keep` anywhere else is an error.
-- `base` is the nearest style's font size and `scale(n)` is n times it, as [Sizes inside a style](#sizes-inside-a-style-base-and-em) explains. They work in any element or mod value, such as `kbd`'s padding, and `base` can sit inside a larger expression: `` fontSize: `max(${base} * 0.8, 0.75rem)` ``. Either one in a style's own `fontSize` is an error. (A rich preset's `base` key, below, is unrelated: it names the preset's base style.)
+- `keep` makes a node not set a property. At the top level, it declares a property without setting it, so that other nodes can set it: `em: { face: keep }` lets a use give `<em>` a face. In an element's values, the tag then gets the browser's own style for that property, as if neither typesail nor preflight had styled it. `face: keep` does that for the weight, family and variation together. In a mod's values, the element keeps the value it would have without the mod: `mods: { caps: { letterSpacing: keep } }` in the `label` use keeps the label's tracking. `keep` anywhere else is an error.
+- `base` is the nearest style's font size and `scale(n)` is n times it, as [Sizes inside a style](#sizes-inside-a-style-base-and-em) explains. They work in any element or mod value, such as a `padding`, and `base` can sit inside a larger expression: `` fontSize: `max(${base} * 0.8, 0.75rem)` ``. Either one in a style's own `fontSize` is an error. (A rich preset's `base` key, below, is unrelated: it names the preset's base style.)
 
 Element and mod values travel in CSS variables, so a CSS-wide keyword (`inherit`, `initial`, `unset`, `revert`, `revert-layer`) would apply to the variable rather than to the property. `typesail generate` rejects them and suggests `keep`, and also `currentColor` for `color: "inherit"` or `1em` for `fontSize: "inherit"`.
 
@@ -435,7 +435,7 @@ Preset names are kebab-case, and `none` is taken by the boundary class.
 - `base` is the style reference for the preset's element. Without it, the preset uses the config's `default`.
 - `headings` maps `h1`–`h6` to style references. Without it, or with `false`, headings inside the preset get no style of their own and inherit its base style.
 - `blocks` maps block selectors (`ul`, `ol`, `blockquote`, `dl dt` or any other) to CSS. typesail writes no block values of its own, and preflight removes list bullets and padding, so most presets want at least `ul` and `ol`. Block rules stop at boundaries, as heading styles do. A pseudo-element goes in a nesting key: `li: { "&::marker": { color: "gray" } }`. `keep` and an empty block are errors.
-- `blockSpacing` is the space above each element that follows a paragraph, list, quote, `pre`, table, figure, `hr` or heading. Default `1em`, the font size of the element that gets the space.
+- `blockSpacing` is the space above each element that follows a paragraph, list, quote, `pre`, table, figure, `hr` or heading. Default `1em`, the font size of the element that gets the space. Block rules come after block spacing, so `blocks: { h2: { marginTop: "2em" } }` sets the space above `h2`.
 - `plain: true` is short for setting every property of the `strong` and `em` elements to `keep` in this preset, so `<b>`, `<strong>`, `<i>` and `<em>` get the browser's default look, bolder and italic, for something like an email preview. It needs `strong` or `em` under the top-level `elements`.
 - A preset also takes `style` and element and mod values, on top of its base style. It can't set `face`: its weight comes from its base style.
 
@@ -542,7 +542,7 @@ export const twMerge = extendTailwindMerge(typesailMerge);
 
 ## Lint
 
-`@klinking/typesail/lint` is a plugin for oxlint 1.55 or later and ESLint 9 or later, with flat config. It reads JSX and TSX, not Vue, Svelte or Astro templates. Every rule reads the manifest, `typography.classes.json`, so each config below sets `settings.typesail.manifest` to its path.
+`@klinking/typesail/lint` is a plugin for oxlint 1.55 or later and ESLint 9 or later, with flat config. It reads JavaScript and TypeScript, JSX and TSX included, but not Vue, Svelte or Astro templates. Every rule reads the manifest, `typography.classes.json`, so each config below sets `settings.typesail.manifest` to its path.
 
 ### ESLint
 
@@ -652,7 +652,7 @@ typesail's CSS works through custom properties, all named from `prefix.var`. You
 | `--type-x-<name>-<prop>` | no       | `type-mod-<name>`                                          | The mod's value, on the element that has the class.                             |
 | `--type-m-<prop>`        | no       | the mod reader rule, below                                 | The winning mod's value for a property that style classes read.                 |
 
-`--type-base` doesn't inherit, so in your own CSS, `var(--type-base)` works only on an element with a style class or a preset class, or a heading a preset styles. Element and mod values that use `base` are worked out on that element and inherit from there.
+`--type-base` doesn't inherit, so in your own CSS, `var(--type-base)` works only on the element that sets the [nearest style](#sizes-inside-a-style-base-and-em). Element and mod values that use `base` are worked out on that element and inherit from there.
 
 A value that's the same in every style is written once, on `:root`. A value that some style, preset or heading changes, or that uses `base`, is written by every style class, by `html` and by every preset, so each style sets its own value instead of inheriting another style's from an ancestor. A nesting key adds its selector to the name: the link's `"&:hover"` text decoration color is `--type-link-hover-text-decoration-color`.
 
