@@ -12,6 +12,7 @@ import {
   type Face,
   type Faces,
   type FluidRange,
+  type Keep,
   type RichKeys,
   type TypesailConfig,
   type WeightName,
@@ -191,6 +192,33 @@ export interface PartInfo {
   root: PartV;
 }
 
+/**
+ * An element or mod value: its `face`, or one style entry (`sel` is "" or a nesting
+ * suffix, `prop` camelCase), with the config node or snippet that set it.
+ */
+export type PartValue = {
+  part: string;
+  /** `elements.code` for a top-level value; else `uses.title.sizes.400`, `snippets.display` … */
+  from: string;
+} & ({ face: WeightName | Keep } | { sel: string; prop: string; value: Val });
+
+/** A face a node set explicitly, and the node or snippet that set it. */
+interface SetFace {
+  face: WeightName;
+  from: string;
+}
+
+/** A part version's values. `face` replaces the version's own, as for `<strong>`. */
+function valuesOf(name: string, v: PartV, face?: PartValue): PartValue[] {
+  const out: PartValue[] = [];
+  if (face) out.push(face);
+  else if (v.face !== undefined) out.push({ part: name, face: v.face, from: v.from["face"]! });
+  for (const e of flatten(v.style)) {
+    out.push({ part: name, sel: e.sel, prop: e.prop, value: e.value, from: v.from[entryKey(e)]! });
+  }
+  return out;
+}
+
 /** A declaration: `sel` is "" or a nesting suffix. */
 export interface Decl {
   sel: string;
@@ -213,6 +241,12 @@ export interface Resolved {
   own: Decl[];
   /** Context values by variable suffix (`code-font-size`), `initial` for `keep`. */
   context: Map<string, string>;
+  /**
+   * The element and mod values in effect, as configured, with where each came from.
+   * `<strong>`'s face is the top-level one unless a node set it explicitly; a `plain`
+   * preset resets strong and em on top of these.
+   */
+  parts: PartValue[];
 }
 
 export interface ResolvedStyle extends Resolved {
@@ -244,6 +278,8 @@ export interface Model {
   presets: ResolvedPreset[];
   /** Elements, then mods, as declared. */
   parts: Map<string, PartInfo>;
+  /** The top-level element and mod values, which uses differ from. */
+  globals: PartValue[];
   /** Names with a `type-mod-*` class, in precedence order: later wins. */
   mods: string[];
   /** Properties style classes read through `--type-m-*`, kebab-case. */
@@ -485,7 +521,7 @@ class Resolver {
     layers: Layer[],
     o: {
       faceName: WeightName;
-      explicitStrong: WeightName | undefined;
+      explicitStrong: SetFace | undefined;
       label: string;
       plain?: boolean;
     },
@@ -564,12 +600,12 @@ class Resolver {
     if (this.rootStrong === undefined) {
       strongName = undefined;
     } else if (o.explicitStrong !== undefined) {
-      if (rank(o.explicitStrong) < rank(o.faceName)) {
+      if (rank(o.explicitStrong.face) < rank(o.faceName)) {
         throw new TypesailError(
-          `${where}: strong "${o.explicitStrong}" is lighter than the text weight "${o.faceName}"`,
+          `${where}: strong "${o.explicitStrong.face}" is lighter than the text weight "${o.faceName}"`,
         );
       }
-      strongName = o.explicitStrong;
+      strongName = o.explicitStrong.face;
     } else {
       strongName =
         rank(this.rootStrong) > rank(o.faceName)
@@ -580,9 +616,19 @@ class Resolver {
 
     // Context values for every element and mod.
     const context = new Map<string, string>();
+    const parts: PartValue[] = [];
     for (const info of this.parts.values()) {
       const version = (info.kind === "element" ? m.elements : m.mods)[info.name]!;
       const pw = `${where} ${keyOf(info.kind)}.${info.name}`;
+      // <strong>'s face is explicit or follows the top-level one, whatever the layers say.
+      const strongFace: PartValue | undefined =
+        info.name === "strong" && strong
+          ? {
+              part: info.name,
+              ...(o.explicitStrong ?? { face: info.root.face!, from: info.root.from["face"]! }),
+            }
+          : undefined;
+      parts.push(...valuesOf(info.name, version, strongFace));
       const values = new Map<string, Val>();
       for (const e of flatten(version.style)) values.set(entryKey(e), e.value);
       const allowed = new Set(flatten(info.root.style).map(entryKey));
@@ -652,6 +698,7 @@ class Resolver {
       tracking: typeValues["letter-spacing"]!,
       own,
       context,
+      parts,
     };
   }
 }
@@ -661,15 +708,19 @@ function keysOf(raw: unknown): RawNode {
   return nodeForm(raw, LAYER_KEYS, "config");
 }
 
-function explicitStrongOf(layers: Layer[], where: string): WeightName | undefined {
+function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   let f: unknown;
+  let from = "";
   for (const l of layers) {
     const strong = l.elements["strong"] ?? l.mods["strong"];
-    if (strong?.face !== undefined) f = strong.face;
+    if (strong?.face !== undefined) {
+      f = strong.face;
+      from = strong.from["face"]!;
+    }
   }
   if (f === undefined) return undefined;
   if (!isWeight(f)) throw new TypesailError(`${where}: strong's face must be a weight name`);
-  return f;
+  return { face: f, from };
 }
 
 export function resolveConfig(cfg: TypesailConfig): Model {
@@ -678,7 +729,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
   const styles: ResolvedStyle[] = [];
   const layersOf = new Map<
     string,
-    { layers: Layer[]; faceName: WeightName; explicitStrong: WeightName | undefined }
+    { layers: Layer[]; faceName: WeightName; explicitStrong: SetFace | undefined }
   >();
 
   for (const [useName, rawUse] of Object.entries(cfg.uses)) {
@@ -773,7 +824,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       );
     }
     // A strong face set on the preset counts as explicit, over the base style's own.
-    const explicit = (style: { explicitStrong: WeightName | undefined }) =>
+    const explicit = (style: { explicitStrong: SetFace | undefined }) =>
       explicitStrongOf([layer], where) ?? style.explicitStrong;
     const container = r.resolve([...b.layers, layer], {
       faceName: b.faceName,
@@ -894,6 +945,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
     defaultStyle,
     presets,
     parts: r.parts,
+    globals: [...r.parts.values()].flatMap((p) => valuesOf(p.name, p.root)),
     mods,
     shared,
     perStyle,

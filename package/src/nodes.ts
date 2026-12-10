@@ -13,10 +13,17 @@ export interface Block {
   [key: string]: Val | Block;
 }
 
+/**
+ * The config node or snippet that set each value, by `face` or by entry key:
+ * `elements.code`, `uses.title.sizes.400`, `snippets.display` …
+ */
+export type From = Record<string, string>;
+
 /** One version of an element or mod. `tags` and `mod` exist at the top level only. */
 export interface PartV {
   face?: WeightName | Keep | undefined;
   style: Block;
+  from: From;
   tags?: unknown;
   mod?: unknown;
 }
@@ -32,6 +39,8 @@ export interface Layer {
   style: Block;
   elements: Record<string, PartV>;
   mods: Record<string, PartV>;
+  /** Where `face` and each `style` entry came from, for parts that extend a snippet. */
+  from: From;
 }
 
 const LAYER_KEYS = new Set([
@@ -125,7 +134,19 @@ export function mergeBlock(a: Block, b: Block): Block {
 
 export function mergePart(a: PartV | undefined, b: PartV): PartV {
   if (!a) return b;
-  return { face: b.face !== undefined ? b.face : a.face, style: mergeBlock(a.style, b.style) };
+  return {
+    face: b.face !== undefined ? b.face : a.face,
+    style: mergeBlock(a.style, b.style),
+    from: { ...a.from, ...b.from },
+  };
+}
+
+/** `source` as where a face and every entry of a style block came from. */
+function fromNode(source: string, face: unknown, style: Block): From {
+  const out: From = {};
+  if (face !== undefined) out["face"] = source;
+  for (const e of flatten(style)) out[entryKey(e)] = source;
+  return out;
 }
 
 function mergeParts(a: Record<string, PartV>, b: Record<string, PartV>): Record<string, PartV> {
@@ -142,10 +163,17 @@ export function mergeLayer(a: Layer, b: Layer): Layer {
     style: mergeBlock(a.style, b.style),
     elements: mergeParts(a.elements, b.elements),
     mods: mergeParts(a.mods, b.mods),
+    from: { ...a.from, ...b.from },
   };
 }
 
-export const emptyLayer = (): Layer => ({ faces: {}, style: {}, elements: {}, mods: {} });
+export const emptyLayer = (): Layer => ({
+  faces: {},
+  style: {},
+  elements: {},
+  mods: {},
+  from: {},
+});
 
 /** Applies snippets (`extends`) to layers and parts, caching each snippet once. */
 export class Snippets {
@@ -185,22 +213,33 @@ export class Snippets {
       if (v === undefined) return out;
       if (!isBlock(v)) throw new TypesailError(`${where}.${kind} must be an object`);
       for (const [k, p] of Object.entries(v)) {
-        if (p !== undefined) out[k] = this.part(p, `${where}.${kind}.${k}`, stack);
+        if (p !== undefined) out[k] = this.part(p, `${where}.${kind}.${k}`, stack, "layer", where);
       }
       return out;
     };
+    const style = block(node.style, `${where}.style`);
     return mergeLayer(acc, {
       face: node.face as WeightName | undefined,
       faces: (node.faces as Faces | undefined) ?? {},
       fluid: node.fluid as string | undefined,
-      style: block(node.style, `${where}.style`),
+      style,
       elements: parts(node.elements, "elements"),
       mods: parts(node.mods, "mods"),
+      from: fromNode(where, node.face, style),
     });
   }
 
-  /** An element or mod version. Its snippets may only carry `face` and `style`. */
-  part(raw: unknown, where: string, stack: string[] = [], place: PartPlace = "layer"): PartV {
+  /**
+   * An element or mod version. Its snippets may only carry `face` and `style`. `source`
+   * is the use, size, weight, snippet or preset it sits in, or `where` at the top level.
+   */
+  part(
+    raw: unknown,
+    where: string,
+    stack: string[] = [],
+    place: PartPlace = "layer",
+    source = where,
+  ): PartV {
     const node = nodeForm(raw, PART_KEYS, where);
     if (place !== "elements" && (node.tags !== undefined || node.mod !== undefined)) {
       throw new TypesailError(
@@ -209,7 +248,7 @@ export class Snippets {
           : `${where}: tags and mod are set on the top-level element only`,
       );
     }
-    let acc: PartV = { style: {} };
+    let acc: PartV = { style: {}, from: {} };
     for (const name of this.extendsOf(node, where)) {
       const s = this.get(name, stack, where);
       if (Object.keys(s.elements).length || Object.keys(s.mods).length) {
@@ -217,11 +256,13 @@ export class Snippets {
           `${where}: snippet "${name}" carries elements or mods, so it can't style an element or mod`,
         );
       }
-      acc = mergePart(acc, { face: s.face, style: s.style });
+      acc = mergePart(acc, { face: s.face, style: s.style, from: s.from });
     }
+    const style = block(node.style, `${where}.style`);
     const own = mergePart(acc, {
       face: node.face as WeightName | Keep | undefined,
-      style: block(node.style, `${where}.style`),
+      style,
+      from: fromNode(source, node.face, style),
     });
     return place === "elements" ? { ...own, tags: node.tags, mod: node.mod } : own;
   }
