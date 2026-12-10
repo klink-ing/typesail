@@ -3,6 +3,7 @@ import path from "node:path";
 import { __unstable__loadDesignSystem } from "tailwindcss";
 import { assert, test } from "vitest";
 import { LINT_PROPS } from "../manifest";
+import { classifyTailwind } from "../tailwind";
 import { classify, parseClass, withBase } from "./classify";
 
 test("parseClass splits variants and important markers, outside brackets", () => {
@@ -210,3 +211,52 @@ test("classify: arbitrary values and unlisted numbers read as Tailwind's design 
   assert.deepEqual(lint, typeProps, "the lint reads a class differently from Tailwind");
   assert.deepEqual(tailwind, INFERRED, "Tailwind no longer reads a class as INFERRED records");
 });
+
+/**
+ * Classes with a `/` modifier on a class in the manifest's table, or on an arbitrary text
+ * size, with what Tailwind's default theme sets for each: only text sizes and colors take
+ * a modifier, and a size's named modifier must be a `--leading-*` theme value.
+ */
+const MODIFIED: Record<string, string[] | null> = {
+  "text-sm/6": ["font-size", "line-height"],
+  "text-sm/tight": ["font-size", "line-height"],
+  "text-sm/none": ["font-size", "line-height"],
+  "text-sm/[1.2]": ["font-size", "line-height"],
+  "text-sm/(--x)": ["font-size", "line-height"],
+  "text-sm/foo": null,
+  "text-sm/1.3": null,
+  "text-[13px]/foo": null,
+  "decoration-red-500/50": ["text-decoration-color"],
+  "font-bold/50": null,
+  "font-sans/50": null,
+  "leading-6/2": null,
+  "leading-tight/2": null,
+  "tracking-wide/2": null,
+  "italic/50": null,
+  "uppercase/50": null,
+  "underline/50": null,
+  "decoration-2/50": null,
+  "underline-offset-2/50": null,
+};
+
+test("classify: a modifier counts only where Tailwind's default theme accepts it", async () => {
+  const theme = await classifyTailwind({
+    typesail: { path: path.join(twDir, "typography.css"), content: "" },
+    base: twDir,
+    relTo: twDir,
+  });
+  const classes = Object.keys(MODIFIED);
+  const css = await tailwindCss(classes);
+  const tailwind = Object.fromEntries(
+    classes.map((c, i) => [c, css[i] == null ? null : declared(css[i])]),
+  );
+  const typeProps = Object.fromEntries(
+    classes.map((c) => [c, (tailwind[c] ?? []).filter((p) => LINT_PROPS.has(p))]),
+  );
+  const leading = new Set(theme.leading);
+  const lint = Object.fromEntries(
+    classes.map((c) => [c, classify(c, theme.classes, leading) ?? []]),
+  );
+  assert.deepEqual(lint, typeProps, "the lint reads a class differently from Tailwind");
+  assert.deepEqual(tailwind, MODIFIED, "Tailwind no longer reads a class as MODIFIED records");
+}, 30_000);

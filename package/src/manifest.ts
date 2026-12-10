@@ -31,6 +31,11 @@ export interface Manifest {
   mods: { class: string; properties: string[]; parentRelativeSize: string[] }[];
   /** Rich preset classes. */
   rich: string[];
+  /**
+   * The style classes the rich presets give each heading level (`h2`), in config order, for
+   * the lint's suggestions. Missing from manifests written before typesail recorded them.
+   */
+  headings?: Record<string, string[]>;
   /** Classes that stop rich presets (`type-rich-none`). */
   boundaries: string[];
   legacy: Record<string, string | { message: string }>;
@@ -40,6 +45,11 @@ export interface Manifest {
   tailwind?: {
     classes: Record<string, string[]>;
     removed: string[];
+    /**
+     * The theme's `--leading-*` names, for `text-sm/<name>`. Missing from manifests written
+     * before typesail recorded them; the lint then takes any name.
+     */
+    leading?: string[];
     /** Content hashes of the Tailwind files read, keyed by path relative to the manifest. */
     files: Record<string, string>;
   };

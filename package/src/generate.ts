@@ -1,4 +1,4 @@
-import { base, fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
+import { fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
 import { entryKey, kebab } from "./nodes";
 import {
   BUILTIN_TAGS,
@@ -6,11 +6,13 @@ import {
   TypesailError,
   names,
   resolveConfig,
+  withBaseVar,
   type Decl,
   type Model,
   type Names,
   type PartInfo,
   type PartValue,
+  type ResolvedFace,
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
@@ -283,36 +285,64 @@ function shownValue(n: Names, pv: PartValue): string {
     const { min, max, range } = fluidArgs(v);
     return `fluid(${[min, max, ...(range === undefined ? [] : [JSON.stringify(range)])].join(", ")})`;
   }
-  return String(v).replaceAll(base, `var(${n.v("base")}, 1em)`);
+  return withBaseVar(n, String(v));
 }
 
+/** A face's weight, and its family and variation when it sets them. */
+const shownFace = (f: ResolvedFace) =>
+  [
+    String(f.weight),
+    ...(f.family === undefined ? [] : [`family \`${f.family}\``]),
+    ...(f.variation === undefined ? [] : [`variation \`${f.variation}\``]),
+  ].join(", ");
+
+/** What a value renders through where that isn't the top level's: ` over range \`card\``. */
+const shownVia = (pv: PartValue) =>
+  !pv.via
+    ? ""
+    : "range" in pv.via
+      ? ` over range \`${pv.via.range}\``
+      : ` (${shownFace(pv.via.face)})`;
+
 /**
- * Each use's element and mod values that differ from the global ones, as list lines
- * naming the node or snippet that set them, in the order of the global values.
+ * The element and mod values of `targets` (a use's classes, or a preset) that differ from
+ * `against` (the global values, or the preset's base style), as configured or in the fluid
+ * range or face they render through. List lines naming the node, snippet or key that set
+ * them, in the order of the global values. `self` is the targets' node, for a value set
+ * back to the top level's rendering.
  */
-function differences(m: Model, useName: string): string[] {
+function differences(
+  m: Model,
+  targets: { className: string; parts: PartValue[] }[],
+  against: PartValue[],
+  self: string,
+): string[] {
   const { n } = m;
-  const styles = m.styles.filter((s) => s.use === useName);
-  const byStyle = styles.map((s) => new Map(s.parts.map((pv) => [entryOf(pv), pv])));
+  const ref = new Map(against.map((pv) => [entryOf(pv), pv]));
+  const byTarget = targets.map((t) => new Map(t.parts.map((pv) => [entryOf(pv), pv])));
   const out: string[] = [];
   for (const g of m.globals) {
-    const global = shownValue(n, g);
-    const groups = new Map<string, { pv: PartValue; value: string; classes: string[] }>();
-    styles.forEach((s, i) => {
-      const pv = byStyle[i]!.get(entryOf(g))!;
-      const value = shownValue(n, pv);
-      if (value === global) return;
-      const key = `${value}\u0000${pv.from}`;
-      const group = groups.get(key) ?? { pv, value, classes: [] };
-      group.classes.push(s.className);
-      groups.set(key, group);
+    const r = ref.get(entryOf(g))!;
+    const [refValue, refVia] = [shownValue(n, r), shownVia(r)];
+    const groups = new Map<string, { pv: PartValue; shown: string; classes: string[] }>();
+    targets.forEach((t, i) => {
+      const pv = byTarget[i]!.get(entryOf(g))!;
+      const [value, via] = [shownValue(n, pv), shownVia(pv)];
+      if (value === refValue && via === refVia) return;
+      const sources = new Set<string>();
+      if (value !== refValue) sources.add(pv.from);
+      if (via !== refVia) sources.add(pv.via?.from ?? self);
+      const shown = `\`${value}\`${via}, set by ${[...sources].map((f) => `\`${f}\``).join(" and ")}`;
+      const group = groups.get(shown) ?? { pv, shown, classes: [] };
+      group.classes.push(t.className);
+      groups.set(shown, group);
     });
     const info = m.parts.get(g.part)!;
     const name = info.kind === "element" ? g.part : `${n.cls(n.mod)}-${g.part}`;
-    for (const { pv, value, classes } of groups.values()) {
+    for (const { pv, shown, classes } of groups.values()) {
       const which =
-        classes.length === styles.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
-      out.push(`- \`${name}\` ${shownProp(pv)} \`${value}\`, set by \`${pv.from}\`${which}`);
+        classes.length === targets.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
+      out.push(`- \`${name}\` ${shownProp(pv)} ${shown}${which}`);
     }
   }
   return out;
@@ -363,7 +393,12 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.faceName} (${s.face.weight}) | ${s.strong ? `${s.strongName} (${s.strong.weight})` : "browser"} |`,
       );
     }
-    const d = differences(m, useName);
+    const d = differences(
+      m,
+      m.styles.filter((x) => x.use === useName),
+      m.globals,
+      `uses.${useName}`,
+    );
     if (d.length) {
       lines.push("", "Elements and mods that differ from the global values:", "", ...d);
     }
@@ -391,6 +426,23 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
       );
     }
     lines.push("");
+    for (const p of m.presets) {
+      const base = m.styles.find((s) => s.className === n.cls(p.baseRef))!;
+      const d = differences(
+        m,
+        [{ className: p.className, parts: p.container.parts }],
+        base.parts,
+        `rich.${p.name}`,
+      );
+      if (d.length) {
+        lines.push(
+          `Elements and mods in \`${p.className}\` that differ from its base style, \`${base.className}\`:`,
+          "",
+          ...d,
+          "",
+        );
+      }
+    }
   }
   return lines.join("\n");
 }
@@ -402,6 +454,18 @@ const PARENT_RELATIVE = /(?:\d|\.)(em|%|ex|ch|cap|ic|lh)\b|\b(smaller|larger)\b/
 const partProps = (info: PartInfo) => [
   ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
 ];
+
+/** The style classes the rich presets give each heading level, in config order. */
+function presetHeadings(m: Model): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const p of m.presets) {
+    for (const [h, ref] of p.headingRefs) {
+      const list = (out[h] ??= []);
+      if (!list.includes(m.n.cls(ref))) list.push(m.n.cls(ref));
+    }
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
 
 /**
  * Every class typesail generates, with what lint and tailwind-merge need to know.
@@ -446,6 +510,7 @@ export function generateManifest(
       };
     }),
     rich: m.presets.map((p) => p.className),
+    headings: presetHeadings(m),
     boundaries: cfg.scoping === "off" ? [] : [`${n.cls(n.rich)}-none`],
     legacy: cfg.legacy ?? {},
     reset: cfg.tailwind?.reset ?? [],
@@ -477,12 +542,17 @@ export function mergeConfig(cfg: TypesailConfig, m = resolveConfig(cfg)) {
     "typesail-rich": man.rich,
   };
   const conflictingClassGroups: Record<string, string[]> = { "typesail-style": STYLE_CONFLICTS };
-  for (const mod of man.mods) {
-    const id = `typesail-${mod.class}`;
-    classGroups[id] = [mod.class];
-    const groups = new Set(
-      mod.properties.filter((p) => !p.startsWith("&")).flatMap((p) => PROP_GROUPS[p] ?? []),
-    );
+  for (const mod of m.mods) {
+    const cls = modClass(m.n, mod);
+    const id = `typesail-${cls}`;
+    classGroups[id] = [cls];
+    // A property the mod keeps in every style, such as the family of a face without one,
+    // never takes effect, so it removes nothing.
+    const props = m.parts
+      .get(mod)!
+      .vars.filter((v) => !v.sel && m.rootVars.get(`${mod}-${v.slug}`) !== "initial")
+      .map((v) => v.prop);
+    const groups = new Set(props.flatMap((p) => PROP_GROUPS[p] ?? []));
     if (groups.size) conflictingClassGroups[id] = [...groups];
   }
   return { extend: { classGroups, conflictingClassGroups } };
@@ -493,6 +563,24 @@ export function generateMergeModule(cfg: TypesailConfig, m = resolveConfig(cfg))
   return [
     `// ${HEADER}`,
     `export const typesailMerge = ${JSON.stringify(mergeConfig(cfg, m), null, 2)};`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * `typography.merge.d.ts`, so TypeScript projects can import `typography.merge.js` without
+ * `allowJs`. The groups depend on the config, their types don't.
+ */
+export function generateMergeTypes(): string {
+  return [
+    `// ${HEADER}`,
+    "/** typesail's classes for tailwind-merge: `extendTailwindMerge(typesailMerge)`. */",
+    "export declare const typesailMerge: {",
+    "  extend: {",
+    "    classGroups: Record<string, string[]>;",
+    "    conflictingClassGroups: Record<string, string[]>;",
+    "  };",
+    "};",
     "",
   ].join("\n");
 }

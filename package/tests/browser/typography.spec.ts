@@ -437,6 +437,36 @@ test("a plain Tailwind utility beats a mod on an element with a style class", as
   });
 });
 
+test("a face without a family keeps the family of the text around it", async ({ page }) => {
+  await load(
+    page,
+    "face-family",
+    {
+      uses: { body: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "16px" } } } },
+      faces: { black: { weight: 900, family: "fantasy" } },
+      elements: {
+        strong: { face: "bold" },
+        em: { face: "black", style: { fontStyle: "italic" } },
+        code: { fontFamily: "monospace" },
+      },
+    },
+    `<p class="type-body-300">text <strong id="s">bold</strong> <em id="e">black</em>
+<code><strong id="cs">bold</strong> <span id="cm" class="type-mod-strong">mod</span> <em id="ce">black</em></code>
+<span id="ms" class="type-body-300 type-mod-strong">styled</span></p>`,
+  );
+  await expectStyles(page, {
+    s: { fontFamily: "serif", fontWeight: "700" },
+    // Bold code stays code, from the tag or the mod class.
+    cs: { fontFamily: "monospace", fontWeight: "700" },
+    cm: { fontFamily: "monospace", fontWeight: "700" },
+    // A face with a family sets it, inside code too.
+    e: { fontFamily: "fantasy", fontWeight: "900" },
+    ce: { fontFamily: "fantasy", fontWeight: "900" },
+    // Beside a style class, the mod takes the style's family.
+    ms: { fontFamily: "serif", fontWeight: "700" },
+  });
+});
+
 test("rich presets: base, headings, plain, and type-* overrides everywhere", async ({ page }) => {
   await load(
     page,

@@ -5,6 +5,7 @@
  */
 import {
   WEIGHTS,
+  base,
   fluidArgs,
   isFluid,
   keep,
@@ -30,9 +31,7 @@ import {
   mergeLayer,
   slug,
   type Layer,
-  type NodeKind,
   type PartV,
-  type RawNode,
   type Val,
 } from "./nodes";
 
@@ -206,6 +205,12 @@ export type PartValue = {
   part: string;
   /** `elements.code` for a top-level value; else `uses.title.sizes.400`, `snippets.display` … */
   from: string;
+  /**
+   * What a target renders the value through, where that differs from the top level: the
+   * fluid range of a `fluid()` without its own, or how a face's weight name renders. `from`
+   * is the key that set it: `uses.stat.fluid`, `uses.title.faces.black`.
+   */
+  via?: { range: string; from: string } | { face: ResolvedFace; from: string };
 } & ({ face: WeightName | Keep } | { sel: string; prop: string; value: Val });
 
 /** A face a node set explicitly, and the node or snippet that set it. */
@@ -305,7 +310,12 @@ function resolveFace(name: WeightName, faces: Faces): ResolvedFace {
   return { weight: DEFAULT_WEIGHT_NUMBERS[name], ...norm(faces[name]) };
 }
 
-const BASE_TOKEN = "var(--typesail-base)";
+const sameFace = (a: ResolvedFace, b: ResolvedFace) =>
+  a.weight === b.weight && a.family === b.family && a.variation === b.variation;
+
+/** CSS text with each `base` written as the nearest style's size variable. */
+export const withBaseVar = (n: Names, text: string) =>
+  text.replaceAll(base, `var(${n.v("base")}, 1em)`);
 
 /** Keywords a custom property captures for itself, so they can't reach the real property. */
 const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
@@ -519,12 +529,29 @@ class Resolver {
     return `clamp(${rd(min)}rem, calc(${rd(slope * 100)}${unit} ${sign} ${rd(Math.abs(intercept))}rem), ${rd(max)}rem)`;
   }
 
+  /**
+   * A part value with the fluid range or face it renders through in a target whose merged
+   * layers are `m`, where that differs from the top level's.
+   */
+  private via(pv: PartValue, m: Layer, faces: Faces): PartValue {
+    if ("face" in pv) {
+      // <strong> steps up from the text's weight; the tables give its face per class.
+      if (pv.part === "strong" || !isWeight(pv.face)) return pv;
+      const face = resolveFace(pv.face, faces);
+      if (sameFace(face, resolveFace(pv.face, this.cfg.faces ?? {}))) return pv;
+      return { ...pv, via: { face, from: `${m.facesFrom[pv.face]}.faces.${pv.face}` } };
+    }
+    if (!isFluid(pv.value) || fluidArgs(pv.value).range !== undefined) return pv;
+    if (m.fluid === undefined || m.fluid === "default") return pv;
+    return { ...pv, via: { range: m.fluid, from: `${m.fluidFrom}.fluid` } };
+  }
+
   /** A value as CSS. */
   css(v: Val, fluidRange: string | undefined, where: string): string {
     if (v === keep) return "initial";
     if (isFluid(v)) return this.fluidSize(v, fluidRange, where);
     if (typeof v === "number") return String(v);
-    return (v as string).replaceAll(BASE_TOKEN, `var(${this.n.v("base")}, 1em)`);
+    return withBaseVar(this.n, v as string);
   }
 
   /**
@@ -578,7 +605,7 @@ class Resolver {
     if (family === undefined) throw new TypesailError(`${where}: no fontFamily`);
     const sizeVal = top.get("fontSize");
     if (sizeVal === undefined) throw new TypesailError(`${where}: no fontSize`);
-    if (typeof sizeVal === "string" && sizeVal.includes(BASE_TOKEN)) {
+    if (typeof sizeVal === "string" && sizeVal.includes(base)) {
       throw new TypesailError(
         `${where}: \`base\` and \`scale()\` are the style's own size, so a style can't size itself with them`,
       );
@@ -642,7 +669,7 @@ class Resolver {
               ...(o.explicitStrong ?? { face: info.root.face!, from: info.root.from["face"]! }),
             }
           : undefined;
-      parts.push(...valuesOf(info.name, version, strongFace));
+      parts.push(...valuesOf(info.name, version, strongFace).map((pv) => this.via(pv, m, faces)));
       const values = new Map<string, Val>();
       for (const e of flatten(version.style)) values.set(entryKey(e), e.value);
       const allowed = new Set(flatten(info.root.style).map(entryKey));
@@ -667,7 +694,8 @@ class Resolver {
         let value: string;
         if (info.hasFace && !v.sel && FACE_PROPS.includes(v.camel)) {
           if (!pf) value = "initial";
-          else if (v.prop === "font-family") value = pf.family ?? family;
+          // A face without a family leaves it to the text around it: <code>'s, inside code.
+          else if (v.prop === "font-family") value = pf.family ?? "initial";
           else if (v.prop === "font-weight") value = String(pf.weight);
           else value = pf.variation ?? "normal";
         } else {
@@ -717,11 +745,6 @@ class Resolver {
   }
 }
 
-/** The long form of a node, for its instruction keys. */
-function keysOf(raw: unknown, kind: NodeKind): RawNode {
-  return nodeForm(raw, kind, "config");
-}
-
 function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   let f: unknown;
   let from = "";
@@ -735,6 +758,34 @@ function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   if (f === undefined) return undefined;
   if (!isWeight(f)) throw new TypesailError(`${where}: strong's face must be a weight name`);
   return { face: f, from };
+}
+
+/** A rich preset's `blocks`: plain CSS the project owns, by block selector. */
+function presetBlocks(
+  r: Resolver,
+  raw: unknown,
+  fluidRange: string | undefined,
+  where: string,
+): [string, Decl[]][] {
+  if (raw !== undefined && !isBlock(raw)) {
+    throw new TypesailError(`${where}.blocks must be an object of selectors and style blocks`);
+  }
+  return Object.entries(raw ?? {}).map(([sel, rawBlock]) => {
+    const bw = `${where}.blocks["${sel}"]`;
+    const entries = flatten(block(rawBlock, bw));
+    if (!entries.length) {
+      throw new TypesailError(`${bw}: sets nothing; give it properties or remove it`);
+    }
+    const decls = entries.map((e) => {
+      if (e.value === keep) {
+        throw new TypesailError(
+          `${bw}: \`keep\` is for elements and mods; leave the property out to keep the browser's style`,
+        );
+      }
+      return { sel: e.sel, prop: kebab(e.prop), value: r.css(e.value, fluidRange, bw) };
+    });
+    return [sel, decls];
+  });
 }
 
 export function resolveConfig(cfg: TypesailConfig): Model {
@@ -756,20 +807,21 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       );
     }
     const useLayer = r.snippets.layer(rawUse, "use", `uses.${useName}`);
-    const sizes = keysOf(rawUse, "use").sizes;
+    const use = nodeForm(rawUse, "use", `uses.${useName}`);
+    const sizes = use.sizes;
     if (!isBlock(sizes) || !Object.keys(sizes).length) {
       throw new TypesailError(
         `uses.${useName}: needs sizes; a use without them generates no classes`,
       );
     }
-    const offers = (keysOf(rawUse, "use").offers as WeightName[] | undefined) ?? [];
+    const offers = (use.offers as WeightName[] | undefined) ?? [];
     for (const [stepKey, rawSize] of Object.entries(sizes)) {
       const step = Number(stepKey);
       const sw = `uses.${useName}.sizes.${stepKey}`;
       if (!Number.isInteger(step) || step <= 0)
         throw new TypesailError(`${sw}: steps are whole numbers`);
       const sizeLayer = r.snippets.layer(rawSize, "size", sw);
-      const weights = keysOf(rawSize, "size").weights as Record<string, unknown> | undefined;
+      const weights = nodeForm(rawSize, "size", sw).weights as Record<string, unknown> | undefined;
       const defaultFace = mergeLayer(useLayer, sizeLayer).face ?? "regular";
       if (!isWeight(defaultFace)) throw new TypesailError(`${sw}: unknown face "${defaultFace}"`);
       const variants: WeightName[] = [defaultFace, ...offers.filter((w) => w !== defaultFace)];
@@ -821,7 +873,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       throw new TypesailError(`rich preset "${name}" must be kebab-case and not "none"`);
     }
     const layer = r.snippets.layer(raw, "rich preset", where);
-    const node = keysOf(raw, "rich preset") as RichKeys;
+    const node = nodeForm(raw, "rich preset", where) as RichKeys;
     if (layer.face !== undefined) {
       throw new TypesailError(`${where}: a preset's weight comes from its base style`);
     }
@@ -867,31 +919,9 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         ]);
       }
     }
-    // Blocks are plain CSS the project owns; `fluid()` sizes use the preset's range.
-    const fluidRange = [...b.layers, layer].reduce<string | undefined>(
-      (f, l) => l.fluid ?? f,
-      undefined,
-    );
-    const blocks: [string, Decl[]][] = [];
-    if (node.blocks !== undefined && !isBlock(node.blocks)) {
-      throw new TypesailError(`${where}.blocks must be an object of selectors and style blocks`);
-    }
-    for (const [sel, rawBlock] of Object.entries(node.blocks ?? {})) {
-      const bw = `${where}.blocks["${sel}"]`;
-      const entries = flatten(block(rawBlock, bw));
-      if (!entries.length) {
-        throw new TypesailError(`${bw}: sets nothing; give it properties or remove it`);
-      }
-      const decls = entries.map((e) => {
-        if (e.value === keep) {
-          throw new TypesailError(
-            `${bw}: \`keep\` is for elements and mods; leave the property out to keep the browser's style`,
-          );
-        }
-        return { sel: e.sel, prop: kebab(e.prop), value: r.css(e.value, fluidRange, bw) };
-      });
-      blocks.push([sel, decls]);
-    }
+    // `fluid()` sizes in blocks use the preset's range.
+    const fluidRange = [...b.layers, layer].reduce(mergeLayer, emptyLayer()).fluid;
+    const blocks = presetBlocks(r, node.blocks, fluidRange, where);
     presets.push({
       name,
       className: name === "default" ? n.cls(n.rich) : `${n.cls(n.rich)}-${name}`,

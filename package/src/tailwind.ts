@@ -14,6 +14,8 @@ export interface TailwindClasses {
   classes: Record<string, string[]>;
   /** Classes that produce no CSS once typesail's CSS is imported (`tailwind.reset`). */
   removed: string[];
+  /** The theme's `--leading-*` names, which a text size's `/<name>` modifier reads. */
+  leading: string[];
   /** Content hashes of every file Tailwind read, keyed by path relative to `relTo`. */
   files: Record<string, string>;
 }
@@ -21,6 +23,7 @@ export interface TailwindClasses {
 interface DesignSystem {
   getClassList(): [string, unknown][];
   candidatesToCss(classes: string[]): (string | null)[];
+  theme: { keysInNamespaces(namespaces: string[]): string[] };
 }
 type LoadDesignSystem = (
   css: string,
@@ -201,6 +204,7 @@ export async function classifyTailwind(o: {
   return {
     classes: Object.fromEntries(typed.map((k) => [k, classes[k]!])),
     removed,
+    leading: full.theme.keysInNamespaces(["--leading"]),
     files: Object.fromEntries([...files].map(([p, h]) => [rel(p), h] as const).sort()),
     importsTypesail,
   };

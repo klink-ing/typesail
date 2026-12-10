@@ -73,6 +73,18 @@ test.each([
   expect(twMerge(input)).toBe(expected);
 });
 
+test("a mod removes nothing for a property it sets in no style, such as a family-less face's family", () => {
+  const merge = extendTailwindMerge<string>(
+    mergeConfig(
+      defineConfig({
+        uses: { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } } },
+        elements: { strong: { face: "bold" } },
+      }),
+    ),
+  );
+  expect(merge("font-serif font-light type-mod-strong")).toBe("font-serif type-mod-strong");
+});
+
 describe("mods beyond the type properties", () => {
   const merge = extendTailwindMerge<string>(
     mergeConfig(

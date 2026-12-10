@@ -215,6 +215,23 @@
     "type-rich-chat",
     "type-rich-mail"
   ],
+  "headings": {
+    "h1": [
+      "type-title-300",
+      "type-title-400"
+    ],
+    "h2": [
+      "type-title-200",
+      "type-title-300"
+    ],
+    "h3": [
+      "type-title-100",
+      "type-title-200"
+    ],
+    "h4": [
+      "type-title-100"
+    ]
+  },
   "boundaries": [
     "type-rich-none"
   ],
@@ -1489,6 +1506,13 @@
       "tracking-wide",
       "tracking-wider",
       "tracking-widest"
+    ],
+    "leading": [
+      "tight",
+      "snug",
+      "normal",
+      "relaxed",
+      "loose"
     ],
     "files": {
       "../node_modules/.pnpm/tailwindcss@4.3.5/node_modules/tailwindcss/index.css": "175f88737ecb7e03",
