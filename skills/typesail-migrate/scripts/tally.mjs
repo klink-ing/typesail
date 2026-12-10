@@ -179,6 +179,18 @@ export function tally(records) {
       ...(meta.config ? { config: meta.config } : {}),
       files: meta.files,
     },
+    // The properties each class sets, and the classes that style the elements inside them.
+    sets: Object.fromEntries([...infos.values()].map((i) => [i.class, i.sets])),
+    containers: [...infos.values()].filter((i) => i.container).map((i) => i.class),
+    // Inline tags in the markup, and the project's own CSS rules for them.
+    inline: records.filter((r) => r.type === "inline").map(({ type: _type, ...r }) => r),
+    tagRules: records.filter((r) => r.type === "tagrule").map(({ type: _type, ...r }) => r),
+    // Rich text: each container combination's insides, and the elements that render HTML or Markdown.
+    rich: records.filter((r) => r.type === "rich").map(({ type: _type, ...r }) => r),
+    html: records.filter((r) => r.type === "html").map(({ type: _type, ...r }) => r),
+    breakpoints: records
+      .filter((r) => r.type === "breakpoint")
+      .map(({ name, value, rem }) => ({ name, value, rem })),
     theme,
     classes,
     combinations,
