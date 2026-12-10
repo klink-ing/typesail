@@ -989,28 +989,28 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
-  :where(.type-rich) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     margin-top: 1em;
   }
-  :where(.type-rich) :where(ul):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(ul):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(ul):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(ul):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     list-style: disc;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich) :where(ol):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(ol):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(ol):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(ol):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     list-style: decimal;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich) :where(blockquote):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(blockquote):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(blockquote):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(blockquote):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     border-inline-start: 3px solid currentColor;
     padding-inline-start: 1em;
     opacity: 0.8;
   }
-  :where(.type-rich) :where(h1):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h1):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(h1):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h1):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1.5rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1.5rem);
@@ -1037,8 +1037,8 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
-  :where(.type-rich) :where(h2):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h2):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(h2):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h2):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1.125rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1.125rem);
@@ -1065,8 +1065,8 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
-  :where(.type-rich) :where(h3):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h3):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich) :where(h3):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich) :where(h3):not(:where(.type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail), .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) .type-rich :is(.type-rich-none, .type-rich-prose, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1rem);
@@ -1121,28 +1121,28 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
-  :where(.type-rich-prose) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     margin-top: 1em;
   }
-  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(ul):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(ul):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     list-style: disc;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-prose) :where(ol):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(ol):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(ol):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(ol):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     list-style: decimal;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-prose) :where(blockquote):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(blockquote):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(blockquote):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(blockquote):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     border-inline-start: 3px solid currentColor;
     padding-inline-start: 1em;
     opacity: 0.8;
   }
-  :where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h1):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h1):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem);
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, clamp(2rem, calc(1.9231vw + 1.4615rem), 3rem));
@@ -1169,8 +1169,8 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.12em;
   }
-  :where(.type-rich-prose) :where(h2):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h2):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(h2):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h2):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1.5rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1.5rem);
@@ -1197,8 +1197,8 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
-  :where(.type-rich-prose) :where(h3):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h3):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(h3):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h3):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1.125rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1.125rem);
@@ -1225,8 +1225,8 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.08em;
   }
-  :where(.type-rich-prose) :where(h4):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
-  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h4):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
+  :where(.type-rich-prose) :where(h4):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)),
+  :where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose) :where(h4):not(:where(.type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail), .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) .type-rich-prose :is(.type-rich-none, .type-rich, .type-rich-chat, .type-rich-mail) *)) {
     --type-base: 1rem;
     font-family: var(--type-m-font-family, var(--font-sans));
     font-size: var(--type-m-font-size, 1rem);
@@ -1281,22 +1281,22 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
-  :where(.type-rich-chat) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
-  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
+  :where(.type-rich-chat) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
+  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
     margin-top: 0.5em;
   }
-  :where(.type-rich-chat) :where(ul):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
-  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(ul):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
+  :where(.type-rich-chat) :where(ul):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
+  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(ul):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
     list-style: disc;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-chat) :where(ol):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
-  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(ol):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
+  :where(.type-rich-chat) :where(ol):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
+  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(ol):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
     list-style: decimal;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-chat) :where(blockquote):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
-  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(blockquote):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
+  :where(.type-rich-chat) :where(blockquote):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)),
+  :where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat) :where(blockquote):not(:where(.type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail), .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) .type-rich-chat :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-mail) *)) {
     border-inline-start: 3px solid currentColor;
     padding-inline-start: 1em;
     opacity: 0.8;
@@ -1328,22 +1328,22 @@
     --type-small-font-size: max(var(--type-base, 1em) * 0.8, 0.75rem);
     --type-caps-letter-spacing: 0.05em;
   }
-  :where(.type-rich-mail) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
-  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
+  :where(.type-rich-mail) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
+  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
     margin-top: 1em;
   }
-  :where(.type-rich-mail) :where(ul):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
-  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(ul):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
+  :where(.type-rich-mail) :where(ul):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
+  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(ul):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
     list-style: disc;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-mail) :where(ol):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
-  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(ol):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
+  :where(.type-rich-mail) :where(ol):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
+  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(ol):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
     list-style: decimal;
     padding-inline-start: 1.5em;
   }
-  :where(.type-rich-mail) :where(blockquote):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
-  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(blockquote):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
+  :where(.type-rich-mail) :where(blockquote):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)),
+  :where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail) :where(blockquote):not(:where(.type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat), .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) .type-rich-mail :is(.type-rich-none, .type-rich, .type-rich-prose, .type-rich-chat) *)) {
     border-inline-start: 3px solid currentColor;
     padding-inline-start: 1em;
     opacity: 0.8;
