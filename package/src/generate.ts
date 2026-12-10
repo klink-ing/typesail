@@ -553,5 +553,23 @@ export function generateMergeModule(cfg: TypesailConfig, m = resolveConfig(cfg))
   ].join("\n");
 }
 
+/**
+ * `typography.merge.d.ts`, so TypeScript projects can import `typography.merge.js` without
+ * `allowJs`. The groups depend on the config, their types don't.
+ */
+export function generateMergeTypes(): string {
+  return [
+    `// ${HEADER}`,
+    "/** typesail's classes for tailwind-merge: `extendTailwindMerge(typesailMerge)`. */",
+    "export declare const typesailMerge: {",
+    "  extend: {",
+    "    classGroups: Record<string, string[]>;",
+    "    conflictingClassGroups: Record<string, string[]>;",
+    "  };",
+    "};",
+    "",
+  ].join("\n");
+}
+
 export { BUILTIN_TAGS, TYPE_PROPS };
 export type { Decl };

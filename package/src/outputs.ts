@@ -7,6 +7,7 @@ import {
   generateManifest,
   generateMarkdown,
   generateMergeModule,
+  generateMergeTypes,
   resolveConfig,
   TypesailError,
   type Model,
@@ -45,6 +46,7 @@ export async function buildOutputs(
       "typography.classes.json":
         JSON.stringify(generateManifest(cfg, model, tailwind), null, 2) + "\n",
       "typography.merge.js": generateMergeModule(cfg, model),
+      "typography.merge.d.ts": generateMergeTypes(),
     },
     model,
     warnings,

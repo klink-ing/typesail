@@ -72,7 +72,7 @@ Generate the files into `src/`:
 pnpm typesail generate --out src
 ```
 
-This reads `typography.config.ts` from the current directory and writes [four files](#generated-files) into `src/`. Run it again after each change to the config; it has no watch mode.
+This reads `typography.config.ts` from the current directory and writes [five files](#generated-files) into `src/`. Run it again after each change to the config; it has no watch mode.
 
 Import `typography.css` in your Tailwind entry file, after Tailwind, so that its styles for `<strong>` and any other tags you declare override Tailwind's **preflight** (its reset of browser styles). Your own `@theme` goes last, which [`tailwind.reset`](#tailwind) needs.
 
@@ -506,11 +506,11 @@ A string is a replacement and `{ message }` an explanation; [`legacy-class`](#ru
 typesail generate [--config <file>] [--out <directory>] [--check]
 ```
 
-`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It creates the `--out` directory if it doesn't exist, and writes four files:
+`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It creates the `--out` directory if it doesn't exist, and writes five files:
 
 - `typography.css`: the CSS. Import it after `tailwindcss`.
 - `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each use, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`uses.title.sizes.400`, `snippets.display`). A value that's the same as configured but renders through the use's own `fluid` range or `faces` counts as a difference too, set by that key (`uses.stat.fluid`). The rich presets come last, each with the element and mod values it changes from its base style.
-- `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, as plain JavaScript with no type declarations, so a strict TypeScript project needs `allowJs` to import it.
+- `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, with its types in `typography.merge.d.ts`.
 - `typography.classes.json`: the manifest, which the [lint](#lint) reads. It lists every class typesail makes, and which of the project's Tailwind classes set type properties.
 
 With `--check`, it writes nothing, and exits with an error when any file is missing or out of date.

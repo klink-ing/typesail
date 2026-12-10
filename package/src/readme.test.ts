@@ -278,8 +278,10 @@ test("the README's TypeScript typechecks in a strict project", () => {
   generateConfig();
   put("oxlint.config.ts", OXLINT_TS);
   put("oxlint-allow.config.ts", allowConfig());
+  put("src/merge.ts", MERGE.body);
   const files = [
     "typography.config.ts",
+    "src/merge.ts",
     "oxlint.config.ts",
     "oxlint-allow.config.ts",
     path.join(configDir, "typography.config.ts"),
@@ -305,6 +307,22 @@ test("the README's TypeScript typechecks in a strict project", () => {
     encoding: "utf8",
   });
   assert.equal(run.status, 0, run.stdout || run.stderr);
+}, 60_000);
+
+test("the tailwind-merge setup merges with the generated config", () => {
+  generate();
+  put("src/merge.ts", MERGE.body);
+  const run = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      'const { twMerge } = await import("./src/merge.ts"); console.log(twMerge("text-sm font-bold type-body-200"));',
+    ],
+    { cwd: dir, encoding: "utf8" },
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout.trim(), "type-body-200");
 }, 60_000);
 
 /** The version of a package installed in this one's node_modules, aliases included. */
