@@ -95,6 +95,10 @@ export function App({ size, active }: { size: "sm" | "md"; active: boolean }) {
     </main>
   );
 }
+
+function Note({ textSize }: { textSize: string }) {
+  return <aside className={textSize}>Note</aside>;
+}
 `,
   "index.html": `<!doctype html>
 <html>
@@ -395,6 +399,51 @@ test("the draft maps every combination, and drafts a legacy entry for each class
     assert.include(legacy, `| \`${c}\` |`);
   assert.notInclude(legacy.split("Unused")[0]!, "unused-title");
   assert.match(legacy, /Unused, so no entry \(dead CSS\): `unused-title`/);
+});
+
+test("Styles by size gives each row an id, for the Takes in of the step that takes it in", () => {
+  const styles = draft.split("\n### Styles by size\n")[1]!.split("\n### ")[0]!;
+  const rows = styles.split("\n").filter((l) => l.startsWith("| "));
+  assert.match(rows[0]!, /^\| # \| Size \| Leading \| Tracking \| Family \|/);
+  const ids = rows.slice(2).map((l) => l.slice(2).split(" | ")[0]);
+  assert.isAbove(ids.length, 5);
+  assert.deepEqual(
+    ids,
+    ids.map((_, i) => `S${i + 1}`),
+  );
+});
+
+test("an option site and a prop string leave their render marks for the agent to fill", () => {
+  const mapping = draft.split("## Mapping")[1]!.split("## Legacy map")[0]!;
+  const sitesOf = (classes: string) =>
+    mapping
+      .split("\n")
+      .find((l) => l.startsWith(`| \`${combo(classes).classes.join(" ")}\` |`))!
+      .slice(2, -2)
+      .split(" | ")[5]!;
+  // Which options render, and the tag each renders in, depend on the callers: the agent reads them.
+  assert.match(
+    sitesOf("font-medium text-sm"),
+    /^src\/App\.tsx:\d+ `<button>` App \(one option: \?/,
+  );
+  assert.match(
+    sitesOf("text-[11px] uppercase"),
+    /^src\/App\.tsx:\d+ `<span>` App \(one option: \?\)$/,
+  );
+  assert.notInclude(mapping, "(one option)");
+  // A string in a prop renders in the component's own element.
+  assert.match(
+    sitesOf("text-[22px]"),
+    /`<Note>` App \(in `textSize`, which the lint doesn't read; renders in \?\)$/,
+  );
+});
+
+test("each Not read line leaves where its classes come from for the agent to fill", () => {
+  const notRead = draft
+    .split("\n### Not read\n")[1]!
+    .split("\n")
+    .filter((l) => l.startsWith("- "));
+  assert.deepEqual(notRead, ["- src/App.tsx:38 `<aside>` Note: `textSize`, not read. From: ?"]);
 });
 
 /** The rows of the markdown table under `heading` (cells split, header and rule left out). */
