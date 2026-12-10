@@ -1099,6 +1099,35 @@ test("typography.md shows values as configured, and the snippet an element exten
   ]);
 });
 
+test("typography.md lists a value a use renders differently through its fluid range or faces", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body(),
+        stat: body({
+          fluid: "card",
+          faces: { semibold: { weight: 650, family: "Display" }, bold: 750 },
+        }),
+      },
+      {
+        fluid: { default: { from: 20, to: 60 }, card: { from: 16, to: 36, unit: "cqi" } },
+        elements: {
+          strong: { face: "bold" },
+          small: { fontSize: fluid(0.7, 0.8) },
+          em: { face: "semibold" },
+        },
+      },
+    ),
+  );
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  // <strong> is left out: its column in the table gives its face and weight per class.
+  assert.deepEqual(diffs, [
+    "- `small` font-size `fluid(0.7, 0.8)` over range `card`, set by `uses.stat.fluid`",
+    "- `em` face `semibold` (650, family `Display`), set by `uses.stat.faces.semibold`",
+  ]);
+  assert.include(md, "| bold (750) |");
+});
+
 test("fluid ranges are checked where they're defined, even when no size uses them", () => {
   const ranged = (fluid: NonNullable<TypesailConfig["fluid"]>) => () =>
     resolveConfig(cfg({ body: body() }, { fluid }));

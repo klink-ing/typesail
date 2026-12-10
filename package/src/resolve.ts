@@ -206,6 +206,12 @@ export type PartValue = {
   part: string;
   /** `elements.code` for a top-level value; else `uses.title.sizes.400`, `snippets.display` … */
   from: string;
+  /**
+   * What a target renders the value through, where that differs from the top level: the
+   * fluid range of a `fluid()` without its own, or how a face's weight name renders. `from`
+   * is the key that set it: `uses.stat.fluid`, `uses.title.faces.black`.
+   */
+  via?: { range: string; from: string } | { face: ResolvedFace; from: string };
 } & ({ face: WeightName | Keep } | { sel: string; prop: string; value: Val });
 
 /** A face a node set explicitly, and the node or snippet that set it. */
@@ -304,6 +310,9 @@ function resolveFace(name: WeightName, faces: Faces): ResolvedFace {
     f === undefined ? {} : typeof f === "number" ? { weight: f } : f;
   return { weight: DEFAULT_WEIGHT_NUMBERS[name], ...norm(faces[name]) };
 }
+
+const sameFace = (a: ResolvedFace, b: ResolvedFace) =>
+  a.weight === b.weight && a.family === b.family && a.variation === b.variation;
 
 const BASE_TOKEN = "var(--typesail-base)";
 
@@ -519,6 +528,23 @@ class Resolver {
     return `clamp(${rd(min)}rem, calc(${rd(slope * 100)}${unit} ${sign} ${rd(Math.abs(intercept))}rem), ${rd(max)}rem)`;
   }
 
+  /**
+   * A part value with the fluid range or face it renders through in a target whose merged
+   * layers are `m`, where that differs from the top level's.
+   */
+  private via(pv: PartValue, m: Layer, faces: Faces): PartValue {
+    if ("face" in pv) {
+      // <strong> steps up from the text's weight; the tables give its face per class.
+      if (pv.part === "strong" || !isWeight(pv.face)) return pv;
+      const face = resolveFace(pv.face, faces);
+      if (sameFace(face, resolveFace(pv.face, this.cfg.faces ?? {}))) return pv;
+      return { ...pv, via: { face, from: `${m.facesFrom[pv.face]}.faces.${pv.face}` } };
+    }
+    if (!isFluid(pv.value) || fluidArgs(pv.value).range !== undefined) return pv;
+    if (m.fluid === undefined || m.fluid === "default") return pv;
+    return { ...pv, via: { range: m.fluid, from: `${m.fluidFrom}.fluid` } };
+  }
+
   /** A value as CSS. */
   css(v: Val, fluidRange: string | undefined, where: string): string {
     if (v === keep) return "initial";
@@ -642,7 +668,7 @@ class Resolver {
               ...(o.explicitStrong ?? { face: info.root.face!, from: info.root.from["face"]! }),
             }
           : undefined;
-      parts.push(...valuesOf(info.name, version, strongFace));
+      parts.push(...valuesOf(info.name, version, strongFace).map((pv) => this.via(pv, m, faces)));
       const values = new Map<string, Val>();
       for (const e of flatten(version.style)) values.set(entryKey(e), e.value);
       const allowed = new Set(flatten(info.root.style).map(entryKey));

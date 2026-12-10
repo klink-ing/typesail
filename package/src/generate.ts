@@ -11,6 +11,7 @@ import {
   type Names,
   type PartInfo,
   type PartValue,
+  type ResolvedFace,
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
@@ -286,9 +287,26 @@ function shownValue(n: Names, pv: PartValue): string {
   return String(v).replaceAll(base, `var(${n.v("base")}, 1em)`);
 }
 
+/** A face's weight, and its family and variation when it sets them. */
+const shownFace = (f: ResolvedFace) =>
+  [
+    String(f.weight),
+    ...(f.family === undefined ? [] : [`family \`${f.family}\``]),
+    ...(f.variation === undefined ? [] : [`variation \`${f.variation}\``]),
+  ].join(", ");
+
+/** What a value renders through where that isn't the top level's: ` over range \`card\``. */
+const shownVia = (pv: PartValue) =>
+  !pv.via
+    ? ""
+    : "range" in pv.via
+      ? ` over range \`${pv.via.range}\``
+      : ` (${shownFace(pv.via.face)})`;
+
 /**
- * Each use's element and mod values that differ from the global ones, as list lines
- * naming the node or snippet that set them, in the order of the global values.
+ * Each use's element and mod values that differ from the global ones, as configured or in
+ * the fluid range or face they render through, as list lines naming the node, snippet or
+ * key that set them, in the order of the global values.
  */
 function differences(m: Model, useName: string): string[] {
   const { n } = m;
@@ -297,22 +315,25 @@ function differences(m: Model, useName: string): string[] {
   const out: string[] = [];
   for (const g of m.globals) {
     const global = shownValue(n, g);
-    const groups = new Map<string, { pv: PartValue; value: string; classes: string[] }>();
+    const groups = new Map<string, { pv: PartValue; shown: string; classes: string[] }>();
     styles.forEach((s, i) => {
       const pv = byStyle[i]!.get(entryOf(g))!;
       const value = shownValue(n, pv);
-      if (value === global) return;
-      const key = `${value}\u0000${pv.from}`;
-      const group = groups.get(key) ?? { pv, value, classes: [] };
+      if (value === global && !pv.via) return;
+      const sources = [
+        ...new Set([...(value === global ? [] : [pv.from]), ...(pv.via ? [pv.via.from] : [])]),
+      ];
+      const shown = `\`${value}\`${shownVia(pv)}, set by ${sources.map((f) => `\`${f}\``).join(" and ")}`;
+      const group = groups.get(shown) ?? { pv, shown, classes: [] };
       group.classes.push(s.className);
-      groups.set(key, group);
+      groups.set(shown, group);
     });
     const info = m.parts.get(g.part)!;
     const name = info.kind === "element" ? g.part : `${n.cls(n.mod)}-${g.part}`;
-    for (const { pv, value, classes } of groups.values()) {
+    for (const { pv, shown, classes } of groups.values()) {
       const which =
         classes.length === styles.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
-      out.push(`- \`${name}\` ${shownProp(pv)} \`${value}\`, set by \`${pv.from}\`${which}`);
+      out.push(`- \`${name}\` ${shownProp(pv)} ${shown}${which}`);
     }
   }
   return out;

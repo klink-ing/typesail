@@ -56,6 +56,10 @@ export interface Layer {
   mods: Record<string, PartV>;
   /** Where `face` and each `style` entry came from, for parts that extend a snippet. */
   from: From;
+  /** The node or snippet that set `fluid`. */
+  fluidFrom?: string | undefined;
+  /** The node or snippet that set each entry of `faces`. */
+  facesFrom: Partial<Record<WeightName, string>>;
 }
 
 /** A node type's keys as an object, so `satisfies` keeps each list in step with config.ts. */
@@ -228,6 +232,8 @@ export function mergeLayer(a: Layer, b: Layer): Layer {
     elements: mergeParts(a.elements, b.elements),
     mods: mergeParts(a.mods, b.mods),
     from: { ...a.from, ...b.from },
+    fluidFrom: b.fluid !== undefined ? b.fluidFrom : a.fluidFrom,
+    facesFrom: { ...a.facesFrom, ...b.facesFrom },
   };
 }
 
@@ -237,6 +243,7 @@ export const emptyLayer = (): Layer => ({
   elements: {},
   mods: {},
   from: {},
+  facesFrom: {},
 });
 
 /** Applies snippets (`extends`) to layers and parts, caching each snippet once. */
@@ -289,14 +296,17 @@ export class Snippets {
       return out;
     };
     const style = block(node.style, `${where}.style`);
+    const faces = (node.faces as Faces | undefined) ?? {};
     return mergeLayer(acc, {
       face: node.face as WeightName | undefined,
-      faces: (node.faces as Faces | undefined) ?? {},
+      faces,
       fluid: node.fluid as string | undefined,
       style,
       elements: parts(node.elements, "elements"),
       mods: parts(node.mods, "mods"),
       from: fromNode(where, node.face, style),
+      fluidFrom: where,
+      facesFrom: Object.fromEntries(Object.keys(faces).map((w) => [w, where])),
     });
   }
 
