@@ -44,13 +44,17 @@ const TAILWIND_UTILITIES: Record<string, object> = {
 
 /**
  * A typesail class as the style object bearbones lowers it to: `type-title-300-bold` is
- * `{ textStyle: "type.title.300-bold" }`, `type-mod-caps` is `{ typeMod: "caps" }`.
+ * `{ textStyle: "type.title.300-bold" }`, `type-mod-caps` is `{ typeModCaps: "caps" }`.
  */
 function pandaStyle(cls: string): object | undefined {
   let m: RegExpExecArray | null;
   if (cls === "type-rich") return { typeRich: "default" };
   if ((m = /^type-rich-(.+)$/.exec(cls))) return { typeRich: m[1] };
-  if ((m = /^type-mod-(.+)$/.exec(cls))) return { typeMod: m[1] };
+  if ((m = /^type-mod-(.+)$/.exec(cls))) {
+    return {
+      [`typeMod${m[1]!.replace(/(^|-)([a-z])/g, (_, _d, c: string) => c.toUpperCase())}`]: m[1],
+    };
+  }
   if ((m = /^type-(.+?)-(\d+(?:-[a-z]+)?)$/.exec(cls)))
     return { textStyle: `type.${m[1]}.${m[2]}` };
   if ((m = /^\[&_(\w+)\]:(.+)$/.exec(cls))) {

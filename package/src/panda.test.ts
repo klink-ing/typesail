@@ -92,8 +92,8 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
   const { css, classes } = await pandaBuild("example", {
     calls: {
       style: { textStyle: "type.title.400-bold" },
-      strong: { typeMod: "strong" },
-      mdCaps: { md: { typeMod: "caps" } },
+      strong: { typeModStrong: "strong" },
+      mdCaps: { md: { typeModCaps: "caps" } },
       prose: { typeRich: "prose" },
       bare: { typeRich: "default" },
       none: { typeRich: "none" },
@@ -166,7 +166,7 @@ test("rich selectors follow Panda's separator and prefix", { timeout: 60_000 }, 
     calls: {
       prose: { typeRich: "prose" },
       bare: { typeRich: "default" },
-      caps: { typeMod: "caps" },
+      caps: { typeModCaps: "caps" },
     },
   });
   assert.deepEqual(classes, {
@@ -178,3 +178,117 @@ test("rich selectors follow Panda's separator and prefix", { timeout: 60_000 }, 
   assert.include(css, ":is(.pd-type-rich\\=none, .pd-type-rich\\=default)");
   assert.include(css, ".pd-type-mod\\=caps {");
 });
+
+/** The cases of merge.test.ts, as css() calls: Panda's merge follows typesail's tailwind-merge rules. */
+test(
+  "css() merges typesail keys the way typography.merge.js merges classes",
+  { timeout: 60_000 },
+  async () => {
+    const { runtime: css } = await pandaBuild("merge", {});
+    const cases: [string, object[], string][] = [
+      [
+        "a style replaces raw font keys before it",
+        [
+          {
+            fontSize: "12px",
+            fontWeight: "bold",
+            fontStyle: "italic",
+            lineHeight: "1.5",
+            letterSpacing: "0.025em",
+            textTransform: "uppercase",
+          },
+          { textStyle: "type.body.300" },
+        ],
+        "textStyle_type.body.300",
+      ],
+      [
+        "styles replace each other",
+        [{ textStyle: "type.body.300" }, { textStyle: "type.title.200" }],
+        "textStyle_type.title.200",
+      ],
+      [
+        "mods sit beside a style",
+        [{ textStyle: "type.body.300" }, { typeModStrong: "strong" }],
+        "textStyle_type.body.300 type-mod_strong",
+      ],
+      [
+        "a later style keeps the mod",
+        [{ typeModStrong: "strong" }, { textStyle: "type.body.300" }],
+        "type-mod_strong textStyle_type.body.300",
+      ],
+      [
+        "mods don't replace each other",
+        [{ typeModStrong: "strong" }, { typeModEm: "em" }],
+        "type-mod_strong type-mod_em",
+      ],
+      [
+        "a later mod removes earlier keys for its properties",
+        [
+          { letterSpacing: "0.025em", textTransform: "uppercase", color: "red" },
+          { typeModCaps: "caps" },
+        ],
+        "c_red type-mod_caps",
+      ],
+      [
+        "a later raw key keeps the mod, and wins for its own property",
+        [{ typeModCaps: "caps" }, { letterSpacing: "0.025em" }],
+        "type-mod_caps ls_0.025em",
+      ],
+      [
+        "the code mod removes earlier backgrounds and padding, shorthands included",
+        [{ bgColor: "red", px: "2" }, { typeModCode: "code" }],
+        "type-mod_code",
+      ],
+      [
+        "the link mod removes an earlier underline and color, not the decoration style it doesn't set",
+        [
+          { textDecorationLine: "underline", textDecorationStyle: "wavy", color: "red" },
+          { typeModLink: "link" },
+        ],
+        "td-s_wavy type-mod_link",
+      ],
+      [
+        "a class-only built-in mod removes what it sets",
+        [{ bgColor: "yellow" }, { typeModMark: "mark" }],
+        "type-mod_mark",
+      ],
+      [
+        "a style overrides a rich preset's base without removing it",
+        [{ typeRich: "prose" }, { textStyle: "type.body.200" }],
+        "type-rich_prose textStyle_type.body.200",
+      ],
+      [
+        "rich presets replace each other",
+        [{ typeRich: "prose" }, { typeRich: "chat" }],
+        "type-rich_chat",
+      ],
+      [
+        "unrelated keys survive",
+        [{ marginTop: "4px" }, { textStyle: "type.body.300" }, { color: "red" }],
+        "mt_4px textStyle_type.body.300 c_red",
+      ],
+      // Conditions, which classes write as variant prefixes.
+      [
+        "a mod removes only keys under the same conditions",
+        [{ letterSpacing: { base: "0.025em", md: "0.05em" } }, { typeModCaps: "caps" }],
+        "md:ls_0.05em type-mod_caps",
+      ],
+      [
+        "a mod under a condition removes keys under it",
+        [{ md: { letterSpacing: "0.025em" }, color: "red" }, { md: { typeModCaps: "caps" } }],
+        "c_red md:type-mod_caps",
+      ],
+      [
+        "a shorthand removes only what it covers",
+        [{ background: "red" }, { typeModCode: "code" }],
+        "bg_red type-mod_code",
+      ],
+      [
+        "other text styles don't remove anything",
+        [{ fontSize: "12px" }, { textStyle: "other" }],
+        "fs_12px textStyle_other",
+      ],
+    ];
+    for (const [name, args, expected] of cases) assert.equal(css(...args), expected, name);
+  },
+);

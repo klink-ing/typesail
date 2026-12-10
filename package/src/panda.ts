@@ -5,17 +5,20 @@
  * - Styles are text styles under the `type` prefix: `type.<use>.<step>[-<weight>]`.
  * - Elements, the `html` default and the `:root` variables are global CSS, in Panda's
  *   base layer.
- * - Mods are values of a `typeMod` utility (`type-mod_strong`). Each one sets its
- *   variables and, in a `typesail` sub-layer of Panda's utilities layer, the reader
- *   for the properties it sets. That puts the reader where Tailwind's components layer
+ * - Each mod is its own utility, `typeModStrong: "strong"` (`type-mod_strong`), so one
+ *   `css()` call can apply several. Each sets its variables and, in a `typesail`
+ *   sub-layer of Panda's utilities layer, the reader for the properties it sets. That puts the reader where Tailwind's components layer
  *   puts it: above the element rules, below text styles and atomic utilities.
  * - Rich presets are values of a `typeRich` utility that emits nothing itself: its class
  *   (`type-rich_prose`) is the hook for the preset's global CSS. The class names depend
  *   on Panda's `separator` and `prefix`, so the preset's plugin writes those rules once
  *   Panda has resolved its config.
+ * - The plugin also patches Panda's generated `css()` merge to follow the rules of
+ *   typesail's tailwind-merge config: see `panda-merge.ts`.
  */
 import type { Config, PandaPlugin, Preset } from "@pandacss/dev";
 import type { TypesailConfig } from "./config";
+import { mergeRules, modKey, patchCssRuntime } from "./panda-merge";
 import { resolveConfig, TypesailError, type Model, type ResolvedPreset } from "./resolve";
 import {
   elementRules,
@@ -135,6 +138,17 @@ export function typesailPreset(config: TypesailConfig): Preset {
           globalCss: { ...resolved.globalCss, ...richCss(m, naming) },
         } as Config;
       },
+      "codegen:prepare": ({ artifacts }) => {
+        const rules = mergeRules(m);
+        return artifacts.map((a) => ({
+          ...a,
+          files: a.files.map((f) =>
+            /(^|\/)css\/css\.m?js$/.test(f.path)
+              ? { ...f, code: patchCssRuntime(f.code, rules) }
+              : f,
+          ),
+        }));
+      },
     },
   };
   const scoping = typeof config.scoping === "object" ? config.scoping.mode : config.scoping;
@@ -151,11 +165,18 @@ export function typesailPreset(config: TypesailConfig): Preset {
     theme: { extend: { textStyles: textStyles(m) } },
     utilities: {
       extend: {
-        typeMod: {
-          className: m.n.cls(m.n.mod),
-          values: m.mods,
-          transform: (value: string) => (m.mods.includes(value) ? modStyle(m, value) : {}),
-        },
+        // One utility per mod, so Panda's merge keeps several in one css() call. The
+        // value is the mod's name, which keeps the class type-mod_<name>.
+        ...Object.fromEntries(
+          m.mods.map((mod) => [
+            modKey(m, mod),
+            {
+              className: m.n.cls(m.n.mod),
+              values: [mod],
+              transform: (value: string) => (value === mod ? modStyle(m, mod) : {}),
+            },
+          ]),
+        ),
         typeRich: {
           className: m.n.cls(m.n.rich),
           values: rich,

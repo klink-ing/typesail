@@ -38,6 +38,8 @@ export interface PandaBuildOptions {
 
 export interface PandaBuild {
   css: string;
+  /** The project's generated `css()`. */
+  runtime: (...styles: object[]) => string;
   /** The class names `css()` returns for each call. */
   classes: Record<string, string>;
 }
@@ -86,10 +88,11 @@ export default defineConfig({
   const { css } = (await import(
     pathToFileURL(path.join(dir, "styled-system/css/index.mjs")).href
   )) as {
-    css: (s: object) => string;
+    css: (...s: object[]) => string;
   };
   return {
     css: readFileSync(path.join(dir, "out.css"), "utf8"),
+    runtime: css,
     classes: Object.fromEntries(calls.map(([k, v]) => [k, css(v)])),
   };
 }
