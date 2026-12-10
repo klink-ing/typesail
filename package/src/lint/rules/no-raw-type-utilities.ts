@@ -61,7 +61,7 @@ export const noRawTypeUtilities: CreateOnceRule = {
       () => state,
       (t) => {
         const p = parseClass(t.text);
-        const prop = classify(p.base, state.table)?.[0];
+        const prop = classify(p.base, state.table, state.leading)?.[0];
         if (!prop) return;
         const group = GROUPS[prop]!;
         if (group === "decoration" && !state.ownsDecoration) return;

@@ -60,8 +60,9 @@ test("a mod is the properties it sets, each reading its context variable", () =>
     "&:hover": { color: "var(--type-quiet-hover-color)" },
   });
   // The mail preset is `plain`, which keeps strong there: outside a style, the layers below.
+  // The example's faces set no family, so every style keeps the family: the style's own.
   assert.deepEqual(styles["type-mod-strong"], {
-    fontFamily: "var(--type-strong-font-family, revert-layer)",
+    fontFamily: "var(--type-strong-font-family, var(--type-base-font-family, revert-layer))",
     fontWeight: "var(--type-strong-font-weight, revert-layer)",
     fontVariationSettings: "var(--type-strong-font-variation-settings, revert-layer)",
   });
@@ -85,10 +86,10 @@ test("a property a mod keeps everywhere isn't one of its keys", () => {
       uses: { body: { ...small.uses["body"]!, ...body } },
     } as TypesailConfig)["type-mod-em"];
   assert.deepEqual(cfg({}), { fontStyle: "var(--type-em-font-style)" });
-  // Once one context gives em a weight, em holds the key in every context.
+  // Once one context gives em a weight, em holds the key in every context. The bold face
+  // has no family, so em keeps the family everywhere and doesn't hold that key.
   assert.deepEqual(Object.keys(cfg({ elements: { em: { face: "bold" } } })!), [
     "fontStyle",
-    "fontFamily",
     "fontWeight",
     "fontVariationSettings",
   ]);
@@ -184,7 +185,7 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
     style:
       "type_body-300 ff_var(--font-sans) fs_1rem lh_1.5 ls_Normal fw_400 fv-s_normal font-style_normal tt_none --measure_revert-layer tw_revert-layer [&::selection]:bg-c_revert-layer fv-num_revert-layer",
     strong:
-      "ff_var(--type-strong-font-family,_revert-layer) fw_var(--type-strong-font-weight,_revert-layer) fv-s_var(--type-strong-font-variation-settings,_revert-layer)",
+      "ff_var(--type-strong-font-family,_var(--type-base-font-family,_revert-layer)) fw_var(--type-strong-font-weight,_revert-layer) fv-s_var(--type-strong-font-variation-settings,_revert-layer)",
     mdCaps:
       "md:tt_var(--type-caps-text-transform) md:ls_var(--type-caps-letter-spacing,_var(--type-base-letter-spacing,_revert-layer))",
     quiet: "c_var(--type-quiet-color) [&:hover]:c_var(--type-quiet-hover-color)",
@@ -255,7 +256,7 @@ test(
     // Mods sit side by side.
     assert.equal(
       css(s("type-mod-strong"), s("type-mod-small")),
-      `ff_var(--type-strong-font-family,_revert-layer) ${strongWeight} fv-s_var(--type-strong-font-variation-settings,_revert-layer) fs_var(--type-small-font-size)`,
+      `ff_var(--type-strong-font-family,_var(--type-base-font-family,_revert-layer)) ${strongWeight} fv-s_var(--type-strong-font-variation-settings,_revert-layer) fs_var(--type-small-font-size)`,
     );
     // Where two mods set the same property, the later one wins.
     out = css(s("type-mod-strong"), s("type-mod-em"));

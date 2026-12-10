@@ -80,7 +80,6 @@ export const typesailMerge = {
       ],
       "typesail-type-mod-em": [
         "font-style",
-        "font-family",
         "font-weight"
       ],
       "typesail-type-mod-link": [

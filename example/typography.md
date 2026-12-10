@@ -131,3 +131,7 @@ Rich-text presets style rendered markdown or HTML: what Tailwind's typography pl
 | `type-rich-prose` | `type-paragraph-300` | h1→title-400, h2→title-300, h3→title-200, h4→title-100 | 1em | context strong/em |
 | `type-rich-chat` | `type-body-200` | unstyled | 0.5em | context strong/em |
 | `type-rich-mail` | `type-body-300` | unstyled | 1em | plain browser |
+
+Elements and mods in `type-rich-chat` that differ from its base style, `type-body-200`:
+
+- `link` color `currentColor`, set by `rich.chat`

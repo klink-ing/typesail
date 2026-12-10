@@ -72,7 +72,7 @@ Generate the files into `src/`:
 pnpm typesail generate --out src
 ```
 
-This reads `typography.config.ts` from the current directory and writes [four files](#generated-files) into `src/`. Run it again after each change to the config; it has no watch mode.
+This reads `typography.config.ts` from the current directory and writes [five files](#generated-files) into `src/`. Run it again after each change to the config; it has no watch mode.
 
 Import `typography.css` in your Tailwind entry file, after Tailwind, so that its styles for `<strong>` and any other tags you declare override Tailwind's **preflight** (its reset of browser styles). Your own `@theme` goes last, which [`tailwind.reset`](#tailwind) needs.
 
@@ -356,7 +356,7 @@ At the top level:
 - `tags` lists CSS selectors, used as written. A built-in name can replace its default tags, as `code` does above, and any other name must list its own. Two elements whose selectors start with the same HTML tag are an error.
 - `mod: false` styles the tags without making a class.
 - A `mods` entry only makes a class, and can't take `tags`. A built-in name under `mods` makes only the class: `mods: { mark: { … } }` makes `type-mod-mark` and leaves `<mark>` with the browser's style and preflight.
-- Any element or mod can take `face`, which sets its weight, family and variation together. Its family is the face's, or else the style's, so a `<strong>` inside `<code>` takes the style's family rather than the code font. Plain CSS outside any layer, such as `code strong { font-family: inherit; }`, keeps the code font. An element or mod with `face` can't also set `fontFamily` or `fontVariationSettings`.
+- Any element or mod can take `face`, which sets its weight and variation together, and its family when the face has one. A face without a family leaves the family to the text around it, so a `<strong>` inside `<code>` keeps the code font. An element or mod with `face` can't also set `fontFamily` or `fontVariationSettings`.
 - Names are kebab-case and can't be in both `elements` and `mods`. `base`, `m` and `x`, and names that start with `m-` or `x-`, are reserved for typesail's [variables](#css-variables).
 
 The top-level node fixes each element's and mod's set of properties. Other nodes (uses, sizes, weights, snippets and presets) change those values or set them to `keep`, and setting a property the top level doesn't set is an error. `tags`, `mod` and which names exist are top-level only. To leave a tag to the browser in one use, size or preset, set its properties to `keep` there. To make one of an element's tags look different from its others in one use, size or preset, declare a separate element for that tag (taking it out of the first element's tags) and set that element's values there.
@@ -483,7 +483,7 @@ tailwind: {
 | `fontWeight` | `--font-weight-*` | `font-bold`          |
 | `font`       | `--font-*`        | `font-sans`          |
 
-It writes `@theme { --text-*: initial; … }` into `typography.css`. It can't remove utilities that don't come from the theme: arbitrary values (`text-[13px]`), numbered leading such as `leading-6`, `leading-none`, `italic`, and text-transform utilities such as `uppercase`. The lint flags those.
+It writes `@theme { --text-*: initial; … }` into `typography.css`. It can't remove utilities that don't come from the theme: arbitrary values (`text-[13px]`), numbered leading such as `leading-6`, `leading-none`, `italic`, text-transform utilities such as `uppercase`, and the decoration utilities (`underline`, `decoration-*`, `underline-offset-*`). The [lint](#rules) flags those, the decoration utilities only when an element or mod sets a decoration property.
 
 The reset needs the import order from the [quick start](#quick-start), so that theme values you define after it survive for Tailwind's utilities. typesail checks the config's values without reading your `@theme`, so one that refers to a variable in a reset namespace is an error, such as the quick start's `var(--font-sans)` with `font` in `reset`, even if your own `@theme` defines that variable again. Define the value in `:root` under another name, such as `--sans`, and refer to that.
 
@@ -503,17 +503,19 @@ A string is a replacement and `{ message }` an explanation; [`legacy-class`](#ru
 ## Generated files
 
 ```sh
-typesail generate [--config <file>] [--out <directory>] [--check]
+typesail generate [--config <file>] [--out <directory>] [--target tailwind|panda] [--check]
 ```
 
-`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It writes four files:
+`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It creates the `--out` directory if it doesn't exist, and writes five files:
 
 - `typography.css`: the CSS. Import it after `tailwindcss`.
-- `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each use, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`uses.title.sizes.400`, `snippets.display`). The rich presets come last.
-- `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, as plain JavaScript with no type declarations, so a strict TypeScript project needs `allowJs` to import it.
+- `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each use, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`uses.title.sizes.400`, `snippets.display`). A value that's the same as configured but renders through the use's own `fluid` range or `faces` counts as a difference too, set by that key (`uses.stat.fluid`). The rich presets come last, each with the element and mod values it changes from its base style.
+- `typography.merge.js`: the [tailwind-merge](#tailwind-merge) config, with its types in `typography.merge.d.ts`.
 - `typography.classes.json`: the manifest, which the [lint](#lint) reads. It lists every class typesail makes, and which of the project's Tailwind classes set type properties.
 
-With `--check`, it writes nothing, and exits with an error when any file is missing or out of date.
+`--target` defaults to `tailwind`. With `--target panda` it writes only `typography.md`: see [the Panda target](https://github.com/klink-ing/typesail/blob/main/docs/panda.md).
+
+With `--check`, it writes nothing, and exits with an error when any file is missing or out of date. `--help` prints the usage and writes nothing, and any other flag is an error.
 
 ### Errors and warnings
 
@@ -536,7 +538,7 @@ export const twMerge = extendTailwindMerge(typesailMerge);
 
 - Style classes are one group. A style class removes the Tailwind utilities before it for each type property except variation settings, which tailwind-merge has no group for: `twMerge("text-sm font-bold type-body-200")` is `type-body-200`. A Tailwind class after a style class stays: `twMerge("type-body-200 text-sm")` keeps both.
 - Rich presets are one group. Style classes and presets don't remove each other.
-- Each mod class is a group of its own. A mod class removes an earlier Tailwind class when it sets every property of the class's tailwind-merge group: a `caps` mod that sets `textTransform` and `letterSpacing` removes `uppercase` and `tracking-wide`, and leaves `text-red-500`. tailwind-merge files `text-sm` under font size, so a mod that sets only `fontSize` removes it. A mod that sets a shorthand such as `padding` removes the longhands' classes too. Sides follow tailwind-merge: `paddingInline` removes `pl-*` and `pr-*`, while `paddingLeft` leaves `px-*`.
+- Each mod class is a group of its own. A mod class removes an earlier Tailwind class when it sets every property of the class's tailwind-merge group: a `caps` mod that sets `textTransform` and `letterSpacing` removes `uppercase` and `tracking-wide`, and leaves `text-red-500`. tailwind-merge files `text-sm` under font size, so a mod that sets only `fontSize` removes it. A mod that sets a shorthand such as `padding` removes the longhands' classes too. A property the mod sets in no style removes nothing: a `strong` whose faces have no family leaves `font-serif`. Sides follow tailwind-merge: `paddingInline` removes `pl-*` and `pr-*`, while `paddingLeft` leaves `px-*`.
 - A mod class doesn't remove color modifiers such as `shadow-red-500`, classes that set a property only on the way to something else (`truncate` sets `white-space`, `sr-only` sets `position`, and `border-2` sets `border-style` beside the width), or anything for a nested property such as `"&:hover"`.
 - A Tailwind class after a mod class stays. Mod classes never remove each other or style classes, and style classes never remove mod classes.
 
@@ -629,7 +631,7 @@ Inside those, the lint reads string literals, the fixed text of template literal
 
 When `tailwind.reset` removed the utility, the message adds: "tailwind.reset removed it, so it does nothing here."
 
-The lint knows which classes set which properties from the [manifest](#generated-files). So `text-sm` is a size, `text-red-500` is a color, and, with `tailwind.css`, a custom `font-display` is a family. It reads arbitrary values as Tailwind does: `text-[13px]` is a size, `text-[13px]/6` a size and a line height, `text-[#333]`, `text-(--brand)` and `text-[0]` are colors, `font-[650]` and `font-(--w)` are weights, and `font-[Inter]` is a family.
+The lint knows which classes set which properties from the [manifest](#generated-files). So `text-sm` is a size, `text-red-500` is a color, and, with `tailwind.css`, a custom `font-display` is a family. It reads arbitrary values as Tailwind does: `text-[13px]` is a size, `text-[13px]/6` a size and a line height, `text-[#333]`, `text-(--brand)` and `text-[0]` are colors, `font-[650]` and `font-(--w)` are weights, and `font-[Inter]` is a family. A modifier counts only where Tailwind takes one: `text-sm/tight` sets a line height too, while `font-bold/50` and `text-sm/foo`, with no `--leading-foo` in the theme, write no CSS and aren't flagged.
 
 The `allow` option takes exact class names, or groups: `size`, `leading`, `tracking`, `weight` (font weight and variation settings), `family`, `style` (font style, such as `italic`), `transform`, and `decoration` (the decoration utilities):
 

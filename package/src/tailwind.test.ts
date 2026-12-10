@@ -1,10 +1,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { assert, beforeEach, test } from "vitest";
+import { assert, beforeEach, test, vi } from "vitest";
 import { defineConfig, type TypesailConfig } from "./config";
 import { generateCss, TypesailError } from "./generate";
-import { buildOutputs, staleFiles } from "./outputs";
+import { buildOutputs, staleFiles, writeOutputs } from "./outputs";
 import { classifyTailwind } from "./tailwind";
+
+// Every test here loads Tailwind's design system, up to four times, which can take
+// longer than the default 5s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Under the package, so the package's own tailwindcss is found walking up.
 const dir = path.resolve(import.meta.dirname, "../tests/.tmp/unit-tailwind");
@@ -46,6 +50,8 @@ test("without an entry: Tailwind's default theme, and what the reset removes", a
   assert.notInclude(tw.removed, "italic");
   assert.notInclude(tw.removed, "tracking-wide");
   assert.equal(tw.importsTypesail, true);
+  // The theme's leading names, for text-sm/<name>.
+  assert.deepEqual(tw.leading, ["tight", "snug", "normal", "relaxed", "loose"]);
   const files = Object.keys(tw.files);
   assert.ok(files.some((f) => f.endsWith("tailwindcss/index.css")));
   assert.ok(files.some((f) => f.endsWith("tailwindcss/package.json")));
@@ -58,6 +64,7 @@ test("with an entry: the project's own theme and utilities, and every file it re
     [
       '@import "tailwindcss";',
       '@import "./fonts.css";',
+      "@theme { --leading-*: initial; --leading-cozy: 1.4; }",
       "@utility text-trim-cap { text-box-trim: trim-both; }",
     ].join("\n"),
   );
@@ -68,6 +75,7 @@ test("with an entry: the project's own theme and utilities, and every file it re
     relTo: dir,
   });
   assert.deepEqual(tw.classes["font-heading"], ["font-family"]);
+  assert.deepEqual(tw.leading, ["cozy"]);
   // A custom text-* utility that sets none of the type properties.
   assert.equal(tw.classes["text-trim-cap"], undefined);
   assert.equal(tw.importsTypesail, false);
@@ -88,6 +96,14 @@ test("generate --check finds missing and changed outputs", async () => {
   assert.deepEqual((await buildOutputs(cfg, configPath, dir)).files, files);
   writeFileSync(path.join(dir, "typography.md"), "edited");
   assert.deepEqual(staleFiles(files, dir), ["typography.md"]);
+});
+
+test("generate writes into an --out directory that doesn't exist yet", async () => {
+  const out = path.join(dir, "src/styles");
+  const configPath = path.join(dir, "typography.config.ts");
+  const { files } = await buildOutputs(config(), configPath, out);
+  writeOutputs(files, out);
+  assert.deepEqual(staleFiles(files, out), []);
 });
 
 test("tailwind.css must exist, and an entry without typesail's CSS gets a warning", async () => {

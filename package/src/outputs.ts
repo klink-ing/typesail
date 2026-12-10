@@ -1,5 +1,5 @@
 /** Builds every generated file in memory, so `generate` can write them and `--check` compare them. */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { TypesailConfig } from "./config";
 import {
@@ -7,6 +7,7 @@ import {
   generateManifest,
   generateMarkdown,
   generateMergeModule,
+  generateMergeTypes,
   resolveConfig,
   TypesailError,
   type Model,
@@ -59,6 +60,7 @@ export async function buildOutputs(
       "typography.classes.json":
         JSON.stringify(generateManifest(cfg, model, tailwind), null, 2) + "\n",
       "typography.merge.js": generateMergeModule(cfg, model),
+      "typography.merge.d.ts": generateMergeTypes(),
     },
     model,
     warnings,
@@ -73,4 +75,10 @@ export function staleFiles(files: Record<string, string>, out: string): string[]
       return !existsSync(p) || readFileSync(p, "utf8") !== body;
     })
     .map(([name]) => name);
+}
+
+/** Writes the outputs into `out`, creating it when it doesn't exist. */
+export function writeOutputs(files: Record<string, string>, out: string) {
+  mkdirSync(out, { recursive: true });
+  for (const [name, body] of Object.entries(files)) writeFileSync(path.join(out, name), body);
 }

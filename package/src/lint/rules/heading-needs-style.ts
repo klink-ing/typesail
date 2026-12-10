@@ -1,6 +1,7 @@
 import type { CreateOnceRule } from "@oxlint/plugins";
 import { ClassReader, keyName, type Classes, type N } from "../classes";
 import { parseClass } from "../classify";
+import { code, either } from "../report";
 import { stateFor, type State } from "../state";
 
 export const headingNeedsStyle: CreateOnceRule = {
@@ -60,9 +61,14 @@ export const headingNeedsStyle: CreateOnceRule = {
         // A boundary on the heading itself keeps an enclosing preset off it.
         const boundary = classes.tokens.some((t) => state.boundaries.has(parseClass(t.text).base));
         if (styled || (!boundary && insideRich(node))) return;
+        // The project's own answer, where it has one: the styles its presets give this level.
+        const styles = state.headings[tag] ?? [];
+        const give = styles.length
+          ? `a style class such as ${either(styles.map(code))}, which the rich presets give <${tag}>`
+          : `a \`${state.prefix}-*\` style class`;
         context.report({
           node: name as never,
-          message: `<${tag}> has no typesail style. Give it a style class such as \`${state.exampleStyle}\`; one behind a variant like \`md:\` leaves it unstyled below that.`,
+          message: `<${tag}> has no typesail style. Give it ${give}; one behind a variant like \`md:\` leaves it unstyled below that.`,
         });
       },
     };
