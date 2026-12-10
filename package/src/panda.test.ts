@@ -136,6 +136,11 @@ test("the preset validates the config when Panda loads it", () => {
     TypesailError,
     /needs sizes/,
   );
+  // The same checks as generate, unused fluid ranges included.
+  assert.throws(
+    () => typesailPreset({ ...small, fluid: { hero: { from: 60, to: 20 } } }),
+    /fluid\.hero: from 60 must be below to 20/,
+  );
 });
 
 test("the var prefix can't be a Panda token namespace; Tailwind's are fine there", () => {
@@ -210,6 +215,11 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
   // Not var(--letter-spacings-normal).
   assert.include(html, "letter-spacing: Normal;");
   assert.include(block(base, ".type-rich_prose"), "--type-base: 1rem;");
+  // The preset's blocks come from the config.
+  assert.match(
+    base,
+    /:where\(\.type-rich_prose\) :where\(ol\):not\([^{]*\{\s*list-style: decimal;\s*padding-inline-start: 1\.5em;/,
+  );
   assert.include(
     base,
     // A boundary or nested preset is itself outside the preset, as in the Tailwind target.
