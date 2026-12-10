@@ -85,6 +85,7 @@ const NODE_KEYS = {
     headings: 0,
     blockSpacing: 0,
     plain: 0,
+    blocks: 0,
   } satisfies KeysOf<RichKeys>,
   element: { ...PART, tags: 0, mod: 0 } satisfies KeysOf<ElementKeys>,
   mod: PART,
@@ -154,7 +155,7 @@ export function nodeForm(raw: unknown, kind: NodeKind, where: string): RawNode {
 }
 
 /** Checks a style block's keys and drops undefined values. */
-function block(raw: unknown, where: string): Block {
+export function block(raw: unknown, where: string): Block {
   if (raw === undefined) return {};
   if (!isBlock(raw)) throw new TypesailError(`${where}: style must be an object`);
   const out: Block = {};
