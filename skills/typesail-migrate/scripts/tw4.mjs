@@ -12,11 +12,13 @@ import {
   descendantPart,
   esc,
   cascade,
+  evalLength,
   variantsOf,
   cssSources,
   findRule,
   TYPE,
   EXTRA,
+  tagRules,
   WATCH,
 } from "./css-lib.mjs";
 
@@ -153,8 +155,8 @@ export async function loadTw4(entryArg) {
   let colors;
   const norm = (v) => v.trim().replace(/\s+/g, " ").toLowerCase();
   const UTILITY_PREFIX = { color: "text", "text-decoration-color": "decoration" };
-  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
-  function utilityFor(property, value) {
+  /** The theme color whose value is `value`, by name (`gray-500`). */
+  function colorKey(value) {
     if (!colors) {
       colors = new Map();
       for (const key of ds.theme.keysInNamespaces(["--color"])) {
@@ -162,8 +164,12 @@ export async function loadTw4(entryArg) {
         if (v !== undefined && !colors.has(norm(v))) colors.set(norm(v), key);
       }
     }
+    return colors.get(norm(value));
+  }
+  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
+  function utilityFor(property, value) {
     const prefix = UTILITY_PREFIX[property];
-    const key = prefix && colors.get(norm(value));
+    const key = prefix && colorKey(value);
     if (key) return `${prefix}-${key}`;
     const arbitrary = value.trim().replace(/\s+/g, "_");
     return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
@@ -295,6 +301,18 @@ export async function loadTw4(entryArg) {
         if (sets.length)
           yield { class: cls, sets, rules: hits.map(({ index: _index, ...h }) => h) };
       }
+    },
+    colorKey,
+    /** The project's own CSS rules for inline tags (`code {…}`, `a:hover {…}`), as written. */
+    tagRules: () => tagRules(sources),
+    /** The theme's breakpoints, `md` and the rest, with their widths in rem. */
+    breakpoints() {
+      return ds.theme
+        .keysInNamespaces(["--breakpoint"])
+        .map((name) => ({ name, value: lookup(`--breakpoint-${name}`) }))
+        .map((b) => ({ ...b, length: b.value && evalLength(b.value) }))
+        .filter((b) => b.length?.unit === "px")
+        .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / 16 }));
     },
     /** `@utility` names in the project's CSS. */
     utilities: () => sources.flatMap((s) => s.utilities.map((u) => ({ ...u, file: s.file }))),

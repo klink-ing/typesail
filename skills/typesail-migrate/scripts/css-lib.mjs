@@ -24,6 +24,30 @@ export const EXTRA = [
   "text-wrap",
 ];
 export const WATCH = new Set([...TYPE, ...EXTRA]);
+/** Tags that sit inside text, which elements style. */
+export const INLINE_TAGS = new Set([
+  "a",
+  "abbr",
+  "b",
+  "cite",
+  "code",
+  "del",
+  "dfn",
+  "em",
+  "i",
+  "ins",
+  "kbd",
+  "mark",
+  "q",
+  "s",
+  "samp",
+  "small",
+  "strong",
+  "sub",
+  "sup",
+  "u",
+  "var",
+]);
 export const ROOT_PX = 16;
 
 /** A package's real directory, walking up node_modules as Node does (package.json isn't always exported). */
@@ -181,9 +205,10 @@ export function descendantPart(sel, clsSel) {
   const i = parts.findIndex((p) => p.includes(clsSel));
   return i < 0 ? null : parts.slice(i + 1).join(" ");
 }
-/** `:where(h2):not(:where([class~="not-prose"], [class~="not-prose"] *))` → `h2` */
+/** `:where(h2):not(:where([class~="not-prose"], [class~="not-prose"] *))` → `h2`, and a nested `& h2` too. */
 export const cleanSelector = (sel) =>
   sel
+    .replace(/^&\s+/, "")
     .replace(/:not\(:where\(\[class~="not-[\w-]+"\],\s*\[class~="not-[\w-]+"\] \*\)\)/g, "")
     .replace(/:where\(([^()]*)\)/g, "$1")
     .trim();
@@ -368,12 +393,18 @@ export function cascade(rules, lookup) {
   const own = rules.filter((d) => d.descendant === null).sort(cmp);
   const conds = ["", ...new Set(own.map((d) => d.cond).filter(Boolean))];
   const resolved = {};
+  // The element's own CSS beside its type, such as a container's max-width.
+  const style = {};
   for (const cond of conds) {
     const winners = new Map();
     for (const d of own) if (d.cond === "" || d.cond === cond) winners.set(d.property, d.value);
     const vars = new Map([...winners].filter(([p]) => p.startsWith("--")));
     const values = {};
     for (const [p, v] of winners) if (WATCH.has(p)) values[p] = substitute(v, vars, lookup);
+    if (cond === "") {
+      for (const [p, v] of winners)
+        if (!WATCH.has(p) && !p.startsWith("--")) style[p] = substitute(v, vars, lookup);
+    }
     if (cond === "") resolved.base = normalize(values);
     else {
       const changed = Object.fromEntries(
@@ -393,7 +424,7 @@ export function cascade(rules, lookup) {
     for (const k of m ? splitTop(m[1], ",") : [key])
       (descendants[k] ??= {})[d.property] = substitute(d.value, elVars, lookup);
   }
-  return { resolved, descendants };
+  return { resolved, descendants, style };
 }
 
 /** Descendant values in px: em font sizes against the container's, em margins against the element's own. */
@@ -454,6 +485,33 @@ export function cssSources(entry) {
     }
   };
   visit(entry);
+  return out;
+}
+
+/** The rules in a project's CSS sources for inline tags (`code {…}`, `a:hover {…}`), as written. */
+export function tagRules(sources) {
+  const out = [];
+  for (const s of sources) {
+    const text = s.text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
+    for (const m of text.matchAll(/(^|[{};])([^{};@]+)\{/g)) {
+      const alts = m[2].split(",").map((a) => a.trim());
+      if (!alts.every((a) => /^[a-z][a-z0-9]*(?::{1,2}[a-z-]+(?:\([^)]*\))?)*$/.test(a))) continue;
+      const tags = [...new Set(alts.map((a) => /^[a-z0-9]+/.exec(a)[0]))];
+      if (!tags.some((t) => INLINE_TAGS.has(t))) continue;
+      const at = m.index + m[1].length + (m[2].length - m[2].trimStart().length);
+      const open = m.index + m[0].length - 1;
+      out.push({
+        selector: alts.join(", "),
+        tags,
+        file: s.file,
+        line: text.slice(0, at).split("\n").length,
+        body: text
+          .slice(open + 1, matchBrace(text, open))
+          .trim()
+          .replace(/\s+/g, " "),
+      });
+    }
+  }
   return out;
 }
 

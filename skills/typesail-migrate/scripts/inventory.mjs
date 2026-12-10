@@ -8,13 +8,20 @@
 // record per line:
 //   {type:"meta"}          the Tailwind version and entry, and on v3 the config
 //   {type:"theme"}         a theme type token: the project's (v4 @theme, v3 config) or Tailwind's default
-//   {type:"class"}         a class that sets a type property: Tailwind's own, or the project's and where it's defined
+//   {type:"class"}         a class that sets a type, color or decoration property: Tailwind's own, or the
+//                          project's and where it's defined; `container` when it styles the elements inside it
 //   {type:"occurrence"}    a class site: its tag, component, and the combinations of type classes it can produce
 //   {type:"unattributed"}  a type class Tailwind's own scanner finds outside every class site read
 //   {type:"error"}         a file that didn't parse
+//   {type:"breakpoint"}    a theme breakpoint and its width in rem
+//   {type:"inline"}        an inline tag in the markup (`<a>`, `<strong>`, …), with or without classes
+//   {type:"tagrule"}       a rule in the project's CSS for inline tags, as written
+//   {type:"rich"}          a combination with a container class: the rules for the elements inside it
+//   {type:"html"}          an element that renders HTML or Markdown it's given (`dangerouslySetInnerHTML`)
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
+import { INLINE_TAGS, richPx } from "./css-lib.mjs";
 import { load } from "./resolve.mjs";
 
 const args = process.argv.slice(2);
@@ -46,6 +53,8 @@ const glob = (ps) => {
 const isAttr = glob(["class", "classlist", "*classname"]);
 const isCallee = glob(["cn", "cx", "clsx", "twMerge", "twJoin", "cva", "tv"]);
 const isClassVar = glob(["*class*", "*size*", "*variant*", "*style*"]);
+// Components that render Markdown.
+const MARKDOWN = /^(ReactMarkdown|Markdown|MDXProvider|MDXRemote|MDXContent)$/;
 
 // The project's Tailwind's own scanner, for the file list and the completeness check.
 const scanner = tw.scanner(root);
@@ -61,6 +70,8 @@ print({
   ...(tw.config ? { config: rel(tw.config) } : {}),
   files: files.length,
 });
+for (const b of tw.breakpoints()) print({ type: "breakpoint", ...b });
+for (const r of tw.tagRules()) print({ type: "tagrule", ...r, file: rel(r.file) });
 // A size the project names itself, such as `--text-heading-1` (`fontSize.heading-1` in a v3 config), is
 // a step of its own scale: resolve the utility it makes, so the scale's values are known even where the
 // markup doesn't use it alone.
@@ -121,10 +132,42 @@ const infos = new Map();
 const info = (cls) => {
   if (!infos.has(cls)) {
     const sets = tw.typeProps(cls);
-    infos.set(cls, sets.length ? tw.classInfo(cls) : null);
+    // A container styles the elements inside it, as `prose` does.
+    const container = sets.some((p) => p.startsWith("descendant "));
+    infos.set(
+      cls,
+      sets.length ? { ...tw.classInfo(cls), ...(container ? { container } : {}) } : null,
+    );
   }
   return infos.get(cls);
 };
+const rich = new Set();
+/** A container's insides, once per combination: raw CSS by selector, the same in px, and color names. */
+function printRich(classes) {
+  const key = [...classes].sort().join(" ");
+  if (rich.has(key) || !classes.some((cls) => info(cls)?.container)) return;
+  rich.add(key);
+  const r = tw.resolveCombo(classes);
+  const colors = {};
+  const values = [
+    r.resolved.base?.color?.css,
+    ...Object.values(r.descendants).flatMap((d) =>
+      Object.entries(d)
+        .filter(([p]) => p.endsWith("color"))
+        .map(([, v]) => v),
+    ),
+  ];
+  for (const v of values) if (v && tw.colorKey(v)) colors[v] = tw.colorKey(v);
+  print({
+    type: "rich",
+    key,
+    classes,
+    descendants: r.descendants,
+    px: richPx(r),
+    colors,
+    style: r.style,
+  });
+}
 // Unattributed classes on one line of one element read as one combination.
 const looseSites = new Map();
 for (const l of loose) {
@@ -135,6 +178,7 @@ for (const l of loose) {
   looseSites.set(key, site);
 }
 for (const { candidate: _candidate, classes, ...site } of looseSites.values()) {
+  printRich(classes);
   print({
     ...site,
     classes,
@@ -153,6 +197,7 @@ for (const o of out) {
     if (!typed.length) continue;
     const key = typed.join(" ");
     if (!cache.has(key)) cache.set(key, tw.resolveCombo(typed).resolved);
+    printRich(typed);
     o.typeCombos.push({
       classes: typed,
       other: c.filter((x) => !typed.includes(x)),
@@ -528,6 +573,39 @@ function scanJs(src, rel, lineOf, spans, file) {
     }
   });
 
+  for (const el of elements) {
+    if (el.type !== "JSXOpeningElement") continue;
+    const html = el.attributes.find(
+      (a) =>
+        a.type === "JSXAttribute" && /^(dangerouslySetInnerHTML|innerHTML)$/.test(a.name?.name),
+    );
+    if (html || MARKDOWN.test(tagName(el))) {
+      const cls = el.attributes.find(
+        (a) => a.type === "JSXAttribute" && a.name.type === "JSXIdentifier" && isAttr(a.name.name),
+      );
+      out.push({
+        type: "html",
+        how: html ? html.name.name : `<${tagName(el)}>`,
+        tag: tagName(el),
+        file: rel,
+        line: lineOf(el.start),
+        ...(cls ? { classLine: lineOf(cls.start) } : {}),
+        component: component(el),
+      });
+    }
+    if (!INLINE_TAGS.has(tagName(el))) continue;
+    out.push({
+      type: "inline",
+      tag: tagName(el),
+      file: rel,
+      line: lineOf(el.start),
+      component: component(el),
+      classed: el.attributes.some(
+        (a) => a.type === "JSXAttribute" && a.name.type === "JSXIdentifier" && isAttr(a.name.name),
+      ),
+    });
+  }
+
   // Where an unattributed class sits: the innermost JSX element and attribute around it.
   return (position) => {
     let el;
@@ -550,6 +628,31 @@ function scanJs(src, rel, lineOf, spans, file) {
 function scanMarkup(src, rel, lineOf, spans) {
   const comp = path.basename(rel).replace(/\.[^.]+$/, "");
   for (const m of src.matchAll(/<([A-Za-z][\w.:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+    if (INLINE_TAGS.has(m[1])) {
+      out.push({
+        type: "inline",
+        tag: m[1],
+        file: rel,
+        line: lineOf(m.index),
+        component: comp,
+        classed: /(?:^|\s)(class|className)\s*=/.test(m[2]),
+      });
+    }
+    const html = /(?:^|\s)(v-html|set:html|innerHTML|dangerouslySetInnerHTML)\s*=/.exec(m[2]);
+    if (html) {
+      const cls = /(?:^|\s)(?:class|className)\s*=\s*["']/.exec(m[2]);
+      out.push({
+        type: "html",
+        how: html[1],
+        tag: m[1],
+        file: rel,
+        line: lineOf(m.index),
+        ...(cls
+          ? { classLine: lineOf(m.index + 1 + m[1].length + cls.index + cls[0].length) }
+          : {}),
+        component: comp,
+      });
+    }
     for (const a of m[2].matchAll(/(?:^|\s)(class|className)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
       const value = a[3] ?? a[4];
       const start = m.index + 1 + m[1].length + a.index + a[0].indexOf(a[2]) + 1;
@@ -570,6 +673,9 @@ function scanMarkup(src, rel, lineOf, spans) {
         combos: [always],
       });
     }
+  }
+  for (const m of src.matchAll(/\{@html\b/g)) {
+    out.push({ type: "html", how: "{@html}", file: rel, line: lineOf(m.index), component: comp });
   }
   return () => ({ component: comp });
 }

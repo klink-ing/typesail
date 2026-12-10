@@ -7,8 +7,12 @@
 // and each text component by name. Its styles become defined styles, and only the values near them merge.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { evalLength, TYPE } from "./css-lib.mjs";
+import { evalLength, INLINE_TAGS, TYPE } from "./css-lib.mjs";
 import { consolidate, DEFAULT_THRESHOLDS } from "./consolidate.mjs";
+import { fluidSizes, FROM_REM } from "./fluid.mjs";
+import { treatments } from "./treatments.mjs";
+import { elements } from "./elements.mjs";
+import { presets } from "./presets.mjs";
 import { defineSystem, inSystem } from "./system.mjs";
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
@@ -118,6 +122,34 @@ function themeValue(v) {
   return l ? `${v} = ${round(l.n)}${l.unit}` : v;
 }
 
+/** The treatments other than size that recur, for the agent to make mods of. */
+function modsSection(t) {
+  const list = treatments(t);
+  const use = (u) =>
+    `${code(u.classes.join(" "))} ${u.size !== undefined ? `${u.size}px` : "inherited size"}${u.tracking !== undefined ? `, ${u.tracking}em` : ""} (${u.uses})`;
+  return [
+    "## Mods",
+    "",
+    "Each treatment other than size that two or more uses in the markup have: a text transform, italic, a text color or a decoration. Inline tags are under Elements, rich text containers under Rich presets, and `<html>` and `<body>` set the page's own color, so none of them count here. A treatment that recurs in two or more roles becomes a mod.",
+    "",
+    list.length
+      ? tableOf(
+          ["#", "Treatment", "Uses", "Used by", "Mod", "Values", "Roles"],
+          list.map((g) => [
+            g.id,
+            `${code(g.treatment)}${g.page ? ` (the page's own color, on \`<${g.page}>\`)` : ""}`,
+            g.uses,
+            g.usedBy.map(use).join("<br>"),
+            "?",
+            "?",
+            "?",
+          ]),
+        )
+      : "No treatment other than size recurs.",
+    "",
+  ];
+}
+
 /** The System section: each defined style with its role and step, then the drift around them. */
 function systemSection(t, system, candidates, outliers) {
   const kept = [
@@ -188,6 +220,119 @@ function systemSection(t, system, candidates, outliers) {
   ];
 }
 
+/** How the project styles each element's tags now, for the agent to give the element its values. */
+function elementsSection(t) {
+  const rows = elements(t);
+  const styledBy = (e) =>
+    [
+      ...e.rules.map((r) => `${r.file}:${r.line} ${code(`${r.selector} { ${r.body} }`)}`),
+      ...e.combos.map((c) => `${code(c.classes.join(" "))} (${c.uses})`),
+      ...(e.unclassed ? [`no class (${e.unclassed}): ${e.unstyled}`] : []),
+    ].join("<br>");
+  return [
+    "## Elements",
+    "",
+    "How the project styles the inline tags in its text now: its own CSS rules for them, and the classes on them in the markup. A row for each element whose tags the markup uses.",
+    "",
+    rows.length
+      ? tableOf(
+          ["Element", "Tags", "Uses", "Styled now by", "Values"],
+          rows.map((e) => [
+            e.name ? code(e.name) : "?",
+            e.tags.map(code).join(", "),
+            e.uses,
+            styledBy(e),
+            "?",
+          ]),
+        )
+      : "The markup has no inline tags.",
+    "",
+  ];
+}
+
+/** Each area that renders rich text, with its parts as they render now, for the agent to make a preset of. */
+function presetsSection(t) {
+  const areas = presets(t);
+  const site = (s) =>
+    [`${s.file}:${s.line}`, s.tag ? code(`<${s.tag}>`) : "", s.component ?? ""]
+      .filter(Boolean)
+      .join(" ") +
+    (s.how ? `, renders ${s.how.startsWith("<") ? "Markdown" : "HTML"} (${code(s.how)})` : "");
+  const out = [
+    "## Rich presets",
+    "",
+    "Each area that renders rich text: an element whose classes style the elements inside it, such as `prose`, or one that renders HTML or Markdown it's given. Now is how each part renders: sizes in px, other values as the CSS writes them.",
+    "",
+  ];
+  if (!areas.length) return [...out, "No area renders rich text.", ""];
+  for (const a of areas) {
+    out.push(
+      `### ${a.id}: ${a.container ? code(a.title) : `${a.title} ${a.sites[0].tag ? code(`<${a.sites[0].tag}>`) : ""} ${a.sites[0].component ?? ""}`.trim()}`,
+      "",
+      `Sites: ${a.sites.map(site).join("; ")}`,
+      "",
+      "Preset: ?",
+      "",
+      tableOf(
+        ["Part", "Now", "Proposal"],
+        a.parts.map((p) => [
+          p.tag ? code(p.part) : p.part,
+          p.selectors ? p.now.split(", ").map(code).join(", ") : p.now,
+          "?",
+        ]),
+      ),
+      "",
+    );
+  }
+  return out;
+}
+
+/** The responsive size pairs, each drafted as a fluid size or kept, and the ranges they share. */
+function fluidSection(t) {
+  const { pairs, ranges } = fluidSizes(t.combinations, t.breakpoints ?? []);
+  return [
+    "## Fluid sizes",
+    "",
+    `Each responsive size pair in the markup: a size, and a larger one from a breakpoint up. A pair used at two or more sites is drafted as a \`fluid()\` size that reaches its larger size at the breakpoint, as now, and its smaller size at ${FROM_REM}rem (320px), the narrowest width WCAG's reflow criterion tests, growing in between. A pair used once keeps its breakpoints. Fluid sizes whose ranges match share a named one. Each decision is \`pending\` until the user makes it.`,
+    "",
+    pairs.length
+      ? tableOf(
+          ["#", "Pair", "Uses", "Used by", "Proposal", "Range", "Decision"],
+          pairs.map((p) => [
+            p.id,
+            p.text,
+            p.uses,
+            usedBy(p.usedBy),
+            p.fluid
+              ? `${code(p.fluid)}${p.max > 2.5 * p.min ? ": its max is over 2.5 times its min, which typesail warns about" : ""}`
+              : `keep the breakpoints: ${p.keep}`,
+            p.range ? code(p.range) : "—",
+            "pending",
+          ]),
+        )
+      : "No responsive size pairs.",
+    "",
+    ...(ranges.length
+      ? [
+          tableOf(
+            ["Range", "From", "To", "Unit", "Used by"],
+            ranges.map((r) => [
+              code(r.name),
+              r.from,
+              r.to,
+              r.unit,
+              r.pairs
+                .map((p) => p.id)
+                .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+                .join(", "),
+            ]),
+          ),
+          "",
+        ]
+      : []),
+  ];
+}
+
 /** `system`, from defineSystem(), keeps a project's own type system: see system.mjs. */
 export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
   const { styles, candidates, outliers } = consolidate(t.combinations, thresholds, system?.values);
@@ -212,6 +357,10 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "?",
     "",
+    ...modsSection(t),
+    ...elementsSection(t),
+    ...presetsSection(t),
+    ...fluidSection(t),
     "## Merges",
     "",
     system
@@ -271,22 +420,35 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "## Mapping",
     "",
-    "Every combination of type classes in the markup, and the style it becomes.",
+    "Every combination of type classes in the markup, and the classes on inline tags that set only a color or decoration, and the style each becomes.",
     "",
     tableOf(
       ["Current", "Resolves to", "New style", "Leftover", "Uses", "Sites"],
-      t.combinations.map((c) => [
-        code(c.classes.join(" ")),
-        describe(c.resolved),
-        "?",
-        leftover(c),
-        c.uses,
-        sites(
-          c.uses
-            ? c.sites
-            : c.definitions.map((d) => ({ ...d, component: `${d.name}, defined but not used` })),
-        ),
-      ]),
+      [
+        ...t.combinations.map((c) => [
+          code(c.classes.join(" ")),
+          describe(c.resolved),
+          "?",
+          leftover(c),
+          c.uses,
+          sites(
+            c.uses
+              ? c.sites
+              : c.definitions.map((d) => ({ ...d, component: `${d.name}, defined but not used` })),
+          ),
+        ]),
+        // Classes on inline tags that set only a color or decoration, which an element may now give.
+        ...(t.treatments ?? [])
+          .filter((c) => c.uses && c.sites.every((s) => INLINE_TAGS.has(s.tag)))
+          .map((c) => [
+            code(c.classes.join(" ")),
+            `no type property: ${[...new Set(c.classes.flatMap((cls) => t.sets?.[cls] ?? []))].join(", ")}`,
+            "?",
+            code(c.classes.join(" ")),
+            c.uses,
+            sites(c.sites),
+          ]),
+      ],
     ),
     "",
     "## Legacy map",

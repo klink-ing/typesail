@@ -17,6 +17,8 @@ import {
   cssSources,
   findRule,
   matchBrace,
+  evalLength,
+  tagRules,
   TYPE,
   EXTRA,
   WATCH,
@@ -249,7 +251,8 @@ export async function loadTw3(entryArg, configArg) {
       return m.slice(1, 4).join(" ");
     return s.replace(/\s+/g, " ");
   };
-  function utilityFor(property, value) {
+  /** The theme color whose value is `value`, by name (`gray-500`). */
+  function colorKey(value) {
     if (!colors) {
       colors = new Map();
       const visit = (obj, prefix) => {
@@ -262,8 +265,12 @@ export async function loadTw3(entryArg, configArg) {
       };
       visit(theme.colors, "");
     }
+    return colors.get(rgb(value));
+  }
+  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
+  function utilityFor(property, value) {
     const prefix = UTILITY_PREFIX[property];
-    const key = prefix && colors.get(rgb(value));
+    const key = prefix && colorKey(value);
     if (key) return `${prefix}-${key}`;
     const arbitrary = value.trim().replace(/\s+/g, "_");
     return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
@@ -380,6 +387,17 @@ export async function loadTw3(entryArg, configArg) {
     },
     /** v3 has no `@utility`: the project's utilities are CSS in `@layer utilities`. */
     utilities: () => [],
+    colorKey,
+    /** The project's own CSS rules for inline tags (`code {…}`, `a:hover {…}`), as written. */
+    tagRules: () => tagRules(sources),
+    /** The config's screens, `md` and the rest, with their widths in rem: those that are one width. */
+    breakpoints() {
+      return Object.entries(theme.screens ?? {})
+        .filter(([, value]) => typeof value === "string")
+        .map(([name, value]) => ({ name, value, length: evalLength(value) }))
+        .filter((b) => b.length?.unit === "px")
+        .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / 16 }));
+    },
     // The files the config's `content` globs match, from the project's root (v3 reads them from the
     // directory it runs in), or from the config's when `relative` is set, with v3's own extractor.
     scanner(projectRoot) {

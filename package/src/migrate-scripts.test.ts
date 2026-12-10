@@ -52,6 +52,12 @@ const files: Record<string, string> = {
   font-size: 13px;
   line-height: 18px;
 }
+
+@layer base {
+  code {
+    @apply font-mono text-[0.9em];
+  }
+}
 `,
   "src/styles.ts": `export const captionClass = "text-[13px] leading-[1.35]";\n`,
   "src/App.tsx": `import { clsx } from "clsx";
@@ -69,15 +75,22 @@ export function App({ size, active }: { size: "sm" | "md"; active: boolean }) {
     <main>
       <p className="eyebrow">Eyebrow</p>
       <h1 className="text-2xl md:text-4xl font-bold">Title</h1>
-      <p className="text-sm">Body</p>
-      <p className="text-sm">Body</p>
+      <p className="text-sm">
+        Body with <strong className="font-semibold">bold</strong>, <a className="text-blue-600 underline" href="#">a link</a>{" "}
+        and <code>code</code>
+      </p>
+      <p className="text-sm">Body <em>again</em></p>
+      <h2 className="text-3xl md:text-5xl font-semibold uppercase">Section</h2>
+      <h2 className="text-3xl md:text-5xl font-semibold uppercase">Section</h2>
+      <span className="text-gray-500">Muted</span>
       <p className={clsx("text-sm", active && "font-semibold")}>Toggle</p>
       <span className={\`inline-flex \${badgeSizes[size]} uppercase\`}>Badge</span>
       <button className={button({ size })}>Go</button>
       <p className={captionClass}>Caption</p>
       <p className="legacy-caption">Old caption</p>
       <p className="meta-text text-gray-500">Meta</p>
-      <div className="prose prose-lg" />
+      <div className="prose prose-lg" dangerouslySetInnerHTML={{ __html: "" }} />
+      <section dangerouslySetInnerHTML={{ __html: "" }} />
       <Note textSize="text-[22px]" />
     </main>
   );
@@ -86,7 +99,7 @@ export function App({ size, active }: { size: "sm" | "md"; active: boolean }) {
   "index.html": `<!doctype html>
 <html>
   <body class="text-gray-900">
-    <footer class="text-xs md:text-sm">Footer</footer>
+    <footer class="text-xs md:text-sm">Footer <small>fine print</small></footer>
   </body>
 </html>
 `,
@@ -94,7 +107,14 @@ export function App({ size, active }: { size: "sm" | "md"; active: boolean }) {
 
 const plugin = `export default function ({ addComponents }) {
   addComponents({
-    ".prose": { fontSize: "1rem", lineHeight: "1.75", "& h2": { fontSize: "1.5em" } },
+    ".prose": {
+      fontSize: "1rem",
+      lineHeight: "1.75",
+      maxWidth: "65ch",
+      "& h2": { fontSize: "1.5em", fontWeight: "700" },
+      "& ul": { listStyleType: "disc", paddingInlineStart: "1.625em" },
+      "& a": { textDecoration: "underline" },
+    },
     ".prose-lg": { fontSize: "1.125rem", lineHeight: "1.7777778" },
   });
 }
@@ -377,6 +397,227 @@ test("the draft maps every combination, and drafts a legacy entry for each class
   assert.match(legacy, /Unused, so no entry \(dead CSS\): `unused-title`/);
 });
 
+/** The rows of the markdown table under `heading` (cells split, header and rule left out). */
+const rowsUnder = (heading: string) =>
+  draft
+    .split(`\n${heading}\n`)[1]!
+    .split(/\n## /)[0]!
+    .split("\n")
+    .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
+    .slice(1)
+    .map((l) => l.slice(2, -2).split(" | "));
+
+test("a responsive pair used at two sites is drafted as a fluid size over the breakpoint's range", () => {
+  const rows = rowsUnder("## Fluid sizes");
+  const pair = (text: string) => rows.find((r) => r[1] === text);
+  // The theme's md is 48rem. 30px is 1.875rem and 48px is 3rem.
+  assert.deepEqual(pair("30px → 48px at md (48rem)")?.slice(2), [
+    "2",
+    "`text-3xl md:text-5xl font-semibold uppercase` (2)",
+    "`fluid(1.875, 3)`",
+    // The only fluid size writes its range inline: a named range is for ranges several share.
+    "`{ from: 20, to: 48 }`",
+    "pending",
+  ]);
+  // A pair used once keeps its breakpoints.
+  assert.match(pair("12px → 14px at md (48rem)")![4]!, /^keep the breakpoints: used once$/);
+  assert.match(pair("24px → 36px at md (48rem)")![4]!, /^keep the breakpoints: used once$/);
+  assert.notInclude(draft.split("## Fluid sizes")[1]!.split(/\n## /)[0]!, "| Range | From |");
+});
+
+test("fluid sizes that share a range share a name: the most-used is default, others take their breakpoint's", async () => {
+  const { fluidSizes } = await import(path.join(scripts, "fluid.mjs"));
+  const combo = (key: string, uses: number, base: number, cond: string, px: number) => ({
+    key,
+    classes: key.split(" "),
+    uses,
+    resolved: { base: { "font-size": { px: base } }, [cond]: { "font-size": { px } } },
+  });
+  const breakpoints = [
+    { name: "md", rem: 48 },
+    { name: "lg", rem: 64 },
+    { name: "xl", rem: 80 },
+  ];
+  const { pairs, ranges } = fluidSizes(
+    [
+      combo("a", 2, 24, "md", 36),
+      combo("b", 3, 20, "md", 24),
+      combo("c", 2, 30, "lg", 48),
+      combo("d", 2, 16, "lg", 18),
+      combo("e", 2, 40, "xl", 64),
+      combo("f", 1, 12, "md", 14),
+    ],
+    breakpoints,
+  );
+  const byKey = (k: string) =>
+    pairs.find((p: { usedBy: { classes: string[] }[] }) => p.usedBy[0]!.classes[0] === k);
+  assert.deepEqual(
+    ["a", "b", "c", "d", "e", "f"].map((k) => byKey(k).range),
+    ["default", "default", "lg", "lg", "{ from: 20, to: 80 }", undefined],
+  );
+  assert.deepEqual(
+    ranges.map((r: { name: string; from: number; to: number }) => [r.name, r.from, r.to]),
+    [
+      ["default", 20, 48],
+      ["lg", 20, 64],
+    ],
+  );
+  assert.strictEqual(byKey("a").fluid, "fluid(1.5, 2.25)");
+});
+
+test("treatments other than size that recur are listed for mods, without inline tags, containers or <body>", () => {
+  const rows = rowsUnder("## Mods");
+  const row = (treatment: string) => rows.find((r) => r[1] === treatment);
+  // uppercase: the eyebrow's @apply, both badge options and the two h2s.
+  const caps = row("`uppercase`")!;
+  assert.strictEqual(caps[2], "5");
+  for (const u of [
+    "`text-3xl md:text-5xl font-semibold uppercase` 30px (2)",
+    "`eyebrow` 12px, 0.08em (1)",
+    "`uppercase text-[11px]` 11px (1)",
+    "`uppercase text-xs` 12px (1)",
+  ])
+    assert.include(caps[3]!.split("<br>"), u);
+  // A color: the eyebrow's own, meta-text's and a span's, whose size it inherits.
+  const muted = row("`text-gray-500`")!;
+  assert.strictEqual(muted[2], "3");
+  assert.sameMembers(muted[3]!.split("<br>"), [
+    "`eyebrow` 12px (1)",
+    "`meta-text text-gray-500` 12px (1)",
+    "`text-gray-500` inherited size (1)",
+  ]);
+  assert.deepEqual(caps.slice(4), ["?", "?", "?"]);
+  // The link's color and underline belong to the link element; <body>'s color is the page's.
+  for (const r of rows) assert.notMatch(r[1]!, /blue-600|underline|gray-900/);
+});
+
+test("each element whose tags the markup uses lists how the project styles those tags now", () => {
+  const rows = rowsUnder("## Elements");
+  const row = (name: string) => rows.find((r) => r[0] === `\`${name}\``)?.slice(1);
+  assert.deepEqual(row("strong"), ["`b`, `strong`", "1", "`font-semibold` (1)", "?"]);
+  // A tag with no class looks as the browser and Tailwind's preflight leave it.
+  assert.deepEqual(row("em"), ["`i`, `em`", "1", "no class (1): the browser's italic", "?"]);
+  assert.deepEqual(row("link"), ["`a`", "1", "`text-blue-600 underline` (1)", "?"]);
+  // The project's own rule for a tag, from its CSS source.
+  const code = row("code")!;
+  assert.deepEqual(code.slice(0, 2), ["`code`, `kbd`, `samp`", "1"]);
+  assert.match(
+    code[2]!,
+    /^src\/app\.css:\d+ `code \{ @apply font-mono text-\[0\.9em\]; \}`<br>no class \(1\): the rule above$/,
+  );
+  // Tags in HTML files count too.
+  assert.deepEqual(row("small"), ["`small`", "1", "no class (1): the browser's 80% size", "?"]);
+  // Elements whose tags the markup doesn't use have no row.
+  assert.isUndefined(row("mark"));
+});
+
+test("classes on inline tags that set no type property get a Mapping row, so they can map to the element", () => {
+  const mapping = rowsUnder("## Mapping");
+  const link = mapping.find((r) => r[0] === "`text-blue-600 underline`");
+  assert.deepEqual(link?.slice(1, 5), [
+    "no type property: color, text-decoration-line",
+    "?",
+    "`text-blue-600 underline`",
+    "1",
+  ]);
+  assert.match(link![5]!, /^src\/App\.tsx:\d+ `<a>` App$/);
+  // A treatment on other tags, such as the muted `<span>`, stays out: Mods lists it.
+  assert.isUndefined(mapping.find((r) => r[0] === "`text-gray-500`"));
+});
+
+/** The `### ` subsections of a `## ` section: [title, body]. */
+const subsectionsUnder = (heading: string) =>
+  draft
+    .split(`\n${heading}\n`)[1]!
+    .split(/\n## /)[0]!
+    .split(/\n(?=### )/)
+    .filter((s) => s.startsWith("### "))
+    .map((s) => [s.split("\n")[0]!.slice(4), s] as const);
+const partsOf = (body: string) =>
+  Object.fromEntries(
+    body
+      .split("\n")
+      .filter((l) => l.startsWith("| ") && !/^\| (Part|---) /.test(l))
+      .map((l) => l.slice(2, -2).split(" | "))
+      .map(([part, now, proposal]) => [part!.replace(/`/g, ""), [now, proposal]]),
+  );
+
+test("each area that renders rich text is a preset to draft, with its parts as they render now", () => {
+  const areas = subsectionsUnder("## Rich presets");
+  // A container class, on an element that renders HTML it's given.
+  const [title, body] = areas.find(([t]) => t.includes("prose prose-lg"))!;
+  assert.strictEqual(title, "P1: `prose prose-lg`");
+  assert.match(
+    body,
+    /\nSites: src\/App\.tsx:\d+ `<div>` App, renders HTML \(`dangerouslySetInnerHTML`\)\n/,
+  );
+  assert.match(body, /\nPreset: \?\n/);
+  const parts = partsOf(body);
+  // The container's own CSS beside its type, for the preset's `style`.
+  assert.deepEqual(parts["base"], ["18px / 1.7778; max-width: 65ch", "?"]);
+  // The plugin's h2 is 1.5em of the container's 18px.
+  assert.deepEqual(parts["h2"], ["27px / 1.7778, 700", "?"]);
+  assert.deepEqual(parts["ul"], ["list-style-type: disc; padding-inline-start: 1.625em", "?"]);
+  assert.deepEqual(parts["a"], ["text-decoration: underline", "?"]);
+  // An element that renders HTML with no container class: preflight styles what's inside it.
+  const [, plain] = areas.find(([t]) => t.includes("<section>"))!;
+  assert.match(
+    plain,
+    /\nSites: src\/App\.tsx:\d+ `<section>` App, renders HTML \(`dangerouslySetInnerHTML`\)\n/,
+  );
+  const plainParts = partsOf(plain);
+  assert.deepEqual(plainParts["base"]![0], "no type class: the text around it");
+  assert.match(
+    plainParts["h1–h6"]![0]!,
+    /^no rule: preflight gives them the base's size and weight$/,
+  );
+  // Its inline tags look as the browser and preflight leave them, until the elements are declared.
+  assert.strictEqual(
+    plainParts["inline tags"]![0],
+    "no rule: the browser's and preflight's, which the elements' values replace unless the preset sets them to `keep`",
+  );
+  assert.strictEqual(areas.length, 2);
+});
+
+test("a container's own size joins the merges, and the headings inside it don't", () => {
+  // prose-lg's 18px is a style like any other: one use, at the container's site.
+  const styles = draft.split("### Styles by size")[1]!.split("### Not read")[0]!;
+  assert.match(styles, /\| 18px \| 1\.7778 \| .* \| 1 \| `prose prose-lg` \|/);
+  assert.match(
+    draft.split("## Outliers")[1]!.split("## Mapping")[0]!,
+    /\| font-size: 18px \| 1 \| `prose prose-lg` \(1\) \|/,
+  );
+  // Its h2, 27px, has no uses to count: the content decides how many there are.
+  assert.notMatch(styles, /\| 27px \|/);
+});
+
+test("a color the page itself sets is marked as the page's", async () => {
+  const { treatments } = await import(path.join(scripts, "treatments.mjs"));
+  const site = (tag: string) => ({ file: "a.tsx", line: 1, tag });
+  const gray = { color: { css: "#111" } };
+  const list = treatments({
+    combinations: [],
+    treatments: [
+      { classes: ["text-gray-900"], uses: 1, sites: [site("body")], resolved: { base: gray } },
+      {
+        classes: ["text-gray-900"],
+        uses: 2,
+        sites: [site("p"), site("h2")],
+        resolved: { base: gray },
+      },
+    ],
+    sets: { "text-gray-900": ["color"] },
+  });
+  assert.deepEqual(
+    list.map((g: { treatment: string; uses: number; page?: string }) => [
+      g.treatment,
+      g.uses,
+      g.page,
+    ]),
+    [["text-gray-900", 2, "body"]],
+  );
+});
+
 /**
  * A project with a type system of its own: a scale in `@theme`, a `Text` component whose variants
  * use it, and drift around it. `--text-lg` overrides one of Tailwind's own names, which makes it no
@@ -653,6 +894,12 @@ describe("Tailwind v3", () => {
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  code {
+    @apply font-mono text-[0.9em];
+  }
+}
+
 @layer utilities {
   .meta-text {
     font-size: 12px;
@@ -832,6 +1079,39 @@ export default {
     );
     assert.match(head, /`typesail-init` needs Tailwind v4/);
     assert.notMatch(draft.split("## Roles")[0]!, /needs Tailwind v4/);
+  });
+
+  test("mods, elements, rich presets and fluid sizes come from v3 as from v4", () => {
+    const section = (heading: string) =>
+      draft3
+        .split(`\n${heading}\n`)[1]!
+        .split(/\n## /)[0]!
+        .split("\n")
+        .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
+        .slice(1)
+        .map((l) => l.slice(2, -2).split(" | "));
+    const mods = section("## Mods");
+    assert.strictEqual(mods.find((r) => r[1] === "`uppercase`")?.[2], "5");
+    assert.strictEqual(mods.find((r) => r[1] === "`text-gray-500`")?.[2], "3");
+    const elements = section("## Elements");
+    assert.deepEqual(elements.find((r) => r[0] === "`link`")?.slice(2, 4), [
+      "1",
+      "`text-blue-600 underline` (1)",
+    ]);
+    // The config's screens are v3's breakpoints: md is 768px, 48rem.
+    const fluid = section("## Fluid sizes");
+    assert.deepEqual(fluid.find((r) => r[1] === "30px → 48px at md (48rem)")?.slice(4, 6), [
+      "`fluid(1.875, 3)`",
+      "`{ from: 20, to: 48 }`",
+    ]);
+    // The project's own rule for `code`, from its CSS, and the prose plugin's h2 at 1.5em of 18px.
+    assert.match(
+      elements.find((r) => r[0] === "`code`")![3]!,
+      /^src\/app\.css:\d+ `code \{ @apply font-mono text-\[0\.9em\]; \}`/,
+    );
+    const presets = draft3.split("\n## Rich presets\n")[1]!.split(/\n## /)[0]!;
+    assert.include(presets, "### P1: `prose prose-lg`");
+    assert.match(presets, /\| `h2` \| 27px \/ 1\.7778 \| \? \|/);
   });
 
   test("resolve.mjs resolves a combination and a rich-text container through v3", () => {
