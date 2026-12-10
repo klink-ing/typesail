@@ -1,6 +1,6 @@
 ---
 name: typesail-migrate
-description: Propose a typesail (@klinking/typesail) type system for a Tailwind v4 project that has type of its own, writing only typography.proposal.md. It inventories every type class and utility combination through the project's own Tailwind, merges near-duplicate styles into roles, steps and weights, and maps each current class to its new style. Use when the user wants to move a project's existing type to typesail, consolidate its type into a system, or revise a typesail proposal.
+description: Propose a typesail (@klinking/typesail) type system for a Tailwind v3 or v4 project that has type of its own, writing only typography.proposal.md. It inventories every type class and utility combination through the project's own Tailwind, merges near-duplicate styles into roles, steps and weights, and maps each current class to its new style. Use when the user wants to move a project's existing type to typesail, consolidate its type into a system, or revise a typesail proposal.
 ---
 
 # typesail-migrate
@@ -43,7 +43,7 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 
 `typography.proposal.md`, in the project's root. `draft.mjs` writes every section but the roles, with `?` in each cell left to fill. In order:
 
-- **Status**: `draft` until the user approves the proposal, then `approved`. Below it, the Tailwind version and entry the values came from, and the thresholds: two values no further apart than these are near-duplicates.
+- **Status**: `draft` until the user approves the proposal, then `approved`. Below it, the Tailwind version, entry and (on v3) config the values came from, on v3 a line saying `typesail-init` needs Tailwind v4 first, and the thresholds: two values no further apart than these are near-duplicates.
 - **Roles**: a `Default:` line with the style for `html`, as a style reference such as `body-300` ([Top-level keys](https://github.com/klink-ing/typesail#top-level-keys) has `default`), then a `### <name>` section per role, with `Purpose:` and `Offers:` lines (the role's offered weights, or `none`) and a table of its steps: `| Step | Size | Leading | Tracking | Family | Other | Default face | Weights | Takes in |`.
   - Size is in px and rem: `12px / 0.75rem`.
   - Other is any other type property the step sets, such as `uppercase`.
@@ -59,13 +59,14 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 
 [Survey](#survey) the config and the Tailwind entry. With several Tailwind entries, take the one the app's main module or layout imports, or ask the user. Then:
 
-- **Tailwind version**: the `version` in the `tailwindcss/package.json` that the entry resolves (`node_modules/tailwindcss/package.json` beside it or above it). The scripts read Tailwind v4: on v3 or older, stop and tell the user.
+- **Tailwind version**: the `version` in the `tailwindcss/package.json` that the entry resolves (`node_modules/tailwindcss/package.json` beside it or above it). The scripts read Tailwind v3 and v4: on v2 or older, stop and tell the user.
+- **On v3**: the Tailwind entry is the CSS file with the `@tailwind` directives, or with `@import "tailwindcss/base"`. The **Tailwind config** is the `tailwind.config.*` the entry's `@config` names, or else the nearest one above the entry, usually in the project's root; the scripts read the theme and plugins from it. `typesail-init` needs Tailwind v4, so this skill plans the move now and the upgrade comes before `typesail-init`.
 - **Installed**: the scripts load the project's own Tailwind, so its dependencies must be installed. When they aren't (the version above has no `package.json` to read), ask the user to install them, and wait.
 - **Proposal**: whether `typography.proposal.md` exists. One that does holds earlier work: read it, and go to [step 6](#6-review-it-with-the-user) unless the user asks for a fresh inventory.
 - **Temp folder**: run `mktemp -d` and note the path it prints. It's `$T` below: write the path out in each command, since a shell variable doesn't outlast its command.
 - **Baseline**: `git status --porcelain` from the project's root, saved to `$T/baseline`, for step 7.
 
-Done when the project has neither a config nor a typesail dependency, the Tailwind entry is named, Tailwind is v4 and installed, and the baseline is saved.
+Done when the project has neither a config nor a typesail dependency, the Tailwind entry (and on v3 its config) is named, Tailwind is v3 or v4 and installed, and the baseline is saved.
 
 ## 2. Inventory the project's type and draft the proposal
 
@@ -78,12 +79,14 @@ node $T/tally.mjs $T/inventory.jsonl > $T/tally.json
 node $T/draft.mjs $T/tally.json > $T/proposal.md && cp $T/proposal.md <project root>/typography.proposal.md
 ```
 
-- `inventory.mjs` loads the project's Tailwind, lists the theme's type values and the classes the project defines (in CSS, with `@apply`, with `@utility` or through a plugin), and reads every file Tailwind scans for class sites: class attributes, `cn`/`clsx`-style calls, cva and tv variants, string constants, size maps and template literals, with their tags and components. Tailwind's own scanner then finds the type classes outside every site it read.
+- `inventory.mjs` loads the project's Tailwind, lists the theme's type values (v4's `@theme`, or the v3 config's `theme`) and the classes the project defines (in CSS, with `@apply`, with `@utility` or through a plugin), and reads every file Tailwind scans for class sites: class attributes, `cn`/`clsx`-style calls, cva and tv variants, string constants, size maps and template literals, with their tags and components. Tailwind's own scanner (on v3, its `content` globs and extractor) then finds the type classes outside every site it read.
 - `tally.mjs` groups the sites by combination and counts each one's uses. Each value comes from the project's Tailwind build: its theme, its arbitrary values and its variants.
 - `draft.mjs` pairs the near-duplicates, proposes the merges, finds the outliers (`--size`, `--leading` and `--tracking` change the thresholds from 1px, 0.1 and 0.01em) and writes the draft.
 - `resolve.mjs <entry>` resolves any combination you type, one per line on stdin, for the cases below.
 
-When a script fails, fix the cause (an entry that doesn't import `tailwindcss`, dependencies not installed) and run it again.
+On v3, when the Tailwind config is somewhere else, such as a path the PostCSS config passes to `tailwindcss`, add `--config <its path>` to each `inventory.mjs` and `resolve.mjs` command.
+
+When a script fails, fix the cause (a CSS file that isn't the Tailwind entry, dependencies not installed) and run it again.
 
 Done when every command exits 0 and the project's root has the draft.
 
@@ -108,7 +111,7 @@ Plan from the draft's **Styles by size**, taking each merge's proposal, and each
 - **Steps**: number each role's steps in hundreds, smallest first, as Styles describes. When two roles have a step at the same size, give both the same number if each role's order still allows it.
 - **Weights**: at each step, the weight most of its rendered uses have is the default face; on a tie, the one with more uses across the role's other steps. The role offers every other weight its steps' uses have ([Weights and faces](https://github.com/klink-ing/typesail#weights-and-faces) has the names). A use with no weight of its own takes the one it inherits, usually regular.
 - **Values**: a step's size, leading, tracking, family and other properties are the ones most of its rendered uses have, after the proposed merges. On a tie, take the default face's. A use whose value still differs keeps it, as it is after its own merges: note it in Takes in, and step 5 keeps the utility that sets it as a leftover, an arbitrary one such as `leading-[1.35]` where no theme utility does, so its look doesn't change. Where every use of one offered weight at a step shares a tracking or leading of its own, give it to that weight in the step's Weights instead ([Roles, sizes and weights](https://github.com/klink-ing/typesail#roles-sizes-and-weights) has `weights` under a size).
-- **Inherited values**: a use that sets no family has the page's: `var(--font-sans)` unless the project's CSS sets another on `html` or `body`. Inherited leading is the parent's, 1.5 on a page that only Tailwind's preflight styles.
+- **Inherited values**: a use that sets no family has the page's: `var(--font-sans)` unless the project's CSS sets another on `html` or `body`. On v3 that's the config's `fontFamily.sans`, which the upgrade to v4 makes `--font-sans`: write `var(--font-sans)`, since `typesail-init` reads the proposal on v4. Inherited leading is the parent's, 1.5 on a page that only Tailwind's preflight styles.
 - **Default**: the body step for text with no class of its own, at the page's size: 16px unless the project's CSS sets another on `html` or `body`. Plan that step if no use has it. When choosing its default face, count that text as one regular use; it doesn't count in the merges.
 
 Write the `## Roles` section in the format of [The proposal](#the-proposal).
@@ -162,6 +165,6 @@ Tell the user:
 - the counts: combinations mapped, roles and steps, merges accepted and kept apart;
 - the project's type classes the markup never uses, from the inventory: dead CSS;
 - the changes check above;
-- next step: `typesail-init`, which builds the config from the approved proposal.
+- next step: `typesail-init`, which builds the config from the approved proposal; on v3, upgrading the project to Tailwind v4 comes first.
 
 Done when the report is sent.

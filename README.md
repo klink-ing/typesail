@@ -674,7 +674,7 @@ Where the rules sit:
 
 typesail's [skills](https://github.com/klink-ing/typesail/tree/main/skills) let a coding agent set typesail up and keep it current, with this README as their reference. There's one for each job:
 
-- **`typesail-migrate`** proposes a typesail system for a Tailwind v4 project that already has type of its own. It reads the project's type through the project's own Tailwind and writes `typography.proposal.md`: roles, steps and weights that merge near-duplicate styles, the merges for you to decide, a table mapping every current class and combination to its new style, and a legacy map. It changes nothing else.
+- **`typesail-migrate`** proposes a typesail system for a Tailwind v3 or v4 project that already has type of its own. It reads the project's type through the project's own Tailwind and writes `typography.proposal.md`: roles, steps and weights that merge near-duplicate styles, the merges for you to decide, a table mapping every current class and combination to its new style, and a legacy map. It changes nothing else. On v3 it plans the move ahead of the upgrade, since `typesail-init` needs v4.
 - **`typesail-init`** sets typesail up in a Tailwind v4 project: it installs the package, writes the config with a `legacy` map drafted from the project's own type classes, and wires up the CSS import, the generate script, the CI check and the lint.
 - **`typesail-sync`** moves a project to a newer typesail and makes the changes the release notes call for.
 - **`typesail-audit`** reports how far a project is from typesail's rules, and changes nothing.

@@ -19,6 +19,9 @@ catalog:
   oxc-parser: 0.162.0
   tailwind-merge: ^3.7.3
   tailwindcss: ^4.3.5
+  # typesail-migrate's scripts also read Tailwind v3 projects; their tests run on this one. It's the
+  # root's, so the package's tailwindcss bin stays v4's CLI.
+  tailwindcss-v3: npm:tailwindcss@3.4.19
   typescript: ^7.0.2
   # Pinned as a pair: vite-plus expects this exact core.
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0

@@ -1,7 +1,7 @@
 // Tailwind v4: the project's own @tailwindcss/node, its design system for utilities and plugin
 // classes, and a build of the entry for plain-CSS classes. Reads the project, writes nothing.
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -13,6 +13,8 @@ import {
   esc,
   cascade,
   variantsOf,
+  cssSources,
+  findRule,
   TYPE,
   EXTRA,
   WATCH,
@@ -169,7 +171,6 @@ export async function loadTw4(entryArg) {
   return {
     version,
     entry,
-    findPackage: (name) => findPackage(name, base),
     async prepare() {},
     /** The properties a class sets: its own, and `descendant <property>` for the elements inside it. */
     typeProps(cls) {
@@ -293,9 +294,26 @@ export async function loadTw4(entryArg) {
     },
     /** `@utility` names in the project's CSS. */
     utilities: () => sources.flatMap((s) => s.utilities.map((u) => ({ ...u, file: s.file }))),
-    // What the project's Tailwind scans, as its Vite plugin builds it: auto-detection from the project
-    // root unless `source(none)` or `source(…)` says otherwise, plus every `@source` (negated ones too).
-    scanSources(projectRoot) {
+    // Tailwind's own scanner, from the project's install, over what the project's Tailwind scans, as its
+    // Vite plugin builds it: auto-detection from the project root unless `source(none)` or `source(…)`
+    // says otherwise, plus every `@source` (negated ones too). Its `files`, and its
+    // `getCandidatesWithPositions({ content, extension })` for the class candidates in a file.
+    scanner(projectRoot) {
+      const oxideDir =
+        findPackage("@tailwindcss/oxide", base) ??
+        ["@tailwindcss/vite", "@tailwindcss/postcss", "@tailwindcss/cli", "@tailwindcss/webpack"]
+          .map((v) => findPackage(v, base))
+          .filter(Boolean)
+          .map((d) => {
+            try {
+              return path.dirname(
+                createRequire(path.join(d, "package.json")).resolve("@tailwindcss/oxide"),
+              );
+            } catch {}
+          })
+          .find(Boolean);
+      if (!oxideDir) throw new Error("no @tailwindcss/oxide in the project's install");
+      const { Scanner } = createRequire(import.meta.url)(path.join(oxideDir, "index.js"));
       const r = compiler.root;
       const auto =
         r === "none"
@@ -303,65 +321,9 @@ export async function loadTw4(entryArg) {
           : r === null
             ? [{ base: projectRoot, pattern: "**/*", negated: false }]
             : [{ ...r, negated: false }];
-      return [...auto, ...compiler.sources];
+      const scanner = new Scanner({ sources: [...auto, ...compiler.sources] });
+      scanner.scan();
+      return scanner;
     },
-  };
-}
-
-/** The entry and the local CSS files it imports, each with its `@theme` variables, `@utility` names and `@plugin`s. */
-function cssSources(entry) {
-  const out = [];
-  const seen = new Set();
-  const visit = (file) => {
-    if (seen.has(file) || !existsSync(file)) return;
-    seen.add(file);
-    const text = readFileSync(file, "utf8");
-    const lineAt = (i) => text.slice(0, i).split("\n").length;
-    const theme = [];
-    for (const block of text.matchAll(/@theme\b[^{]*\{/g)) {
-      const start = block.index + block[0].length;
-      const end = matchBrace(text, start - 1);
-      const body = text.slice(start, end);
-      for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
-        theme.push({ name: m[1], value: m[2].trim(), line: lineAt(start + m.index) });
-      }
-    }
-    const utilities = [...text.matchAll(/@utility\s+([\w-]+(?:-\*)?)\s*\{/g)].map((m) => ({
-      name: m[1],
-      line: lineAt(m.index),
-    }));
-    const plugins = [...text.matchAll(/@plugin\s+["']([^"']+)["']/g)].map((m) => ({
-      name: m[1],
-      line: lineAt(m.index),
-    }));
-    out.push({ file, text, theme, utilities, plugins });
-    for (const m of text.matchAll(/@import\s+["'](\.{1,2}\/[^"']+)["']/g)) {
-      visit(path.resolve(path.dirname(file), m[1]));
-    }
-  };
-  visit(entry);
-  return out;
-}
-
-/** The index of the `}` that closes the `{` at `open`. */
-function matchBrace(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}" && --depth === 0) return i;
-  }
-  return text.length;
-}
-
-/** The first rule in a CSS source whose selector names `.cls`, and whether its block uses `@apply`. */
-function findRule(text, cls) {
-  const name = cls.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`\\.${name}(?![\\w-])[^;{}]*\\{`, "g");
-  const m = re.exec(text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")));
-  if (!m) return undefined;
-  const open = m.index + m[0].length - 1;
-  return {
-    line: text.slice(0, m.index).split("\n").length,
-    apply: /@apply\b/.test(text.slice(open, matchBrace(text, open))),
   };
 }
