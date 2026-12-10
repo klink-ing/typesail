@@ -11,6 +11,8 @@ export default defineConfig({
       cli: "./src/cli.ts",
       // The oxlint and ESLint plugin: `@klinking/typesail/lint`.
       lint: "./src/lint/index.ts",
+      // The Panda preset: `@klinking/typesail/panda`.
+      panda: "./src/panda.ts",
     },
     format: "esm",
     dts: true,
