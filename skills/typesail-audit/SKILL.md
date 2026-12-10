@@ -41,7 +41,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 
-A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-init` carries on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-init` stops and offers `typesail-sync`, `typesail-audit` and `typesail-add-role`.
+A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-migrate` and `typesail-init` carry on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-migrate` and `typesail-init` stop and offer `typesail-sync`, `typesail-audit` and `typesail-add-role`.
 
 <!-- /shared:survey -->
 

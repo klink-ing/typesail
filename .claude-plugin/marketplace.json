@@ -6,7 +6,7 @@
     {
       "name": "typesail",
       "source": "./",
-      "description": "Skills for typesail in a Tailwind CSS v4 project: typesail-init sets it up, typesail-sync upgrades it, typesail-audit checks the project's type against it, and typesail-add-role adds a role to its config"
+      "description": "Skills for typesail in a Tailwind CSS v4 project: typesail-migrate proposes a typesail system from the project's own type, typesail-init sets it up, typesail-sync upgrades it, typesail-audit checks the project's type against it, and typesail-add-role adds a role to its config"
     }
   ]
 }
