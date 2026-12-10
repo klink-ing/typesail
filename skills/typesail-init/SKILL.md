@@ -49,8 +49,9 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 
 `typesail-migrate` writes `typography.proposal.md`, and `typesail-init` builds the config from it. Each cell `typesail-init` reads has one format, so that the config is the system the user approved:
 
-- A **config value** is a code span holding what goes inside a node's braces, as `typography.config.ts` writes it ([Nodes](https://github.com/klink-ing/typesail#nodes)): `` `face: "semibold", style: { color: keep }` ``. `keep`, `base`, `scale()` and `fluid()` are typesail's helpers, written unquoted ([`keep`, `base` and `scale`](https://github.com/klink-ing/typesail#keep-base-and-scale)).
+- A **config value** is a code span holding what goes inside a node's braces, as `typography.config.ts` writes it ([Nodes](https://github.com/klink-ing/typesail#nodes)): `` `face: "semibold", style: { color: keep }` ``. `keep`, `base`, `scale()` and `fluid()` are typesail's helpers, written unquoted ([`keep`, `base` and `scale`](https://github.com/klink-ing/typesail#keep-base-and-scale)). A value that holds a backtick goes in a double-backtick span.
 - A **note** is `: ` and free text after a cell's value, for the user. `typesail-init` skips it.
+- Classes, style references and config values sit in code spans. The other values, such as a Size, a Leading, a Family or a weight name, are plain text.
 - A cell with no value is `—`, or `none:` and why where its format says so.
 
 The cells:
@@ -67,7 +68,7 @@ The cells:
   - **Weights**: config values for the step's `weights`, `` `bold: { letterSpacing: "-0.025em" }` ``, or `—`.
 - **Mods**: **Mod** is the mod's name in a code span, or `none:` and why. **Values** is the mod's config values. **Roles** has a line per role, `<br>` between them: `` `title` `` for a role that takes the mod's values, `` `title`: `letterSpacing: "0.1em"` `` for one with values of its own, and `` `label`: sets it itself `` for one whose steps have the treatment already. A `none:` row's Values and Roles are `—`.
 - **Elements**: **Values** is the element's config values, with a note when one helps, or `none:` and why for an element the config leaves out.
-- **Rich presets**: a line `Preset:` with the preset's name, `Preset: article`. Each **Proposal** cell has a line per entry, `<br>` between them: a code span with one of the preset's keys and its value as the config writes it, with a note when one helps. `` `base: "paragraph-300"` ``, `` `style: { color: "var(--color-gray-700)" }` ``, `` `headings: { h2: "title-300" }`: 30px → 32px ``, `` `blocks: { ul: { listStyle: "disc" } }` ``, `` `blockSpacing: "1.3333em"` ``, `` `elements: { link: { color: "currentColor" } }` `` and `` `plain: true` `` are entries. A part the preset leaves alone is `—` and a note. The preset is every entry in its section, merged.
+- **Rich presets**: a line `Preset:` with the preset's name, `Preset: article`. Each **Proposal** cell has a line per entry, `<br>` between them: a code span with one of the preset's keys and its value as the config writes it, with a note when one helps. `` `base: "paragraph-300"` ``, `` `style: { color: "var(--color-gray-700)" }` ``, `` `headings: { h2: "title-300" }`: 30px → 32px ``, `` `blocks: { ul: { listStyle: "disc" } }` ``, `` `blockSpacing: "1.3333em"` ``, `` `elements: { link: { color: "currentColor" } }` `` and `` `plain: true` `` are entries. A part the preset leaves alone is `—` and a note. The preset is every entry in its section, merged in the order they appear, which is the order its `blocks` take in the config.
 - **Fluid sizes**: each pair's **Decision** is `fluid` or `keep the breakpoints`. In each named range's row, **Range** is its name in a code span, **From** and **To** are numbers in rem, and **Unit** is `vw` or `cqi`.
 - **Merges**: each **Decision** is `merge` or `keep both`.
 - **Mapping**: **New style** is the classes in one code span, `` `type-body-200 type-mod-quiet` ``, or `none:` and why. A site that takes another class has a line of its own after it: `` `type-rich-comment` at src/components/Comment.tsx:3 ``.
@@ -99,7 +100,7 @@ Done when generate exits 0 and the check passes.
 
 Then pick the **start**, which step 2 builds from:
 
-- **The proposal**, when it's ready to build from: its status is `approved`, no decision is `pending`, and no placeholder is left (a `?` after a space or at the start of a line). A proposal that isn't ready holds a review in progress: stop, and offer `typesail-migrate` to finish it.
+- **The proposal**, when it's ready to build from: its status is `approved`, no Decision cell is `pending`, and no placeholder is left (a `?` after a space or at the start of a line). A proposal that isn't ready holds a review in progress: stop, and offer `typesail-migrate` to finish it.
 - **Without a proposal**, look for type of the project's own: **type classes**, the classes its CSS defines that set a [type property](https://github.com/klink-ing/typesail#styles), by plain CSS, `@apply`, `@utility` or a plugin such as the typography plugin's `prose`; and **raw type utilities**, the Tailwind utilities in its markup that set one, such as `text-sm`, `font-semibold`, `leading-6`, `tracking-wide`, `uppercase` or `italic`. A project with either has type the config should come from: offer `typesail-migrate`, which proposes a system from that type for the user to approve, and wait. With its approved proposal, the proposal is the start.
 - **The suggested roles**, for a project with neither, or whose user wants typesail without a proposal.
 
