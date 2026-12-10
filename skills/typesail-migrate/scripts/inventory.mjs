@@ -63,8 +63,20 @@ scanner.scan();
 const files = scanner.files.filter((f) => /\.(m?[jt]sx?|html|vue|svelte|astro|mdx?)$/.test(f));
 
 print({ type: "meta", tailwind: tw.version, entry: rel(tw.entry), files: files.length });
-for (const t of tw.themeTokens())
-  print({ type: "theme", ...t, ...(t.file ? { file: rel(t.file) } : {}) });
+for (const t of tw.themeTokens()) {
+  // A size the project names itself, such as `--text-heading-1`, is a step of its own scale: resolve
+  // the utility it makes, so the scale's values are known even where the markup doesn't use it alone.
+  const utility =
+    t.source === "project" && !t.stock && /^--text-(?!.*--)/.test(t.name)
+      ? `text-${t.name.slice("--text-".length)}`
+      : undefined;
+  print({
+    type: "theme",
+    ...t,
+    ...(t.file ? { file: rel(t.file) } : {}),
+    ...(utility ? { utility, resolved: tw.resolveCombo([utility]).resolved } : {}),
+  });
+}
 
 const out = [];
 const loose = []; // scanner candidates outside every class site

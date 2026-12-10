@@ -1,11 +1,13 @@
 ---
 name: typesail-migrate
-description: Propose a typesail (@klinking/typesail) type system for a Tailwind v4 project that has type of its own, writing only typography.proposal.md. It inventories every type class and utility combination through the project's own Tailwind, merges near-duplicate styles into roles, steps and weights, and maps each current class to its new style. Use when the user wants to move a project's existing type to typesail, consolidate its type into a system, or revise a typesail proposal.
+description: Propose a typesail (@klinking/typesail) type system for a Tailwind v4 project that has type of its own, writing only typography.proposal.md. It inventories every type class and utility combination through the project's own Tailwind, merges near-duplicate styles into roles, steps and weights (or maps a type scale or Text component the project already has across one to one, merging only the drift around it), and maps each current class to its new style. Use when the user wants to move a project's existing type to typesail, consolidate its type into a system, or revise a typesail proposal.
 ---
 
 # typesail-migrate
 
 typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill plans that config for a project that already sets its own type. It reads every place the project sets type, resolves each through the project's own Tailwind, and writes `typography.proposal.md`: roles, steps and weights that merge near-duplicate styles, a table mapping every current class and combination to its new style, and a legacy map. The user edits and approves the proposal, and `typesail-init` builds the config from it.
+
+A project may already have a type system: a scale in its theme, such as `--text-heading-1`, or a text component with variants. The proposal then keeps it: each of its styles becomes one role and step, under its own name where typesail allows, and only the drift around it merges.
 
 The proposal is the only file this skill writes in the project. The scripts run from a temporary folder, read the project, and write their output there.
 
@@ -44,15 +46,16 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 `typography.proposal.md`, in the project's root. `draft.mjs` writes every section but the roles, with `?` in each cell left to fill. In order:
 
 - **Status**: `draft` until the user approves the proposal, then `approved`. Below it, the Tailwind version and entry the values came from, and the thresholds: two values no further apart than these are near-duplicates.
+- **System**: only for a project with a type system of its own ([step 2](#2-inventory-the-projects-type-and-draft-the-proposal)). A table of its defined styles, each with where it's defined, its values and uses, and the role, step and style it becomes, with the reason where its name changes. Then **Drift**: each combination that sets type outside the system, or changes one of its values, with the merges and outliers that take it.
 - **Roles**: a `Default:` line with the style for `html`, as a style reference such as `body-300` ([Top-level keys](https://github.com/klink-ing/typesail#top-level-keys) has `default`), then a `### <name>` section per role, with `Purpose:` and `Offers:` lines (the role's offered weights, or `none`) and a table of its steps: `| Step | Size | Leading | Tracking | Family | Other | Default face | Weights | Takes in |`.
   - Size is in px and rem: `12px / 0.75rem`.
   - Other is any other type property the step sets, such as `uppercase`.
   - Weights lists the offered weights that have a tracking or leading of their own at this step: `bold: -0.025em`.
   - Takes in lists the inventory's styles the step replaces, with the merges that bring them (`13px / 1.35 (M1)`) and any value a use keeps as a leftover (`12px / 0.08em, keeps tracking-label`).
-- **Merges**: every pair of near-duplicate values, with both values, the difference, each side's uses and what uses the merged side. Keep is the more-used side, or on a tie the larger value. Proposal is `merge`, or `keep both` with where its values go instead: the draft merges each value into the most-used value near it (the larger on a tie) that isn't merged itself, so no two merges chain. Decision is `pending` until the user picks `merge` or `keep both`.
-- **Outliers**: values used once that no merge takes, each with the nearest kept value and the difference. Proposal is `map to type-…` with the style the use takes, or `keep as is:` with the step the value gets.
+- **Merges**: every pair of near-duplicate values, with both values, the difference, each side's uses and what uses the merged side. Keep is the more-used side, or on a tie the larger value. Proposal is `merge`, or `keep both` with where its values go instead: the draft merges each value into the most-used value near it (the larger on a tie) that isn't merged itself, so no two merges chain. Decision is `pending` until the user picks `merge` or `keep both`. With a system, each pair joins a value outside it to a defined style's value, and Keep is always the defined value.
+- **Outliers**: values used once that no merge takes, each with the nearest kept value and the difference. With a system, every value outside it that no merge takes, however often it's used, with the nearest defined value. Proposal is `map to type-…` with the style the use takes, or `keep as is:` with the step the value gets.
 - **Mapping**: every combination of type classes in the markup, with what it resolves to, its uses and its sites (file, line, tag and component). A use is one site in the source, however many times it renders, and every count in the proposal counts uses. New style is the style class it becomes, with variants as prefixes (`type-title-300 md:type-title-500`), or `none:` and why. Leftover is the classes that stay beside it, such as a color. Classes that set neither type nor text color nor decoration, such as padding or a background, aren't in the proposal.
-- **Legacy map**: an entry for each of the project's own type classes that the markup uses, with Entry and Why. Entry is the replacement's classes in backticks, or `message:` and the message.
+- **Legacy map**: an entry for each of the project's own type classes that the markup uses, a kept scale's utilities included, with Entry and Why. Entry is the replacement's classes in backticks, or `message:` and the message.
 - **Inventory**: the theme's type values, the project's type classes (used or not), the styles by size, and the sites the scripts couldn't read.
 
 ## 1. Survey
@@ -85,7 +88,25 @@ node $T/draft.mjs $T/tally.json > $T/proposal.md && cp $T/proposal.md <project r
 
 When a script fails, fix the cause (an entry that doesn't import `tailwindcss`, dependencies not installed) and run it again.
 
-Done when every command exits 0 and the project's root has the draft.
+Then look for a type system of the project's own:
+
+```sh
+node $T/system.mjs $T/tally.json
+```
+
+It lists the project's **scale**, the theme's sizes under names Tailwind's theme doesn't have, such as `--text-heading-1`, and its **text components**, each component variant whose options all set a size, such as a `Text` component's `variant`. Then it counts the markup's type uses that go through them, and lists the combinations that don't.
+
+The project has a system when it defines a scale or a text component and uses it consistently: most of the markup's type goes through it, and what doesn't is drift around it, such as a raw `text-sm` where the scale's caption was meant. The report counts each of a component's options once, at its one class site: count its callers too. A component whose size variant sizes a control, such as a button's, isn't a text component, and one that a few places use, beside raw utilities everywhere else, isn't a system.
+
+With a system, draft again with `--system`, naming `scale` and each text component to keep, and copy the result over the first draft:
+
+```sh
+node $T/draft.mjs $T/tally.json --system scale,Text > $T/proposal.md && cp $T/proposal.md <project root>/typography.proposal.md
+```
+
+Its System section names each defined style's role and step, and its merges take only the values near a defined style's. Without a system, keep the first draft.
+
+Done when every command exits 0, the project's root has the draft, and the draft has a System section if, and only if, the project has a system.
 
 ## 3. Read what the scripts couldn't
 
@@ -103,6 +124,7 @@ Done when no `?` is left under Not read, each option's Sites cell says `renders`
 
 Plan from the draft's **Styles by size**, taking each merge's proposal, and each outlier's once you set it, as the user's decision for now: the user makes the real ones in step 6. The draft's counts include the options that don't render: weigh the roles' values and faces without them, but keep the draft's merges and outliers, and in step 6 say where counting only rendered uses would change a Keep side, where a value goes or what's an outlier. Read [Roles, sizes and weights](https://github.com/klink-ing/typesail#roles-sizes-and-weights) and [Styles](https://github.com/klink-ing/typesail#styles) first.
 
+- **An existing system**: with a System section, plan one step for each of its defined styles, under the role, step and style its row names, and write each role's purpose from its sites. The step's size, leading and tracking are its defined style's: the drift's merges bring the drift to them. Keep each Reason, and change a name only when the user asks. A step beyond the system is only for an outlier kept as is, in the role its text belongs to. The Roles, Steps and Values bullets below don't rename, renumber or change a defined style's step.
 - **Outliers**: decide each first, and write its Proposal once the steps have names: `map to` the nearest style, choosing by where its text sits when two are equally near (with variants, where the text beside it has them), or `keep as is` when it's deliberate, such as a one-off display size. Give a kept value its step. An outlier used only by options that don't render maps to the nearest style, since no one sees it, and so does one a merge removes, such as a leading in px that matches once its size merges.
 - **Roles**: name each after where its text appears, which the tags and components in the Mapping's Sites show. Start from the [suggested names](https://github.com/klink-ing/typesail#suggested-names), with a name of the same kind where none fits, and keep only the roles the project has text for. Write each role's purpose from those sites.
 - **Steps**: number each role's steps in hundreds, smallest first, as Styles describes. When two roles have a step at the same size, give both the same number if each role's order still allows it.
@@ -129,12 +151,15 @@ Then fill in each Legacy map row from the Mapping rows of the class's uses. [Leg
 - A **replacement** when one set of classes matches the old class's look wherever it's used: its new style, plus any leftover the class applied, such as a color, type leftovers included.
 - A **message** when the right class depends on the text around it, so a person has to pick, or when no style class gives its look, as with a container's elements.
 
+A kept scale's utility, such as `text-heading-1`, is replaced by its defined style's class, `type-heading-1`: the classes beside it in the markup stay, and set what it didn't.
+
 Done when no placeholder `?` is left: no cell or line is `?`, starts with `? ` or ends with ` ?`.
 
 ## 6. Review it with the user
 
 The user decides every merge and outlier, and approves the proposal. Show them, in one message:
 
+- with a system, each defined style's role and step, each name that changed and its reason, and the drift;
 - the roles, each with its steps' sizes and what each takes in;
 - each merge: both values, the difference, each side's uses (the rendered ones where they differ from the draft's), what uses the merged side, and the proposal, with any tie it notes;
 - each outlier and its proposal;
@@ -146,7 +171,7 @@ Ask for a decision on each merge (`merge` or `keep both`) and outlier, and any o
 
 - Record each decision in its row. A value merges into one value at most: when the decisions merge one into two, ask which.
 - Where the user's decisions differ from the proposals, plan again from step 4 for the steps they touch, and update the Roles, Mapping and Legacy map rows that follow from them.
-- Apply the user's other changes. A new threshold means a new draft: run `draft.mjs` with it into `$T`, and carry each filled cell over to the new file.
+- Apply the user's other changes. A new threshold means a new draft: run `draft.mjs` with it into `$T`, with `--system` as before, and carry each filled cell over to the new file.
 
 Repeat until the user approves. Then set the status to `approved`.
 
@@ -159,7 +184,7 @@ Check that the skill changed nothing else: `git status --porcelain` now prints t
 Tell the user:
 
 - the proposal's path and status;
-- the counts: combinations mapped, roles and steps, merges accepted and kept apart;
+- the counts: combinations mapped, roles and steps (with a system, the defined styles kept), merges accepted and kept apart;
 - the project's type classes the markup never uses, from the inventory: dead CSS;
 - the changes check above;
 - next step: `typesail-init`, which builds the config from the approved proposal.
