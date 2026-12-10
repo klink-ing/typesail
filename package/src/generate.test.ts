@@ -1128,6 +1128,35 @@ test("typography.md lists a value a use renders differently through its fluid ra
   assert.include(md, "| bold (750) |");
 });
 
+test("typography.md lists the element and mod values each rich preset changes from its base style", () => {
+  const md = generateMarkdown(
+    cfg(
+      { body: body({ mods: { quiet: { color: "silver" } } }) },
+      {
+        elements: { link: { color: "blue" } },
+        mods: { quiet: { color: "gray" } },
+        snippets: { hushed: { mods: { quiet: { color: "black" } } } },
+        rich: {
+          chat: { base: "body-300", elements: { link: { color: "currentColor" } } },
+          note: { extends: ["hushed"] },
+          plainer: { base: "body-300" },
+        },
+      },
+    ),
+  );
+  const rich = md.slice(md.indexOf("## Rich text")).split("\n");
+  // The base style's own difference, quiet's silver, is listed under its use, not again here.
+  assert.deepEqual(
+    rich.filter((l) => l.startsWith("Elements and mods") || l.startsWith("- ")),
+    [
+      "Elements and mods in `type-rich-chat` that differ from its base style, `type-body-300`:",
+      "- `link` color `currentColor`, set by `rich.chat`",
+      "Elements and mods in `type-rich-note` that differ from its base style, `type-body-300`:",
+      "- `type-mod-quiet` color `black`, set by `snippets.hushed`",
+    ],
+  );
+});
+
 test("fluid ranges are checked where they're defined, even when no size uses them", () => {
   const ranged = (fluid: NonNullable<TypesailConfig["fluid"]>) => () =>
     resolveConfig(cfg({ body: body() }, { fluid }));

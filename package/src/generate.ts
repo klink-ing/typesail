@@ -304,35 +304,43 @@ const shownVia = (pv: PartValue) =>
       : ` (${shownFace(pv.via.face)})`;
 
 /**
- * Each use's element and mod values that differ from the global ones, as configured or in
- * the fluid range or face they render through, as list lines naming the node, snippet or
- * key that set them, in the order of the global values.
+ * The element and mod values of `targets` (a use's classes, or a preset) that differ from
+ * `against` (the global values, or the preset's base style), as configured or in the fluid
+ * range or face they render through. List lines naming the node, snippet or key that set
+ * them, in the order of the global values. `self` is the targets' node, for a value set
+ * back to the top level's rendering.
  */
-function differences(m: Model, useName: string): string[] {
+function differences(
+  m: Model,
+  targets: { className: string; parts: PartValue[] }[],
+  against: PartValue[],
+  self: string,
+): string[] {
   const { n } = m;
-  const styles = m.styles.filter((s) => s.use === useName);
-  const byStyle = styles.map((s) => new Map(s.parts.map((pv) => [entryOf(pv), pv])));
+  const ref = new Map(against.map((pv) => [entryOf(pv), pv]));
+  const byTarget = targets.map((t) => new Map(t.parts.map((pv) => [entryOf(pv), pv])));
   const out: string[] = [];
   for (const g of m.globals) {
-    const global = shownValue(n, g);
+    const r = ref.get(entryOf(g))!;
+    const [refValue, refVia] = [shownValue(n, r), shownVia(r)];
     const groups = new Map<string, { pv: PartValue; shown: string; classes: string[] }>();
-    styles.forEach((s, i) => {
-      const pv = byStyle[i]!.get(entryOf(g))!;
-      const value = shownValue(n, pv);
-      if (value === global && !pv.via) return;
-      const sources = [
-        ...new Set([...(value === global ? [] : [pv.from]), ...(pv.via ? [pv.via.from] : [])]),
-      ];
-      const shown = `\`${value}\`${shownVia(pv)}, set by ${sources.map((f) => `\`${f}\``).join(" and ")}`;
+    targets.forEach((t, i) => {
+      const pv = byTarget[i]!.get(entryOf(g))!;
+      const [value, via] = [shownValue(n, pv), shownVia(pv)];
+      if (value === refValue && via === refVia) return;
+      const sources = new Set<string>();
+      if (value !== refValue) sources.add(pv.from);
+      if (via !== refVia) sources.add(pv.via?.from ?? self);
+      const shown = `\`${value}\`${via}, set by ${[...sources].map((f) => `\`${f}\``).join(" and ")}`;
       const group = groups.get(shown) ?? { pv, shown, classes: [] };
-      group.classes.push(s.className);
+      group.classes.push(t.className);
       groups.set(shown, group);
     });
     const info = m.parts.get(g.part)!;
     const name = info.kind === "element" ? g.part : `${n.cls(n.mod)}-${g.part}`;
     for (const { pv, shown, classes } of groups.values()) {
       const which =
-        classes.length === styles.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
+        classes.length === targets.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
       out.push(`- \`${name}\` ${shownProp(pv)} ${shown}${which}`);
     }
   }
@@ -384,7 +392,12 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.faceName} (${s.face.weight}) | ${s.strong ? `${s.strongName} (${s.strong.weight})` : "browser"} |`,
       );
     }
-    const d = differences(m, useName);
+    const d = differences(
+      m,
+      m.styles.filter((x) => x.use === useName),
+      m.globals,
+      `uses.${useName}`,
+    );
     if (d.length) {
       lines.push("", "Elements and mods that differ from the global values:", "", ...d);
     }
@@ -412,6 +425,23 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
       );
     }
     lines.push("");
+    for (const p of m.presets) {
+      const base = m.styles.find((s) => s.className === n.cls(p.baseRef))!;
+      const d = differences(
+        m,
+        [{ className: p.className, parts: p.container.parts }],
+        base.parts,
+        `rich.${p.name}`,
+      );
+      if (d.length) {
+        lines.push(
+          `Elements and mods in \`${p.className}\` that differ from its base style, \`${base.className}\`:`,
+          "",
+          ...d,
+          "",
+        );
+      }
+    }
   }
   return lines.join("\n");
 }
