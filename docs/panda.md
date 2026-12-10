@@ -30,10 +30,11 @@ styles["type-body-300"];
 //   fontFamily: "var(--font-sans)", fontSize: "1rem", lineHeight: "1.5", letterSpacing: "Normal",
 //   fontWeight: "400", fontVariationSettings: "normal", fontStyle: "normal", textTransform: "none",
 //   textWrap: "revert-layer", …
+//   typeModStrong: "off", …
 // }
 
 styles["type-mod-strong"];
-// { fontFamily: "var(--type-strong-font-family, revert-layer)", fontWeight: "var(--type-strong-font-weight, revert-layer)", … }
+// { fontWeight: "var(--type-strong-font-weight, revert-layer)", …, typeModStrong: "on" }
 
 styles["type-rich-prose"];
 // { typeRich: "prose" }
@@ -43,7 +44,7 @@ Panda only generates CSS for style objects it can read where `css()` is called. 
 
 - **A style** is its eight type properties, plus `typeContext`. `typeContext` is one class (`type_body-300`) that carries the style's variables: its size (`--type-base`) and the values of every element and mod in that style.
 - A style also sets every other property that any style sets, with `revert-layer` where it has no value of its own. In the example config `type-title-300` sets `textWrap: "balance"`, so `type-body-300` sets `textWrap: "revert-layer"`. That way a style written after another one replaces all of it.
-- **A mod** is the properties it sets, each reading that mod's variable from the nearest style.
+- **A mod** is the properties it sets, each reading that mod's variable from the nearest style. A mod that another mod can hand a property back to (see [`keep`](#keep)) also has `typeMod<Name>: "on"`, one class (`type-mod-strong_on`) that records what it set. Every style sets those to `"off"`.
 - **A rich preset** is a value of the `typeRich` utility. Its class (`type-rich_prose`) does nothing by itself: the preset's rules are global CSS that select it.
 - **Elements**, the `html` default and the rich presets are global CSS in Panda's `base` layer, so every class above beats them.
 
@@ -85,24 +86,62 @@ Panda treats a shorthand and its longhands as different properties. `css({ px: "
 
 `keep` works as it does in the Tailwind target for elements: in a context that keeps a property, the tag gets Panda's preflight or the browser's own style for it.
 
-For a mod, the property is still one of the mod's keys, so the mod replaces whatever set that property earlier in the call. What it puts there is:
+A mod is one style object for every context, so a property it sets in any context is one of its keys in all of them. In the example config `em` keeps the weight everywhere except in labels, which make it bold. `type-mod-em` therefore has `fontWeight`, and like any later property it takes that key from whatever came before it in the call. Where the context keeps the property, the mod puts back the first of these that exists:
 
-- on an element that also has a style, that style's own value;
-- anywhere else, whatever the element would have had without typesail's class: an element rule, the inherited value.
+1. what an earlier mod in the call set;
+2. on an element that also has a style, the style's own value;
+3. whatever the element would have had without typesail's class: an element rule, the inherited value.
 
 ```ts
+// em keeps the weight in body text, so strong's stays in either order.
+css("type-mod-strong", "type-mod-em"); // bold italic
+css("type-mod-em", "type-mod-strong"); // bold italic
+
+// Labels give em a weight, so there it's an ordinary later property.
+css("type-label-100", "type-mod-em"); // bold, upright
+css("type-label-100", "type-mod-strong", "type-mod-em"); // em's weight
+
 // Labels keep caps' tracking (`mods: { caps: { letterSpacing: keep } }`).
 css("type-label-100", "type-mod-caps"); // uppercase, the label's own 0.05em tracking
+
+// A style replaces the mods before it, for a keeping mod after it too.
+css("type-mod-strong", "type-body-300", "type-mod-em"); // italic at body's weight
 ```
 
-One consequence needs care. In the example config, `em` lists `face` so that labels can make it bold, and keeps it everywhere else. `em` therefore holds the weight key in every context:
+A property that a mod keeps in every context isn't one of its keys at all. Without the label override, `type-mod-em` is only `{ fontStyle }`.
+
+### The `typeMod<Name>` class
+
+Panda's merge drops strong's `fontWeight` class when em's arrives, so strong's value has to reach em some other way. `type-mod-strong` has one more key, `typeModStrong: "on"`. Its class writes the values strong sets in this context to variables that don't inherit, and em's weight reads them before the style's own value:
+
+```css
+.type-mod-strong_on {
+  --type-x-strong-font-weight: var(--type-strong-font-weight);
+  /* …and strong's family and variation settings */
+}
+.fw_var\(--type-em-font-weight\,_var\(--type-x-strong-font-weight\,_var\(--type-base-font-weight\,_revert-layer\)\)\) {
+  font-weight: var(
+    --type-em-font-weight,
+    var(--type-x-strong-font-weight, var(--type-base-font-weight, revert-layer))
+  );
+}
+```
+
+Every style sets `typeModStrong: "off"`, which is how a style written after strong replaces it. Only a mod that sets a property in some context where another mod keeps it gets such a class. In the example config that's `strong`, `code`, `kbd` and `mark`, so a style carries four `off` classes.
+
+### Limits: plain properties, and two earlier mods
+
+**A plain property written before it.** Once the mod's key has replaced the property, no class is left that holds its value. Write the property after the mod:
 
 ```ts
-css("type-mod-em", "type-mod-strong"); // bold italic
-css("type-mod-strong", "type-mod-em"); // italic at the text's weight: em's kept weight replaced strong's
+css({ fontWeight: "700" }, "type-mod-em"); // italic at the text's weight: 700 is gone
+css("type-mod-em", { fontWeight: "700" }); // italic, 700
+
+css("type-label-100", { letterSpacing: "0.2em" }, "type-mod-caps"); // the label's 0.05em
+css("type-label-100", "type-mod-caps", { letterSpacing: "0.2em" }); // 0.2em
 ```
 
-A property that a mod keeps in every context isn't one of its keys at all. Without the label override, `type-mod-em` is only `{ fontStyle }`, and both orders give bold italic.
+**The order of two earlier mods.** When a mod keeps a property and two mods before it both set it, the one declared later in the config is read, whichever came later in the call.
 
 ## Differences from the Tailwind target
 
@@ -112,7 +151,7 @@ A property that a mod keeps in every context isn't one of its keys at all. Witho
 | Two mods setting one property               | The one declared later in the config wins                       | The later one in the call wins                                                     |
 | A utility and a mod                         | The utility always wins                                         | The later one in the call wins                                                     |
 | A utility and a style                       | tailwind-merge removes earlier font utilities; a later one wins | The same                                                                           |
-| `keep` on a mod                             | The mod leaves the property alone                               | The mod sets the style's own value, or reverts to the layers below                 |
+| `keep` on a mod                             | The mod leaves the property alone                               | The mod puts back an earlier mod's value or the style's own, not a plain property  |
 | `keep` on an element, and unlisted elements | The browser's own style                                         | Panda's preflight, where it has a rule (`b, strong { font-weight: bolder }`)       |
 | Theme reset                                 | `tailwind.reset`                                                | Not typesail's job: see klink-ing/bearbones#35. The `tailwind` options are ignored |
 | Variable prefix check                       | Tailwind's theme namespaces                                     | Panda's token namespaces (`--fonts-*`, `--font-sizes-*` …)                         |
@@ -123,5 +162,5 @@ A property that a mod keeps in every context isn't one of its keys at all. Witho
 - **`hash`.** With rich presets, class-name hashing fails the build, because the presets' rules have to name their classes. `hash: { cssVar: true, className: false }` is fine. Without rich presets, any `hash` setting is.
 - **`separator` and `prefix`.** The rich presets' selectors follow both: with `separator: "="` and `prefix: "pd"` the class is `pd-type-rich=prose`.
 - **Tokens.** Values in the config are CSS, not token names. Panda resolves a bare word that matches a token of the property's category, and preset-panda has a line-height token named `normal`. typesail writes keywords for font family, size, weight, line height and letter spacing with a capital (`Normal`), which CSS reads the same way and Panda doesn't match. Other properties in a style pass through Panda unchanged.
-- **Variables.** `--type-base` is the style's size, as in Tailwind. `--type-base-<property>` is the style's own value for a property some mod keeps. Both are registered as non-inheriting. Element and mod names can't start with `base-`.
+- **Variables.** `--type-base` is the style's size, as in Tailwind. `--type-base-<property>` is the style's own value for a property some mod keeps, and `--type-x-<mod>-<property>` is what a mod set for one. All three are registered as non-inheriting. Element and mod names can't start with `base-`.
 - **Theme variables.** The example config reads Tailwind's theme (`--font-sans`, `--color-yellow-200`). A Panda project points those values at its own variables.

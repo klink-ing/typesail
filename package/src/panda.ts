@@ -10,13 +10,16 @@
  *   sets (`revert-layer` where this one doesn't, so one style fully replaces another),
  *   and `typeContext`, one class that carries the style's element and mod variables.
  * - A mod (`type-mod-strong`) is the properties it sets, each reading its context
- *   variable. Where a context `keep`s a property, it falls back to the style's own value.
+ *   variable. Where a context `keep`s a property, it falls back to what an earlier mod
+ *   in the call set, then to the style's own value. For that, a mod another one can fall
+ *   back to also has `typeMod<Name>`, one class that records what it set.
  * - A rich preset (`type-rich-prose`) is a `typeRich` value: a class and nothing else.
  *
- * `typesailPreset(config)` is everything those objects rely on: the `typeContext` and
- * `typeRich` utilities, and global CSS in Panda's base layer for the `html` default, the
- * element rules and the rich presets. Rich selectors depend on Panda's `separator` and
- * `prefix`, so the preset's plugin writes them once Panda has resolved its config.
+ * `typesailPreset(config)` is everything those objects rely on: the `typeContext`,
+ * `typeMod<Name>` and `typeRich` utilities, and global CSS in Panda's base layer for the
+ * `html` default, the element rules and the rich presets. Rich selectors depend on
+ * Panda's `separator` and `prefix`, so the preset's plugin writes them once Panda has
+ * resolved its config.
  */
 import type { Config, PandaPlugin, Preset } from "@pandacss/dev";
 import type { TypesailConfig } from "./config";
@@ -25,6 +28,7 @@ import {
   TYPE_PROPS,
   TypesailError,
   type Model,
+  type PartVar,
   type Resolved,
   type ResolvedPreset,
   type ResolvedStyle,
@@ -85,22 +89,55 @@ const contexts = (m: Model): Resolved[] => [
 /** `body-300`, `title-400-bold`: a style without the type prefix. */
 const refOf = (m: Model, s: ResolvedStyle) => s.className.slice(m.n.type.length + 1);
 
+/** `typeModStrong`: the utility that records what a mod set, for a later mod that keeps it. */
+const appliedKey = (mod: string) =>
+  `typeMod${mod.replace(/(?:^|-)([a-z0-9])/g, (_, c: string) => c.toUpperCase())}`;
+
 /**
  * What the Panda output needs beyond the model: which properties a mod really sets, and
- * which of the styles' own values a keeping mod falls back to.
+ * which earlier mods and which of the styles' own values a keeping mod falls back to.
  */
 function plan(m: Model) {
   const all = contexts(m);
+  const keptIn = (mod: string, slug: string) => (c: Resolved) =>
+    c.context.get(`${mod}-${slug}`) === "initial";
   /**
    * Where a mod's variable is `keep` (`initial`): `never` set anywhere, kept in some
    * `style`, kept only in some rich `preset`, or `always` set.
    */
   const sets = (mod: string, slug: string) => {
-    const kept = (c: Resolved) => c.context.get(`${mod}-${slug}`) === "initial";
+    const kept = keptIn(mod, slug);
     if (all.every(kept)) return "never";
     if (m.styles.some(kept)) return "style";
     return all.some(kept) ? "preset" : "always";
   };
+  // A mod that keeps a property in some context holds its key all the same, so Panda's
+  // merge drops whatever an earlier mod in the call set there. Each mod it could drop
+  // that way also writes its value to `--type-x-<mod>-<slug>`, under a key of its own,
+  // and the keeping mod reads those before the style's own value. `earlier` is that list
+  // for one variable, the mod declared last first, since the merged classes don't say
+  // which of two earlier mods came later; `applied` is what each mod writes.
+  const earlier = new Map<string, string[]>();
+  const applied = new Map<string, PartVar[]>();
+  for (const mod of m.mods) {
+    for (const pv of m.parts.get(mod)!.vars) {
+      const kept = keptIn(mod, pv.slug);
+      if (all.every(kept) || !all.some(kept)) continue;
+      const chain: string[] = [];
+      for (const other of m.mods.toReversed()) {
+        const ov = m.parts.get(other)!.vars.find((x) => x.sel === pv.sel && x.prop === pv.prop);
+        if (other === mod || !ov) continue;
+        // Only a mod that sets the property somewhere this one keeps it.
+        const otherKept = keptIn(other, ov.slug);
+        if (!all.some((c) => kept(c) && !otherKept(c))) continue;
+        chain.push(m.n.v(`x-${other}-${ov.slug}`));
+        const list = applied.get(other) ?? [];
+        if (!list.includes(ov)) list.push(ov);
+        applied.set(other, list);
+      }
+      earlier.set(`${mod}-${pv.slug}`, chain);
+    }
+  }
   // The style's own values a mod can fall back to, as `--type-base-<prop>`. The size
   // already has one: `--type-base`.
   const own = new Set<string>();
@@ -121,7 +158,7 @@ function plan(m: Model) {
       extras.set(`${d.sel} ${d.prop}`, { sel: d.sel, prop: d.prop });
     }
   }
-  return { sets, own, ownVar, extras: [...extras.values()] };
+  return { sets, own, ownVar, earlier, applied, extras: [...extras.values()] };
 }
 
 type Plan = ReturnType<typeof plan>;
@@ -152,6 +189,24 @@ function styleObject(m: Model, pl: Plan, s: ResolvedStyle): TypesailStyle {
     const [k, v] = entry(prop, value(sel, prop) ?? "revert-layer");
     target[k] = v;
   }
+  // A style replaces the mods before it, so a keeping mod after it doesn't read them.
+  for (const mod of pl.applied.keys()) out[appliedKey(mod)] = "off";
+  return out;
+}
+
+/**
+ * What a mod's `typeMod…` class writes: with `on`, the values the mod sets in this
+ * context; with `off`, nothing, which only matters under a condition that an `on` class
+ * outside it doesn't have.
+ */
+function appliedStyle(m: Model, pl: Plan, mod: string, value: string): TypesailStyle {
+  const out: TypesailStyle = {};
+  for (const pv of pl.applied.get(mod)!) {
+    // Under the mod's own nesting, so a pseudo-element can read it too.
+    const target = pv.sel ? ((out[`&${pv.sel}`] ??= {}) as TypesailStyle) : out;
+    target[m.n.v(`x-${mod}-${pv.slug}`)] =
+      value === "on" ? `var(${m.n.v(`${mod}-${pv.slug}`)})` : "initial";
+  }
   return out;
 }
 
@@ -164,14 +219,20 @@ function modObject(m: Model, pl: Plan, mod: string): TypesailStyle {
     if (sets === "never") continue;
     const name = m.n.v(`${mod}-${pv.slug}`);
     // Where a context keeps the property, the mod still holds its key, and falls back:
-    // to the style's own value on an element with a style, to the layers below elsewhere.
-    const fallback =
+    // to an earlier mod in the call that set it, then to the style's own value on an
+    // element with a style, then to the layers below.
+    const own =
       sets === "style" && pl.own.has(pv.prop) && !pv.sel
         ? `var(${pl.ownVar(pv.prop)}, revert-layer)`
         : "revert-layer";
+    const fallback = (pl.earlier.get(`${mod}-${pv.slug}`) ?? []).reduceRight(
+      (rest, v) => `var(${v}, ${rest})`,
+      own,
+    );
     const target = pv.sel ? ((out[`&${pv.sel}`] ??= {}) as TypesailStyle) : out;
     target[camel(pv.prop)] = sets === "always" ? `var(${name})` : `var(${name}, ${fallback})`;
   }
+  if (pl.applied.has(mod)) out[appliedKey(mod)] = "on";
   return out;
 }
 
@@ -276,12 +337,14 @@ export function typesailPreset(config: TypesailConfig): Preset {
   };
   return {
     name: "@klinking/typesail",
-    // The style's own values belong to the element that has the style, not its children.
+    // The style's own values and what a mod set belong to the element that has the
+    // class, not its children.
     globalVars: Object.fromEntries(
-      [m.n.v("base"), ...[...pl.own].map(pl.ownVar)].map((v) => [
-        v,
-        { syntax: "*", inherits: false },
-      ]),
+      [
+        m.n.v("base"),
+        ...[...pl.own].map(pl.ownVar),
+        ...[...pl.applied].flatMap(([mod, vars]) => vars.map((pv) => m.n.v(`x-${mod}-${pv.slug}`))),
+      ].map((v) => [v, { syntax: "*", inherits: false }]),
     ),
     globalCss: globalCss(m),
     utilities: {
@@ -300,6 +363,16 @@ export function typesailPreset(config: TypesailConfig): Preset {
           // The class alone is the hook for the preset's global CSS.
           transform: () => ({}),
         },
+        ...Object.fromEntries(
+          [...pl.applied.keys()].map((mod) => [
+            appliedKey(mod),
+            {
+              className: `${m.n.cls(m.n.mod)}-${mod}`,
+              values: ["on", "off"],
+              transform: (value: string) => appliedStyle(m, pl, mod, value),
+            },
+          ]),
+        ),
       },
     },
     plugins: [plugin],

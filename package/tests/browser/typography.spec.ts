@@ -41,6 +41,8 @@ function tailwindCss(name: string, cfg: TypesailConfig, html: string): string {
 /** Tailwind classes the tests use, as Panda style objects. */
 const TAILWIND_UTILITIES: Record<string, object> = {
   "tracking-widest": { letterSpacing: "0.1em" },
+  "tracking-[0.2em]": { letterSpacing: "0.2em" },
+  "font-[700]": { fontWeight: "700" },
 };
 
 /**
@@ -146,6 +148,13 @@ for (const target of TARGETS) {
 <div class="type-title-300 type-mod-strong"><span id="inherit">inherits</span></div>
 <span id="me" class="type-mod-em">it</span>
 <span id="se" class="type-mod-strong type-mod-em">both</span><span id="es" class="type-mod-em type-mod-strong">both</span>
+<p id="bse" class="type-body-300 type-mod-strong type-mod-em">x</p><p id="sbe" class="type-mod-strong type-body-300 type-mod-em">x</p>
+<p id="le" class="type-label-100 type-mod-em">x</p>
+<p class="type-label-100"><span id="lse" class="type-mod-strong type-mod-em">x</span></p>
+<span class="type-mod-strong"><span id="deep" class="type-mod-em">x</span><span class="type-body-300"><span id="deepb" class="type-mod-em">x</span></span></span>
+<span id="ce" class="type-mod-code type-mod-em">x</span>
+<span id="rw1" class="font-[700] type-mod-em">x</span><span id="rw2" class="type-mod-em font-[700]">x</span>
+<p id="lr1" class="type-label-100 tracking-[0.2em] type-mod-caps">x</p><p id="lr2" class="type-label-100 type-mod-caps tracking-[0.2em]">x</p>
 <div class="type-title-400-bold" id="t4b">t</div>
 <pre><code id="pre">block</code></pre>
 <p class="type-body-100"><small id="sm">floor</small> <code id="c100">x</code></p>
@@ -179,11 +188,26 @@ for (const target of TARGETS) {
         noleak: { fontWeight: "400" },
         inherit: { fontWeight: "900" },
         me: { fontStyle: "italic" },
-        // em leaves weight alone, so strong + em is bold italic.
+        // em keeps the weight here, so strong + em is bold italic in either order.
         es: { fontWeight: "500", fontStyle: "italic" },
-        // The other way round, Panda's em comes last and owns the weight, which it keeps
-        // here: the surrounding text's, not strong's.
-        se: { fontWeight: target === "panda" ? "400" : "500", fontStyle: "italic" },
+        se: { fontWeight: "500", fontStyle: "italic" },
+        bse: { fontWeight: "500", fontStyle: "italic" },
+        // In Panda a style after a mod replaces it, for a keeping mod after the style too.
+        sbe: { fontWeight: target === "panda" ? "400" : "500", fontStyle: "italic" },
+        // Labels give em a weight, so there it sets one: after a style, after strong.
+        le: { fontWeight: "700", fontStyle: "normal" },
+        lse: { fontWeight: "700", fontStyle: "normal" },
+        // What a mod set stays on its element: a child's em reads its own context.
+        deep: { fontWeight: "500", fontStyle: "italic" },
+        deepb: { fontWeight: "400", fontStyle: "italic" },
+        // em keeps the family too: code stays monospaced.
+        ce: { fontFamily: "monospace", fontStyle: "italic" },
+        // A plain property isn't a mod: in Panda a mod written after it takes the key,
+        // even where the mod keeps the property, and the property is gone.
+        rw1: { fontWeight: target === "panda" ? "400" : "700", fontStyle: "italic" },
+        rw2: { fontWeight: "700", fontStyle: "italic" },
+        lr1: { letterSpacing: target === "panda" ? 0.6 : 2.4 },
+        lr2: { letterSpacing: 2.4 },
         // Fluid size at a 1280px viewport, and per-weight tracking.
         t4b: { fontWeight: "700", fontSize: 48, letterSpacing: -1.44 },
         // Code blocks aren't inline code.
@@ -252,6 +276,7 @@ for (const target of TARGETS) {
       mods: {
         caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
         wide: { letterSpacing: "0.2em", backgroundColor: "rgb(7, 8, 9)" },
+        tight: { letterSpacing: "-0.02em" },
       },
       rich: {
         chat: { base: "body-300", headings: false, elements: { link: { color: "currentColor" } } },
@@ -298,6 +323,10 @@ for (const target of TARGETS) {
 <p class="type-body-300"><span id="ov1" class="type-mod-caps type-mod-wide">x</span><span id="ov2" class="type-mod-wide type-mod-caps">x</span></p>
 <span class="type-mod-caps"><span id="reset" class="type-body-300">x</span><b id="capb">x</b></span>
 <p id="kp" class="type-bare-300 type-mod-caps">x</p>
+<p id="kw1" class="type-bare-300 type-mod-wide type-mod-caps">x</p><p id="kw2" class="type-bare-300 type-mod-caps type-mod-wide">x</p>
+<p id="kw3" class="type-mod-wide type-bare-300 type-mod-caps">x</p>
+<p class="type-bare-300"><span id="kw4" class="type-mod-wide type-mod-caps">x</span></p>
+<p id="kw5" class="type-bare-300 type-mod-wide type-mod-tight type-mod-caps">x</p><p id="kw6" class="type-bare-300 type-mod-tight type-mod-wide type-mod-caps">x</p>
 <div class="type-plain-300"><code id="pc">x</code><span class="type-body-300"><code id="leak">x</code></span></div>
 <div class="type-bare-300"><code id="kc">x</code></div>
 <p class="type-body-300"><a id="a1" href="#">x</a><span id="ml" class="type-mod-link">x</span><code id="cc" class="type-mod-caps">x</code></p>
@@ -329,6 +358,15 @@ for (const target of TARGETS) {
         capb: { textTransform: "uppercase" },
         // keep: the style's own tracking stays.
         kp: { letterSpacing: 1, textTransform: "uppercase" },
+        // …and so does what an earlier mod set, whichever of the two comes first.
+        kw1: { letterSpacing: 3.6, textTransform: "uppercase" },
+        kw2: { letterSpacing: 3.6, textTransform: "uppercase" },
+        // In Panda a style after a mod replaces it: caps keeps the style's tracking.
+        kw3: { letterSpacing: target === "panda" ? 1 : 3.6, textTransform: "uppercase" },
+        kw4: { letterSpacing: 3.6, textTransform: "uppercase" },
+        // Two mods before the keeping one: the mod declared later, on both targets.
+        kw5: { letterSpacing: -0.36 },
+        kw6: { letterSpacing: -0.36 },
         // Per-context element values, written on every style so they don't leak.
         pc: { backgroundColor: "rgb(4, 5, 6)" },
         leak: { backgroundColor: "rgb(1, 2, 3)" },

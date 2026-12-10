@@ -46,6 +46,11 @@ test("a style is its type properties, every other property some style sets, and 
     textWrap: "balance",
     "&::selection": { backgroundColor: "revert-layer" },
     fontVariantNumeric: "revert-layer",
+    // The mods a later keeping mod would read: a style replaces them.
+    typeModKbd: "off",
+    typeModCode: "off",
+    typeModStrong: "off",
+    typeModMark: "off",
   });
   const keys = (name: string) => JSON.stringify(Object.keys(styles[name]!));
   for (const name of ["type-body-100", "type-paragraph-300", "type-code-300", "type-stat-400"]) {
@@ -61,19 +66,60 @@ test("a mod is the properties it sets, each reading its context variable", () =>
   });
   // The mail preset is `plain`, which keeps strong there: outside a style, the layers below.
   assert.deepEqual(styles["type-mod-strong"], {
-    fontFamily: "var(--type-strong-font-family, revert-layer)",
+    // code and kbd set a family in mail, so strong hands it back to them there.
+    fontFamily:
+      "var(--type-strong-font-family, var(--type-x-kbd-font-family, var(--type-x-code-font-family, revert-layer)))",
     fontWeight: "var(--type-strong-font-weight, revert-layer)",
     fontVariationSettings: "var(--type-strong-font-variation-settings, revert-layer)",
+    // em keeps the face in most styles, and reads strong's from this class.
+    typeModStrong: "on",
   });
   // Labels keep caps' tracking: on an element with a style, that's the style's own.
   assert.deepEqual(styles["type-mod-caps"], {
     textTransform: "var(--type-caps-text-transform)",
     letterSpacing: "var(--type-caps-letter-spacing, var(--type-base-letter-spacing, revert-layer))",
   });
-  // The code use keeps the chip. No style sets a background, so there's no own value.
+  // The code use keeps the chip. No style sets a background, so there's no own value:
+  // after mark's, the layers below.
   assert.equal(
     styles["type-mod-code"]!["backgroundColor"],
-    "var(--type-code-background-color, revert-layer)",
+    "var(--type-code-background-color, var(--type-x-mark-background-color, revert-layer))",
+  );
+});
+
+test("a keeping mod reads an earlier mod's value, then the style's own", () => {
+  // em keeps the face outside labels: strong's if strong is on the element, else the style's.
+  assert.deepEqual(styles["type-mod-em"], {
+    fontStyle: "var(--type-em-font-style, revert-layer)",
+    fontFamily:
+      "var(--type-em-font-family, var(--type-x-kbd-font-family, var(--type-x-code-font-family, var(--type-x-strong-font-family, var(--type-base-font-family, revert-layer)))))",
+    fontWeight:
+      "var(--type-em-font-weight, var(--type-x-strong-font-weight, var(--type-base-font-weight, revert-layer)))",
+    fontVariationSettings:
+      "var(--type-em-font-variation-settings, var(--type-x-strong-font-variation-settings, var(--type-base-font-variation-settings, revert-layer)))",
+  });
+  // Nothing keeps a property where em sets it, so em has no class to be read from.
+  assert.notProperty(styles["type-mod-em"], "typeModEm");
+  // Only mods some other mod reads take the class: nothing keeps a size.
+  assert.notProperty(styles["type-mod-small"], "typeModSmall");
+  assert.equal(styles["type-mod-mark"]!["typeModMark"], "on");
+
+  // Where several earlier mods set the property, the one declared last is read first.
+  const three = typesailStyles({
+    ...small,
+    mods: {
+      caps: { textTransform: "uppercase", letterSpacing: "0.05em" },
+      wide: { letterSpacing: "0.2em" },
+      tight: { letterSpacing: "-0.02em" },
+    },
+    uses: {
+      body: { ...small.uses["body"]!, mods: { caps: { letterSpacing: keep } } },
+      title: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "2rem" } } },
+    },
+  });
+  assert.equal(
+    three["type-mod-caps"]!["letterSpacing"],
+    "var(--type-caps-letter-spacing, var(--type-x-tight-letter-spacing, var(--type-x-wide-letter-spacing, var(--type-base-letter-spacing, revert-layer))))",
   );
 });
 
@@ -118,8 +164,27 @@ test("the preset carries the context of each style, and registers the style's ow
     "--type-base-font-weight",
     "--type-base-font-variation-settings",
     "--type-base-letter-spacing",
+    "--type-x-kbd-font-family",
+    "--type-x-kbd-padding",
+    "--type-x-kbd-border-radius",
+    "--type-x-code-font-family",
+    "--type-x-strong-font-family",
+    "--type-x-strong-font-weight",
+    "--type-x-strong-font-variation-settings",
+    "--type-x-mark-background-color",
   ]);
   assert.deepEqual(preset.globalVars["--type-base"], { syntax: "*", inherits: false });
+  // One utility per mod that a keeping mod reads: what it sets in this context, or nothing.
+  const strong = preset.utilities.extend.typeModStrong;
+  assert.equal(strong.className, "type-mod-strong");
+  assert.deepEqual(strong.values, ["on", "off"]);
+  assert.deepEqual(strong.transform("on"), {
+    "--type-x-strong-font-family": "var(--type-strong-font-family)",
+    "--type-x-strong-font-weight": "var(--type-strong-font-weight)",
+    "--type-x-strong-font-variation-settings": "var(--type-strong-font-variation-settings)",
+  });
+  assert.equal(strong.transform("off")["--type-x-strong-font-weight"], "initial");
+  assert.notProperty(preset.utilities.extend, "typeModEm");
   assert.deepEqual(preset.utilities.extend.typeRich.values, [
     "default",
     "prose",
@@ -182,9 +247,9 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
   });
   assert.deepEqual(classes, {
     style:
-      "type_body-300 ff_var(--font-sans) fs_1rem lh_1.5 ls_Normal fw_400 fv-s_normal font-style_normal tt_none --measure_revert-layer tw_revert-layer [&::selection]:bg-c_revert-layer fv-num_revert-layer",
+      "type_body-300 ff_var(--font-sans) fs_1rem lh_1.5 ls_Normal fw_400 fv-s_normal font-style_normal tt_none --measure_revert-layer tw_revert-layer [&::selection]:bg-c_revert-layer fv-num_revert-layer type-mod-kbd_off type-mod-code_off type-mod-strong_off type-mod-mark_off",
     strong:
-      "ff_var(--type-strong-font-family,_revert-layer) fw_var(--type-strong-font-weight,_revert-layer) fv-s_var(--type-strong-font-variation-settings,_revert-layer)",
+      "ff_var(--type-strong-font-family,_var(--type-x-kbd-font-family,_var(--type-x-code-font-family,_revert-layer))) fw_var(--type-strong-font-weight,_revert-layer) fv-s_var(--type-strong-font-variation-settings,_revert-layer) type-mod-strong_on",
     mdCaps:
       "md:tt_var(--type-caps-text-transform) md:ls_var(--type-caps-letter-spacing,_var(--type-base-letter-spacing,_revert-layer))",
     quiet: "c_var(--type-quiet-color) [&:hover]:c_var(--type-quiet-hover-color)",
@@ -212,6 +277,7 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
   );
   assert.include(base, "@property --type-base {");
   assert.include(base, "@property --type-base-letter-spacing {");
+  assert.include(block(base, "@property --type-x-strong-font-weight"), "inherits: false;");
 
   // Styles and mods are ordinary atomic classes: no sub-layer, no text style.
   assert.notInclude(css, "@layer typesail");
@@ -228,6 +294,12 @@ test("a Panda build of the example config", { timeout: 60_000 }, async () => {
     utilities,
     ".fw_var\\(--type-strong-font-weight\\,_revert-layer\\) {\n    font-weight: var(--type-strong-font-weight, revert-layer);",
   );
+  // What strong sets, for a keeping mod written after it; a style clears it.
+  assert.include(
+    block(utilities, ".type-mod-strong_on"),
+    "--type-x-strong-font-weight: var(--type-strong-font-weight);",
+  );
+  assert.include(block(utilities, ".type-mod-strong_off"), "--type-x-strong-font-weight: initial;");
   // The rich utility only names the class.
   assert.notInclude(utilities, "type-rich_");
 });
@@ -244,6 +316,8 @@ test(
     const strongWeight = "fw_var(--type-strong-font-weight,_revert-layer)";
     const capsTracking =
       "ls_var(--type-caps-letter-spacing,_var(--type-base-letter-spacing,_revert-layer))";
+    const emWeight =
+      "fw_var(--type-em-font-weight,_var(--type-x-strong-font-weight,_var(--type-base-font-weight,_revert-layer)))";
 
     // A mod after a style replaces the properties it sets and leaves the rest.
     let out = css(s("type-body-300"), s("type-mod-strong"));
@@ -254,16 +328,26 @@ test(
     // Mods sit side by side.
     assert.equal(
       css(s("type-mod-strong"), s("type-mod-small")),
-      `ff_var(--type-strong-font-family,_revert-layer) ${strongWeight} fv-s_var(--type-strong-font-variation-settings,_revert-layer) fs_var(--type-small-font-size)`,
+      `ff_var(--type-strong-font-family,_var(--type-x-kbd-font-family,_var(--type-x-code-font-family,_revert-layer))) ${strongWeight} fv-s_var(--type-strong-font-variation-settings,_revert-layer) type-mod-strong_on fs_var(--type-small-font-size)`,
     );
-    // Where two mods set the same property, the later one wins.
+    // Where two mods set the same property, the later one takes the key. em keeps the
+    // weight outside labels, and reads strong's from strong's own class, which stays.
+    const emStyle = "font-style_var(--type-em-font-style,_revert-layer)";
     out = css(s("type-mod-strong"), s("type-mod-em"));
-    assert.ok(!has(out, strongWeight), out);
+    assert.ok(!has(out, strongWeight) && has(out, emWeight) && has(out, "type-mod-strong_on"), out);
     out = css(s("type-mod-em"), s("type-mod-strong"));
-    assert.ok(
-      has(out, strongWeight) && has(out, "font-style_var(--type-em-font-style,_revert-layer)"),
-      out,
-    );
+    assert.ok(has(out, strongWeight) && has(out, emStyle) && has(out, "type-mod-strong_on"), out);
+    // A style replaces the mods before it, for a keeping mod after it too.
+    out = css(s("type-body-300"), s("type-mod-strong"), s("type-mod-em"));
+    assert.ok(has(out, emWeight) && has(out, "type-mod-strong_on"), out);
+    out = css(s("type-mod-strong"), s("type-body-300"), s("type-mod-em"));
+    assert.ok(has(out, emWeight) && has(out, "type-mod-strong_off"), out);
+    assert.ok(!has(out, "type-mod-strong_on"), out);
+    out = css(s("type-mod-strong"), { md: s("type-body-300") }, s("type-mod-em"));
+    assert.ok(has(out, "type-mod-strong_on") && has(out, "md:type-mod-strong_off"), out);
+    // Where the context gives em a weight, the same class sets it.
+    out = css(s("type-label-100"), s("type-mod-em"));
+    assert.ok(has(out, emWeight) && !has(out, "fw_650"), out);
 
     // A raw property and a mod: the later one wins, either way round.
     assert.equal(
@@ -274,6 +358,16 @@ test(
       css(s("type-mod-caps"), { letterSpacing: "0.025em" }),
       "tt_var(--type-caps-text-transform) ls_0.025em",
     );
+    // That holds where the mod keeps the property: Panda drops the earlier class, so the
+    // mod can only put back the style's value or an earlier mod's, not the property.
+    out = css({ fontWeight: "700" }, s("type-mod-em"));
+    assert.ok(has(out, emWeight) && !has(out, "fw_700"), out);
+    out = css(s("type-mod-em"), { fontWeight: "700" });
+    assert.ok(has(out, "fw_700") && !has(out, emWeight), out);
+    out = css(s("type-label-100"), { letterSpacing: "0.2em" }, s("type-mod-caps"));
+    assert.ok(has(out, capsTracking) && !has(out, "ls_0.2em") && !has(out, "ls_0.05em"), out);
+    out = css(s("type-label-100"), s("type-mod-caps"), { letterSpacing: "0.2em" });
+    assert.ok(has(out, "ls_0.2em") && !has(out, capsTracking), out);
 
     // A style after raw font properties replaces them; a raw property after a style wins.
     out = css({ fontSize: "12px", marginTop: "4px" }, s("type-body-300"));
