@@ -1,5 +1,6 @@
 // Shared by tw4.mjs and tw3.mjs: a small CSS parser, selector tests, var()/calc() resolution and the
-// per-element cascade. No dependencies.
+// per-element cascade. Also the helpers the other scripts share: rounding, formatting and the Tailwind
+// version. No dependencies.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
@@ -348,6 +349,51 @@ export function evalLength(v) {
   return p === toks.length ? r : undefined;
 }
 export const round = (n) => Math.round(n * 10000) / 10000;
+/** `"Inter Display", ui-sans-serif` → `Inter Display`. */
+export const firstFamily = (css) =>
+  css
+    .split(",")[0]
+    .trim()
+    .replace(/^["']|["']$/g, "");
+/** A Markdown code span. */
+export const code = (s) => `\`${s}\``;
+/** A Tailwind version's major number: `3` for `3.4.19`. */
+export const tailwindMajor = (version) => Number(String(version ?? "").split(".")[0]);
+
+/** `13px / 1.35, 600, uppercase`, then `md: 36px / 1.1111` for each variant that changes type. */
+export function describe(resolved) {
+  const one = (v) => {
+    const parts = [];
+    const size = v["font-size"];
+    const lh = v["line-height"];
+    const leading = lh
+      ? lh.ratio !== undefined
+        ? `${lh.ratio}${lh.px !== undefined ? ` (${lh.px}px)` : ""}`
+        : lh.css
+      : undefined;
+    if (size)
+      parts.push(
+        `${size.px !== undefined ? `${size.px}px` : size.css}${leading ? ` / ${leading}` : " / inherited leading"}`,
+      );
+    else if (leading) parts.push(`leading ${leading}`);
+    if (v["font-weight"]) parts.push(v["font-weight"].css);
+    if (v["letter-spacing"])
+      parts.push(
+        v["letter-spacing"].em !== undefined
+          ? `${v["letter-spacing"].em}em`
+          : v["letter-spacing"].css,
+      );
+    for (const p of ["text-transform", "font-style"]) if (v[p]) parts.push(v[p].css);
+    if (v["font-family"]) parts.push(firstFamily(v["font-family"].css));
+    if (v["font-variation-settings"]) parts.push(`variation ${v["font-variation-settings"].css}`);
+    return parts.join(", ");
+  };
+  const base = one(resolved?.base ?? {});
+  const conds = Object.entries(resolved ?? {})
+    .filter(([k, v]) => k !== "base" && Object.keys(v).some((p) => TYPE.includes(p)))
+    .map(([k, v]) => `${k}: ${one(v)}`);
+  return [base || "sets no type property", ...conds].join("<br>");
+}
 
 /** Add px / ratio / em readings to resolved CSS values. */
 export function normalize(resolved) {

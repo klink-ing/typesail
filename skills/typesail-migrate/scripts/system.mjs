@@ -9,7 +9,7 @@
 // defined style, with a role and step that keep its name where typesail's naming rules allow.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { variantsOf } from "./css-lib.mjs";
+import { code, describe, variantsOf } from "./css-lib.mjs";
 
 /** typesail's weight names: a role can't end in one. */
 const WEIGHTS = [
@@ -31,7 +31,6 @@ const bare = (cls) => {
 };
 const sizeOf = (resolved) => resolved?.base?.["font-size"]?.px;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-const code = (s) => `\`${s}\``;
 
 /** The scale and the text components a tally shows, and the uses that go through them. */
 export function findSystem(t) {
@@ -228,24 +227,6 @@ export function inSystem(system, c) {
   );
 }
 
-/** `36px / 1.2, -0.02em` */
-export function brief(resolved) {
-  const b = resolved?.base ?? {};
-  const size = b["font-size"];
-  const lh = b["line-height"];
-  const parts = [
-    `${size?.px !== undefined ? `${size.px}px` : (size?.css ?? "no size")}${lh ? ` / ${lh.ratio ?? lh.css}` : ""}`,
-  ];
-  if (b["letter-spacing"])
-    parts.push(
-      b["letter-spacing"].em !== undefined
-        ? `${b["letter-spacing"].em}em`
-        : b["letter-spacing"].css,
-    );
-  if (b["font-weight"]) parts.push(b["font-weight"].css);
-  return parts.join(", ");
-}
-
 /** The report system.mjs prints. */
 export function report(t) {
   const { scale, components, uses } = findSystem(t);
@@ -254,7 +235,7 @@ export function report(t) {
     out.push("Scale: the theme's sizes under names of the project's own.", "");
     for (const s of scale)
       out.push(
-        `- ${code(s.utility)}: ${brief(s.resolved)}, defined at ${s.file}:${s.line}, ${plural(s.uses, "use")}`,
+        `- ${code(s.utility)}: ${describe(s.resolved)}, defined at ${s.file}:${s.line}, ${plural(s.uses, "use")}`,
       );
   } else out.push("Scale: none. The theme names no sizes of its own.");
   out.push("");

@@ -2,7 +2,7 @@
 // with a container class such as `prose`, and each element that renders HTML or Markdown it's given
 // with no container class. Each area lists its parts (its own text, headings, blocks and inline tags)
 // as they render now.
-import { INLINE_TAGS } from "./css-lib.mjs";
+import { firstFamily, INLINE_TAGS, round } from "./css-lib.mjs";
 
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
 const BLOCKS = [
@@ -25,12 +25,6 @@ const BLOCKS = [
   "dt",
   "dd",
 ];
-const round = (n) => Math.round(n * 10000) / 10000;
-const firstFamily = (css) =>
-  css
-    .split(",")[0]
-    .trim()
-    .replace(/^["']|["']$/g, "");
 
 /** CSS declarations as written, with long decimals rounded and theme colors named. */
 function cssText(decls, colors) {

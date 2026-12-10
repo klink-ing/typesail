@@ -7,8 +7,16 @@
 // and each text component by name. Its styles become defined styles, and only the values near them merge.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { evalLength, INLINE_TAGS, TYPE } from "./css-lib.mjs";
-import { consolidate, DEFAULT_THRESHOLDS } from "./consolidate.mjs";
+import {
+  code,
+  describe,
+  evalLength,
+  firstFamily,
+  INLINE_TAGS,
+  round,
+  tailwindMajor,
+} from "./css-lib.mjs";
+import { consolidate, DEFAULT_THRESHOLDS, scoped } from "./consolidate.mjs";
 import { fluidSizes, FROM_REM } from "./fluid.mjs";
 import { treatments } from "./treatments.mjs";
 import { elements } from "./elements.mjs";
@@ -16,51 +24,9 @@ import { presets } from "./presets.mjs";
 import { defineSystem, inSystem } from "./system.mjs";
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
-const code = (s) => `\`${s}\``;
 const row = (cells) => `| ${cells.map(cell).join(" | ")} |`;
 const tableOf = (head, rows) =>
   [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
-const round = (n) => Math.round(n * 10000) / 10000;
-const firstFamily = (css) =>
-  css
-    .split(",")[0]
-    .trim()
-    .replace(/^["']|["']$/g, "");
-
-/** `13px / 1.35, 600, uppercase`, then `md: 36px / 1.1111` for each variant that changes type. */
-export function describe(resolved) {
-  const one = (v) => {
-    const parts = [];
-    const size = v["font-size"];
-    const lh = v["line-height"];
-    const leading = lh
-      ? lh.ratio !== undefined
-        ? `${lh.ratio}${lh.px !== undefined ? ` (${lh.px}px)` : ""}`
-        : lh.css
-      : undefined;
-    if (size)
-      parts.push(
-        `${size.px !== undefined ? `${size.px}px` : size.css}${leading ? ` / ${leading}` : " / inherited leading"}`,
-      );
-    else if (leading) parts.push(`leading ${leading}`);
-    if (v["font-weight"]) parts.push(v["font-weight"].css);
-    if (v["letter-spacing"])
-      parts.push(
-        v["letter-spacing"].em !== undefined
-          ? `${v["letter-spacing"].em}em`
-          : v["letter-spacing"].css,
-      );
-    for (const p of ["text-transform", "font-style"]) if (v[p]) parts.push(v[p].css);
-    if (v["font-family"]) parts.push(firstFamily(v["font-family"].css));
-    if (v["font-variation-settings"]) parts.push(`variation ${v["font-variation-settings"].css}`);
-    return parts.join(", ");
-  };
-  const base = one(resolved?.base ?? {});
-  const conds = Object.entries(resolved ?? {})
-    .filter(([k, v]) => k !== "base" && Object.keys(v).some((p) => TYPE.includes(p)))
-    .map(([k, v]) => `${k}: ${one(v)}`);
-  return [base || "sets no type property", ...conds].join("<br>");
-}
 
 /**
  * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site and a string in a
@@ -170,9 +136,7 @@ function systemSection(t, system, candidates, outliers) {
     const hit = (list) => list.some((u) => u.classes.join(" ") === key);
     const ids = [
       ...candidates.filter((m) => m.proposal === "merge" && hit(m.mergeUsedBy)).map((m) => m.id),
-      ...outliers
-        .filter((o) => hit(o.usedBy))
-        .map((o) => `outlier: ${o.property}${o.scope ? ` ${o.scope}` : ""}: ${o.value}`),
+      ...outliers.filter((o) => hit(o.usedBy)).map((o) => `outlier: ${scoped(o)}: ${o.value}`),
     ];
     if (ids.length) return ids.join(", ");
     const base = c.resolved?.base;
@@ -348,7 +312,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     `Read with Tailwind ${t.meta.tailwind}, through ${code(t.meta.entry)}${t.meta.config ? ` and ${code(t.meta.config)}` : ""}.`,
     "",
-    ...(/^[0-3]\./.test(t.meta.tailwind ?? "")
+    ...(tailwindMajor(t.meta.tailwind) < 4
       ? [
           "`typesail-init` needs Tailwind v4: upgrade the project to v4 before it builds the config from this proposal.",
           "",
@@ -386,7 +350,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
           ],
           candidates.map((c) => [
             c.id,
-            `${c.property}${c.scope ? ` ${c.scope}` : ""}`,
+            scoped(c),
             c.keep,
             c.merge,
             c.difference,
@@ -412,7 +376,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       ? tableOf(
           ["Value", "Uses", "Used by", "Nearest", "Difference", "Proposal"],
           outliers.map((o) => [
-            `${o.property}${o.scope ? ` ${o.scope}` : ""}: ${o.value}`,
+            `${scoped(o)}: ${o.value}`,
             o.uses,
             usedBy(o.usedBy),
             o.nearest.join(" or "),

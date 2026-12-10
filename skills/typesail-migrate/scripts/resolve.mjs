@@ -11,7 +11,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { findPackage, richPx } from "./css-lib.mjs";
+import { findPackage, richPx, tailwindMajor } from "./css-lib.mjs";
 
 /** The project's Tailwind major version, from the `tailwindcss` its entry resolves. */
 export function tailwindVersion(entry) {
@@ -29,7 +29,7 @@ export async function load(entry, { config } = {}) {
     throw new Error(
       `no tailwindcss installed above ${entry}; install the project's dependencies first`,
     );
-  const major = Number(version.split(".")[0]);
+  const major = tailwindMajor(version);
   if (major === 3) return (await import("./tw3.mjs")).loadTw3(entry, config);
   if (major < 3) {
     throw new Error(`tailwindcss ${version}: these scripts read Tailwind v3 and v4`);
