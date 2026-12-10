@@ -11,15 +11,14 @@ import {
   classesInAst,
   descendantPart,
   esc,
-  cascade,
-  evalLength,
   variantsOf,
   cssSources,
   findRule,
   TYPE,
-  EXTRA,
   tagRules,
   WATCH,
+  sharedLoader,
+  breakpointsIn,
 } from "./css-lib.mjs";
 
 /** The theme namespaces that set type. */
@@ -154,7 +153,6 @@ export async function loadTw4(entryArg) {
   // The theme's colors by value, to name the utility that gives a class's color.
   let colors;
   const norm = (v) => v.trim().replace(/\s+/g, " ").toLowerCase();
-  const UTILITY_PREFIX = { color: "text", "text-decoration-color": "decoration" };
   /** The theme color whose value is `value`, by name (`gray-500`). */
   function colorKey(value) {
     if (!colors) {
@@ -166,29 +164,23 @@ export async function loadTw4(entryArg) {
     }
     return colors.get(norm(value));
   }
-  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
-  function utilityFor(property, value) {
-    const prefix = UTILITY_PREFIX[property];
-    const key = prefix && colorKey(value);
-    if (key) return `${prefix}-${key}`;
-    const arbitrary = value.trim().replace(/\s+/g, "_");
-    return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
-  }
-
   return {
+    ...sharedLoader({
+      classRules,
+      // Utilities sort by Tailwind's own order (property order, then variants); custom rules by place in the build.
+      ruleOrder(classes) {
+        const order = new Map(
+          ds.getClassOrder(classes).map(([c, o]) => [c, o === null ? -1 : Number(o)]),
+        );
+        return (d, c) => (d.layer === "utilities" ? order.get(c) * 1e3 + d.sub : d.sub);
+      },
+      lookup,
+      colorKey,
+      classHits: () => custom,
+    }),
     version,
     entry,
     async prepare() {},
-    /** The properties a class sets: its own, and `descendant <property>` for the elements inside it. */
-    typeProps(cls) {
-      return [
-        ...new Set(
-          classRules(cls)
-            .rules.filter((d) => WATCH.has(d.property))
-            .map((d) => (d.descendant !== null ? `descendant ${d.property}` : d.property)),
-        ),
-      ];
-    },
     /** What a type class is: one of Tailwind's own utilities (`core`), or the project's, and where it's defined. */
     classInfo(cls) {
       const bare = cls
@@ -212,46 +204,6 @@ export async function loadTw4(entryArg) {
         theme: [...theme],
         ...(core ? {} : { definition: definition(cls), extras: this.extras(cls) }),
       };
-    },
-    /** The color and decoration values a project class sets on its own text, each with the utility that gives it. */
-    extras(cls) {
-      const base = this.resolveCombo([cls]).resolved?.base ?? {};
-      return EXTRA.filter((p) => base[p]).map((p) => ({
-        property: p,
-        value: base[p].css,
-        utility: utilityFor(p, base[p].css),
-      }));
-    },
-    resolveCombo(classes) {
-      // Utilities sort by Tailwind's own order (property order, then variants); custom rules by place in the build.
-      const order = new Map(
-        ds.getClassOrder(classes).map(([c, o]) => [c, o === null ? -1 : Number(o)]),
-      );
-      const rules = [];
-      const perClass = {};
-      const unknown = [];
-      for (const c of classes) {
-        const r = classRules(c);
-        if (r.kind === "none") unknown.push(c);
-        perClass[c] = {
-          kind: r.kind,
-          sets: [
-            ...new Set(
-              r.rules
-                .filter((d) => d.descendant === null && WATCH.has(d.property))
-                .map((d) => d.property),
-            ),
-          ],
-        };
-        for (const d of r.rules) {
-          rules.push({
-            ...d,
-            cls: c,
-            order: d.layer === "utilities" ? order.get(c) * 1e3 + d.sub : d.sub,
-          });
-        }
-      }
-      return { classes, unknown, perClass, ...cascade(rules, lookup) };
     },
     /**
      * The theme's type tokens, each marked with where it's set: the project's `@theme`, or Tailwind's
@@ -290,29 +242,15 @@ export async function loadTw4(entryArg) {
         }
       }
     },
-    /** The plain-CSS classes the project defines, each with the type properties it sets. */
-    *customClasses() {
-      for (const [cls, hits] of custom) {
-        const sets = [
-          ...new Set(
-            hits.flatMap((h) => h.decls.map((d) => d.property)).filter((p) => WATCH.has(p)),
-          ),
-        ];
-        if (sets.length)
-          yield { class: cls, sets, rules: hits.map(({ index: _index, ...h }) => h) };
-      }
-    },
-    colorKey,
     /** The project's own CSS rules for inline tags (`code {…}`, `a:hover {…}`), as written. */
     tagRules: () => tagRules(sources),
     /** The theme's breakpoints, `md` and the rest, with their widths in rem. */
     breakpoints() {
-      return ds.theme
-        .keysInNamespaces(["--breakpoint"])
-        .map((name) => ({ name, value: lookup(`--breakpoint-${name}`) }))
-        .map((b) => ({ ...b, length: b.value && evalLength(b.value) }))
-        .filter((b) => b.length?.unit === "px")
-        .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / 16 }));
+      return breakpointsIn(
+        ds.theme
+          .keysInNamespaces(["--breakpoint"])
+          .map((name) => ({ name, value: lookup(`--breakpoint-${name}`) })),
+      );
     },
     /** `@utility` names in the project's CSS. */
     utilities: () => sources.flatMap((s) => s.utilities.map((u) => ({ ...u, file: s.file }))),

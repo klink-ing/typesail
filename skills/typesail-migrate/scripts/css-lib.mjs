@@ -427,6 +427,91 @@ export function cascade(rules, lookup) {
   return { resolved, descendants, style };
 }
 
+/**
+ * What tw4.mjs and tw3.mjs share, over their own lookups:
+ * - `classRules(cls)`: { kind, rules }, each rule { property, value, important, cond, descendant, layer, … };
+ * - `ruleOrder(classes)`: a function (rule, cls) → the rule's place in its layer, for one combination;
+ * - `lookup(name)`: a theme or `:root` variable's value;
+ * - `colorKey(value)`: the theme color with that value, by name;
+ * - `classHits()`: [class, its rules in the project's CSS] for each class the project's CSS defines.
+ */
+export function sharedLoader({ classRules, ruleOrder, lookup, colorKey, classHits }) {
+  const UTILITY_PREFIX = { color: "text", "text-decoration-color": "decoration" };
+  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
+  function utilityFor(property, value) {
+    const prefix = UTILITY_PREFIX[property];
+    const key = prefix && colorKey(value);
+    if (key) return `${prefix}-${key}`;
+    const arbitrary = value.trim().replace(/\s+/g, "_");
+    return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
+  }
+  function resolveCombo(classes) {
+    const orderOf = ruleOrder(classes);
+    const rules = [];
+    const perClass = {};
+    const unknown = [];
+    for (const c of classes) {
+      const r = classRules(c);
+      if (r.kind === "none") unknown.push(c);
+      perClass[c] = {
+        kind: r.kind,
+        sets: [
+          ...new Set(
+            r.rules
+              .filter((d) => d.descendant === null && WATCH.has(d.property))
+              .map((d) => d.property),
+          ),
+        ],
+      };
+      for (const d of r.rules) rules.push({ ...d, cls: c, order: orderOf(d, c) });
+    }
+    return { classes, unknown, perClass, ...cascade(rules, lookup) };
+  }
+  return {
+    resolveCombo,
+    /** The properties a class sets: its own, and `descendant <property>` for the elements inside it. */
+    typeProps(cls) {
+      return [
+        ...new Set(
+          classRules(cls)
+            .rules.filter((d) => WATCH.has(d.property))
+            .map((d) => (d.descendant !== null ? `descendant ${d.property}` : d.property)),
+        ),
+      ];
+    },
+    /** The color and decoration values a project class sets on its own text, each with the utility that gives it. */
+    extras(cls) {
+      const base = resolveCombo([cls]).resolved?.base ?? {};
+      return EXTRA.filter((p) => base[p]).map((p) => ({
+        property: p,
+        value: base[p].css,
+        utility: utilityFor(p, base[p].css),
+      }));
+    },
+    /** The plain-CSS classes the project defines, each with the type properties it sets. */
+    *customClasses() {
+      for (const [cls, hits] of classHits()) {
+        const sets = [
+          ...new Set(
+            hits.flatMap((h) => h.decls.map((d) => d.property)).filter((p) => WATCH.has(p)),
+          ),
+        ];
+        if (sets.length)
+          yield { class: cls, sets, rules: hits.map(({ index: _index, ...h }) => h) };
+      }
+    },
+    colorKey,
+  };
+}
+
+/** The breakpoints ({ name, value }) that are one width in px, with that width in rem. */
+export function breakpointsIn(list) {
+  return list
+    .map((b) => ({ ...b, length: b.value && evalLength(b.value) }))
+    .filter((b) => b.length?.unit === "px")
+    .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / ROOT_PX }));
+}
+
 /** Descendant values in px: em font sizes against the container's, em margins against the element's own. */
 export function richPx(r) {
   const containerPx = r.resolved.base?.["font-size"]?.px ?? ROOT_PX;
