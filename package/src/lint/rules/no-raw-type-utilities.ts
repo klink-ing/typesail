@@ -22,7 +22,7 @@ function instead(state: State, prop: string, group: string): string {
   // For the rest a style is the way, and only a setter that does just this one job helps.
   const styleless = group === "style" || group === "transform" || group === "decoration";
   const setters = (styleless ? all : all.filter((l) => only(state, l, group))).map(code);
-  const style = `a \`type-*\` style such as \`${state.exampleStyle}\``;
+  const style = `a \`${state.prefix}-*\` style such as \`${state.exampleStyle}\``;
   switch (group) {
     case "weight":
       return either([
@@ -61,7 +61,7 @@ export const noRawTypeUtilities: CreateOnceRule = {
       () => state,
       (t) => {
         const p = parseClass(t.text);
-        const prop = classify(p.base, state.table)?.[0];
+        const prop = classify(p.base, state.table, state.leading)?.[0];
         if (!prop) return;
         const group = GROUPS[prop]!;
         if (group === "decoration" && !state.ownsDecoration) return;

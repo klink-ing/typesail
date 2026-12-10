@@ -1,17 +1,21 @@
 /**
  * Every case runs through ESLint's RuleTester and oxlint's, so the rules behave the same
- * in both. Cases that need TypeScript syntax run in oxlint only: ESLint's TypeScript
- * parser doesn't support this repo's TypeScript version.
+ * in both. Each linter runs twice: at the version the catalog installs, and at the floor,
+ * the oldest version package.json's peerDependencies accept. Cases that need TypeScript
+ * syntax run in oxlint only: ESLint's TypeScript parser doesn't support this repo's
+ * TypeScript version.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { RuleTester as ESLintTester } from "eslint";
+import { RuleTester as ESLintFloorTester } from "eslint-floor";
 import { RuleTester as OxlintTester } from "oxlint/plugins-dev";
+import { RuleTester as OxlintFloorTester } from "oxlint-floor/plugins-dev";
 import { assert, describe, it, test } from "vitest";
 import type { Manifest } from "../manifest";
 import typesail from "./index";
 
-for (const T of [ESLintTester, OxlintTester]) {
+for (const T of [ESLintTester, ESLintFloorTester, OxlintTester, OxlintFloorTester]) {
   T.describe = describe;
   T.it = it;
   T.itOnly = it.only;
@@ -37,7 +41,34 @@ writeFileSync(
   } satisfies Manifest),
 );
 
-type Case = { code: string; options?: unknown[]; manifest?: string };
+/** A manifest from a config with `prefix: { type: "ts" }`. */
+const tsPrefix = `${tmp}ts-prefix.classes.json`;
+writeFileSync(
+  tsPrefix,
+  JSON.stringify({
+    format: 1,
+    styles: ["ts-body-100", "ts-body-100-medium"],
+    elements: [],
+    mods: [{ class: "ts-mod-small", properties: ["font-size"], parentRelativeSize: ["em"] }],
+    rich: [],
+    boundaries: [],
+    legacy: {},
+    reset: [],
+    tailwind: {
+      classes: {
+        "text-sm": ["font-size", "line-height"],
+        "font-mono": ["font-family"],
+        "font-bold": ["font-weight"],
+      },
+      removed: [],
+      files: {},
+    },
+  } satisfies Manifest),
+);
+
+/** Lint settings beside the manifest path. */
+type Settings = { attributes?: string[]; callees?: string[]; variables?: string[] };
+type Case = { code: string; options?: unknown[]; manifest?: string; typesail?: Settings };
 type Invalid = Case & {
   errors: { message: string; line?: number; column?: number; endColumn?: number }[];
   output?: string | null;
@@ -49,29 +80,45 @@ interface Cases {
   ts?: { valid?: Case[]; invalid?: Invalid[] };
 }
 
-const eslint = new ESLintTester({
-  languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
-});
-const oxlint = new OxlintTester({
-  eslintCompat: true,
-  languageOptions: { parserOptions: { lang: "tsx" } },
-});
+/** The version of a package installed in this one's node_modules, aliases included. */
+const installed = (name: string): string =>
+  JSON.parse(
+    readFileSync(new URL(`../../node_modules/${name}/package.json`, import.meta.url), "utf8"),
+  ).version;
 
-const withSettings = <T extends Case>({ manifest = example, ...c }: T) => ({
+const eslintConfig = { languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } } };
+const eslints = [
+  [`eslint ${installed("eslint")}`, new ESLintTester(eslintConfig)],
+  [`eslint ${installed("eslint-floor")}`, new ESLintFloorTester(eslintConfig)],
+] as const;
+const oxlintConfig = {
+  eslintCompat: true,
+  languageOptions: { parserOptions: { lang: "tsx" as const } },
+};
+const oxlints = [
+  [`oxlint ${installed("oxlint")}`, new OxlintTester(oxlintConfig)],
+  [`oxlint ${installed("oxlint-floor")}`, new OxlintFloorTester(oxlintConfig)],
+] as const;
+
+const withSettings = <T extends Case>({ manifest = example, typesail, ...c }: T) => ({
   ...c,
-  settings: { typesail: { manifest } },
+  settings: { typesail: { manifest, ...typesail } },
 });
 
 function run(name: keyof typeof typesail.rules, cases: Cases) {
   const rule = typesail.rules[name]!;
   const valid = cases.valid.map(withSettings);
   const invalid = cases.invalid.map(withSettings);
-  describe("eslint", () => eslint.run(name, rule as never, { valid, invalid } as never));
-  describe("oxlint", () =>
-    oxlint.run(name, rule, {
-      valid: [...valid, ...(cases.ts?.valid ?? []).map(withSettings)],
-      invalid: [...invalid, ...(cases.ts?.invalid ?? []).map(withSettings)],
-    } as never));
+  const withTs = {
+    valid: [...valid, ...(cases.ts?.valid ?? []).map(withSettings)],
+    invalid: [...invalid, ...(cases.ts?.invalid ?? []).map(withSettings)],
+  };
+  for (const [linter, tester] of eslints) {
+    describe(linter, () => tester.run(name, rule as never, { valid, invalid } as never));
+  }
+  for (const [linter, tester] of oxlints) {
+    describe(linter, () => tester.run(name, rule as never, withTs as never));
+  }
 }
 
 const owned = (cls: string, prop: string, instead: string, removed = false) =>
@@ -91,11 +138,21 @@ describe("no-raw-type-utilities", () => {
       { code: `<p className={size} />` },
       { code: "<p className={`text-${size} font-${w}`} />" },
       { code: `<p className={other("text-sm")} />` },
+      // Only a `const` is followed: not a `let`, a `var`, a function's result or an import.
+      { code: `let size = "text-sm";\nconst A = () => <p className={size} />;` },
+      { code: `var size = "text-sm";\nconst A = () => <p className={size} />;` },
+      { code: `const size = () => "text-sm";\nconst A = () => <p className={cn(size())} />;` },
+      {
+        code: `function size() {\n  return "text-sm";\n}\nconst A = () => <p className={size()} />;`,
+      },
+      { code: `import { size } from "./sizes";\nconst A = () => <p className={size} />;` },
       // Not a class attribute, helper or class-named constant.
       { code: `<p data-x="text-sm" title="font-bold" />` },
       { code: `const label = "text-sm";` },
       { code: `const x = { title: "font-bold" };` },
       { code: `<p className="text-sm font-bold" />`, options: [{ allow: ["size", "font-bold"] }] },
+      // Modifiers Tailwind writes no CSS for: on a weight, and a leading the theme lacks.
+      { code: `<p className="font-bold/50 leading-6/2 text-[13px]/foo" />` },
       // Nothing in this manifest sets decoration, so decoration utilities are free.
       { code: `<p className="underline decoration-2" />`, manifest: plain },
       // cva: variant names and defaultVariants aren't classes.
@@ -168,6 +225,11 @@ describe("no-raw-type-utilities", () => {
         ],
       },
       {
+        // A `const` is followed to its value.
+        code: `const size = "text-sm";\nconst A = () => <p className={size} />;`,
+        errors: [{ message: owned("text-sm", "font-size", size, true), line: 1, column: 15 }],
+      },
+      {
         // A constant used twice reports once, at its definition.
         code: [
           `const sizes = { sm: "text-sm", lg: "p-4" };`,
@@ -194,6 +256,34 @@ describe("no-raw-type-utilities", () => {
         ],
       },
       {
+        // Class keys count in an object passed as a prop, such as a router link's active styles.
+        code: `<Link activeProps={{ class: "font-bold" }} inactiveProps={{ className: "text-sm" }} />`,
+        errors: [
+          { message: owned("font-bold", "font-weight", weight, true), column: 30 },
+          { message: owned("text-sm", "font-size", size, true), column: 73 },
+        ],
+      },
+      {
+        // Both sides of `||` and `??` can be the class list.
+        code: `<p className={(big && "text-lg") || "text-sm"} />`,
+        errors: [
+          { message: owned("text-lg", "font-size", size, true), column: 24 },
+          { message: owned("text-sm", "font-size", size, true), column: 38 },
+        ],
+      },
+      {
+        code: `const x = cn((em ? "italic" : null) ?? "uppercase");`,
+        errors: [
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`") },
+          { message: owned("uppercase", "text-transform", "`type-mod-caps`") },
+        ],
+      },
+      {
+        // Solid's classList, read by default, maps classes to conditions.
+        code: `<p classList={{ "text-sm": big, "mt-2": true }} />`,
+        errors: [{ message: owned("text-sm", "font-size", size, true), column: 18 }],
+      },
+      {
         code: `<p className="text-sm font-bold" />`,
         options: [{ allow: ["weight"] }],
         errors: [{ message: owned("text-sm", "font-size", size, true) }],
@@ -214,8 +304,73 @@ describe("no-raw-type-utilities", () => {
   });
 });
 
-const unstyled = (tag: string) =>
-  `<${tag}> has no typesail style. Give it a style class such as \`type-body-100\`; one behind a variant like \`md:\` leaves it unstyled below that.`;
+describe("settings change where classes are read", () => {
+  run("no-raw-type-utilities", {
+    valid: [
+      // A list replaces the defaults.
+      { code: `<p className="text-sm" />`, typesail: { attributes: ["tw"] } },
+      { code: `const x = cn("text-sm");`, typesail: { callees: ["styles"] } },
+      { code: `export const cardClasses = "text-sm";`, typesail: { variables: ["*Styles"] } },
+    ],
+    invalid: [
+      {
+        code: `<p tw="text-sm" />`,
+        typesail: { attributes: ["tw"] },
+        errors: [{ message: owned("text-sm", "font-size", size, true), column: 8 }],
+      },
+      {
+        code: `const x = ui.styles("text-sm", buttonVariants("italic"));`,
+        typesail: { callees: ["styles", "*Variants"] },
+        errors: [
+          { message: owned("text-sm", "font-size", size, true) },
+          { message: owned("italic", "font-style", "`<i>`, `<em>` or `type-mod-em`") },
+        ],
+      },
+      {
+        code: `export const buttonStyles = "text-sm";`,
+        typesail: { variables: ["*Styles"] },
+        errors: [{ message: owned("text-sm", "font-size", size, true) }],
+      },
+    ],
+  });
+});
+
+describe("no-raw-type-utilities with a custom type prefix", () => {
+  run("no-raw-type-utilities", {
+    valid: [{ code: `<p className="ts-body-100 ts-mod-small" />`, manifest: tsPrefix }],
+    invalid: [
+      {
+        code: `<p className="text-sm font-mono font-bold" />`,
+        manifest: tsPrefix,
+        errors: [
+          {
+            message: owned(
+              "text-sm",
+              "font-size",
+              "a `ts-*` style such as `ts-body-100` or `ts-mod-small`",
+            ),
+          },
+          { message: owned("font-mono", "font-family", "a `ts-*` style such as `ts-body-100`") },
+          {
+            message: owned("font-bold", "font-weight", "a weight class like `ts-body-100-medium`"),
+          },
+        ],
+      },
+    ],
+  });
+});
+
+/** The heading rule's message, with what to give the heading. */
+const unstyled = (tag: string, give: string) =>
+  `<${tag}> has no typesail style. Give it ${give}; one behind a variant like \`md:\` leaves it unstyled below that.`;
+/** The example's rich presets give h1–h4 title styles, and h5 and h6 none. */
+const h1 =
+  "a style class such as `type-title-300` or `type-title-400`, which the rich presets give <h1>";
+const h2 =
+  "a style class such as `type-title-200` or `type-title-300`, which the rich presets give <h2>";
+const h3 =
+  "a style class such as `type-title-100` or `type-title-200`, which the rich presets give <h3>";
+const h4 = "a style class such as `type-title-100`, which the rich presets give <h4>";
 
 describe("heading-needs-style", () => {
   run("heading-needs-style", {
@@ -231,26 +386,45 @@ describe("heading-needs-style", () => {
       // A rich preset styles the headings inside it.
       { code: `<article className="type-rich-prose"><section><h2>x</h2></section></article>` },
       { code: `<div className="type-rich-none"><h3 className="type-title-100">x</h3></div>` },
+      // classList is read by default, and custom attributes replace the defaults.
+      { code: `<h2 classList={{ "type-title-200": true }}>x</h2>` },
+      { code: `<h1 tw="type-title-400">x</h1>`, typesail: { attributes: ["tw"] } },
+      { code: `<div tw="type-rich"><h2>x</h2></div>`, typesail: { attributes: ["tw"] } },
     ],
     invalid: [
-      { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1"), column: 2, endColumn: 4 }] },
+      { code: `<h1>x</h1>`, errors: [{ message: unstyled("h1", h1), column: 2, endColumn: 4 }] },
       {
         code: `<h2 className="md:type-title-400 mt-2">x</h2>`,
-        errors: [{ message: unstyled("h2") }],
+        errors: [{ message: unstyled("h2", h2) }],
       },
       {
         code: `<h4 className={cn("mt-2", big && "text-lg")}>x</h4>`,
-        errors: [{ message: unstyled("h4") }],
+        errors: [{ message: unstyled("h4", h4) }],
       },
       // A boundary between the rich preset and the heading turns the preset off.
       {
         code: `<div className="type-rich"><div className="type-rich-none"><h3>x</h3></div></div>`,
-        errors: [{ message: unstyled("h3") }],
+        errors: [{ message: unstyled("h3", h3) }],
+      },
+      // …and so does a boundary on the heading itself.
+      {
+        code: `<div className="type-rich"><h3 className="type-rich-none">x</h3></div>`,
+        errors: [{ message: unstyled("h3", h3) }],
       },
       // A parent's style doesn't style the heading.
       {
         code: `<div className="type-title-400"><h5>x</h5></div>`,
-        errors: [{ message: unstyled("h5") }],
+        errors: [{ message: unstyled("h5", "a `type-*` style class") }],
+      },
+      {
+        code: `<h1 className="type-title-400">x</h1>`,
+        typesail: { attributes: ["tw"] },
+        errors: [{ message: unstyled("h1", h1) }],
+      },
+      {
+        code: `<h6>x</h6>`,
+        manifest: tsPrefix,
+        errors: [{ message: unstyled("h6", "a `ts-*` style class") }],
       },
     ],
   });
@@ -293,6 +467,14 @@ describe("legacy-class", () => {
       },
     ],
   });
+});
+
+test("the floors under test are the oldest linters package.json accepts", () => {
+  const { peerDependencies } = JSON.parse(
+    readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(peerDependencies.eslint, `>=${installed("eslint-floor")}`);
+  assert.equal(peerDependencies.oxlint, `>=${installed("oxlint-floor")}`);
 });
 
 test("the plugin exposes every rule to ESLint and a recommended config", () => {

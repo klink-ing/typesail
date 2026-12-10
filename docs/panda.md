@@ -33,7 +33,7 @@ styles["type-body-300"];
 // }
 
 styles["type-mod-strong"];
-// { fontFamily: "var(--type-strong-font-family, revert-layer)", fontWeight: "var(--type-strong-font-weight, revert-layer)", … }
+// { fontFamily: "var(--type-strong-font-family, var(--type-base-font-family, revert-layer))", fontWeight: "var(--type-strong-font-weight, revert-layer)", … }
 
 styles["type-rich-prose"];
 // { typeRich: "prose" }

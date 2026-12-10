@@ -1,18 +1,23 @@
-import { type TypesailConfig } from "./config";
+import { fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
+import { entryKey, kebab } from "./nodes";
 import {
   BUILTIN_TAGS,
   TYPE_PROPS,
   TypesailError,
   names,
   resolveConfig,
+  withBaseVar,
   type Decl,
   type Model,
   type Names,
   type PartInfo,
+  type PartValue,
+  type ResolvedFace,
   type ResolvedPreset,
   type Resolved,
 } from "./resolve";
 import { MANIFEST_FORMAT, type Manifest } from "./manifest";
+import { PROP_GROUPS } from "./merge-groups";
 import type { TailwindClasses } from "./tailwind";
 import { elementRules, richRules, rootDecls, styleBlock, type Block, type Decls } from "./rules";
 
@@ -194,21 +199,82 @@ export function generateCss(cfg: TypesailConfig, m = resolveConfig(cfg)): string
   return parts.join("\n");
 }
 
-/** Context values that differ from the page default's, per style class. */
-function differences(m: Model) {
-  const def = m.defaultStyle.context;
-  const byUse = new Map<string, Map<string, Map<string, string[]>>>();
-  for (const s of m.styles) {
-    for (const [key, val] of s.context) {
-      if (key.startsWith("strong-font-") || val === def.get(key)) continue;
-      const use = byUse.get(s.use) ?? new Map();
-      const vals = use.get(key) ?? new Map<string, string[]>();
-      vals.set(val, [...(vals.get(val) ?? []), s.className]);
-      use.set(key, vals);
-      byUse.set(s.use, use);
+/** Identifies a part value across targets: its part, and `face` or its style entry. */
+const entryOf = (pv: PartValue) => `${pv.part}\u0000${"face" in pv ? "face" : entryKey(pv)}`;
+
+/** A part value's property, with nesting: `face`, `font-size`, `&:hover color`. */
+const shownProp = (pv: PartValue) =>
+  "face" in pv ? "face" : `${pv.sel ? `&${pv.sel} ` : ""}${kebab(pv.prop)}`;
+
+/** A part value as configured, as typography.md shows it. */
+function shownValue(n: Names, pv: PartValue): string {
+  const v = "face" in pv ? pv.face : pv.value;
+  if (v === keep) return "keep";
+  if (isFluid(v)) {
+    const { min, max, range } = fluidArgs(v);
+    return `fluid(${[min, max, ...(range === undefined ? [] : [JSON.stringify(range)])].join(", ")})`;
+  }
+  return withBaseVar(n, String(v));
+}
+
+/** A face's weight, and its family and variation when it sets them. */
+const shownFace = (f: ResolvedFace) =>
+  [
+    String(f.weight),
+    ...(f.family === undefined ? [] : [`family \`${f.family}\``]),
+    ...(f.variation === undefined ? [] : [`variation \`${f.variation}\``]),
+  ].join(", ");
+
+/** What a value renders through where that isn't the top level's: ` over range \`card\``. */
+const shownVia = (pv: PartValue) =>
+  !pv.via
+    ? ""
+    : "range" in pv.via
+      ? ` over range \`${pv.via.range}\``
+      : ` (${shownFace(pv.via.face)})`;
+
+/**
+ * The element and mod values of `targets` (a use's classes, or a preset) that differ from
+ * `against` (the global values, or the preset's base style), as configured or in the fluid
+ * range or face they render through. List lines naming the node, snippet or key that set
+ * them, in the order of the global values. `self` is the targets' node, for a value set
+ * back to the top level's rendering.
+ */
+function differences(
+  m: Model,
+  targets: { className: string; parts: PartValue[] }[],
+  against: PartValue[],
+  self: string,
+): string[] {
+  const { n } = m;
+  const ref = new Map(against.map((pv) => [entryOf(pv), pv]));
+  const byTarget = targets.map((t) => new Map(t.parts.map((pv) => [entryOf(pv), pv])));
+  const out: string[] = [];
+  for (const g of m.globals) {
+    const r = ref.get(entryOf(g))!;
+    const [refValue, refVia] = [shownValue(n, r), shownVia(r)];
+    const groups = new Map<string, { pv: PartValue; shown: string; classes: string[] }>();
+    targets.forEach((t, i) => {
+      const pv = byTarget[i]!.get(entryOf(g))!;
+      const [value, via] = [shownValue(n, pv), shownVia(pv)];
+      if (value === refValue && via === refVia) return;
+      const sources = new Set<string>();
+      if (value !== refValue) sources.add(pv.from);
+      if (via !== refVia) sources.add(pv.via?.from ?? self);
+      const shown = `\`${value}\`${via}, set by ${[...sources].map((f) => `\`${f}\``).join(" and ")}`;
+      const group = groups.get(shown) ?? { pv, shown, classes: [] };
+      group.classes.push(t.className);
+      groups.set(shown, group);
+    });
+    const info = m.parts.get(g.part)!;
+    const name = info.kind === "element" ? g.part : `${n.cls(n.mod)}-${g.part}`;
+    for (const { pv, shown, classes } of groups.values()) {
+      const which =
+        classes.length === targets.length ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`;
+      out.push(`- \`${name}\` ${shownProp(pv)} ${shown}${which}`);
     }
   }
-  return byUse;
+  return out;
 }
 
 export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): string {
@@ -221,7 +287,36 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
     `Page default: \`${m.defaultStyle.className}\`.`,
     "",
   ];
-  const diffs = differences(m);
+  lines.push(
+    "## Elements and mods",
+    "",
+    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. ${
+      m.target === "panda"
+        ? "Styles and mods are plain properties to Panda: whatever comes later in a `css()` call wins, so a mod goes after the style it adjusts."
+        : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
+    }`,
+    "",
+    "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. " +
+      (m.target === "panda"
+        ? "`keep` leaves a tag's property to Panda's preflight or the browser. A mod still sets a property it keeps: to the style's own value on an element with a style, otherwise to what the element would have without the mod."
+        : "`keep` leaves a property to the browser or the surrounding text.") +
+      (m.defaultStyle.strong
+        ? " `<strong>` takes its face, or one step above the text's when the text is as heavy; the `<strong>` column in each use's table gives the result."
+        : ""),
+    "",
+  );
+  for (const [name, info] of m.parts) {
+    const vals = m.globals
+      .filter((pv) => pv.part === name)
+      .map((pv) => `${shownProp(pv)} \`${shownValue(n, pv)}\``);
+    const what =
+      info.kind === "element"
+        ? `\`${name}\` (${info.tags.map((t) => `\`${t}\``).join(", ")}${info.hasMod ? `; \`${mod}-${name}\`` : ""})`
+        : `\`${mod}-${name}\``;
+    lines.push(`- ${what}: ${vals.join(", ")}`);
+  }
+  lines.push("");
+
   for (const [useName, use] of Object.entries(cfg.uses)) {
     lines.push(`## ${useName}`, "");
     if (typeof use.purpose === "string") lines.push(use.purpose, "");
@@ -234,46 +329,17 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
         `| \`${s.className}\` | \`${s.size}\` | ${s.leading} | ${s.tracking} | ${s.faceName} (${s.face.weight}) | ${s.strong ? `${s.strongName} (${s.strong.weight})` : "browser"} |`,
       );
     }
-    const d = diffs.get(useName);
-    if (d) {
-      lines.push("", "Elements and mods that differ from the page default:", "");
-      for (const [key, vals] of d) {
-        for (const [val, classes] of vals) {
-          const all = classes.length === m.styles.filter((x) => x.use === useName).length;
-          lines.push(
-            `- \`${key}\`: \`${val}\`${all ? "" : ` (${classes.map((c) => `\`${c}\``).join(", ")})`}`,
-          );
-        }
-      }
+    const d = differences(
+      m,
+      m.styles.filter((x) => x.use === useName),
+      m.globals,
+      `uses.${useName}`,
+    );
+    if (d.length) {
+      lines.push("", "Elements and mods that differ from the global values:", "", ...d);
     }
     lines.push("");
   }
-
-  lines.push(
-    "## Elements and mods",
-    "",
-    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. ${
-      m.target === "panda"
-        ? "Styles and mods are plain properties to Panda: whatever comes later in a `css()` call wins, so a mod goes after the style it adjusts."
-        : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
-    }`,
-    "",
-    "Page-default values (`initial` leaves the browser's own style):",
-    "",
-  );
-  for (const [name, info] of m.parts) {
-    if (!info.vars.length) continue;
-    const vals = info.vars.map(
-      (pv) =>
-        `${pv.sel ? `&${pv.sel} ` : ""}${pv.prop} \`${m.defaultStyle.context.get(`${name}-${pv.slug}`)}\``,
-    );
-    const what =
-      info.kind === "element"
-        ? `\`${name}\` (${info.tags.map((t) => `\`${t}\``).join(", ")}${info.hasMod ? `; \`${mod}-${name}\`` : ""})`
-        : `\`${mod}-${name}\``;
-    lines.push(`- ${what}: ${vals.join(", ")}`);
-  }
-  lines.push("");
 
   if (m.presets.length) {
     lines.push(
@@ -298,6 +364,23 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
       );
     }
     lines.push("");
+    for (const p of m.presets) {
+      const base = m.styles.find((s) => s.className === n.cls(p.baseRef))!;
+      const d = differences(
+        m,
+        [{ className: p.className, parts: p.container.parts }],
+        base.parts,
+        `rich.${p.name}`,
+      );
+      if (d.length) {
+        lines.push(
+          `Elements and mods in \`${p.className}\` that differ from its base style, \`${base.className}\`:`,
+          "",
+          ...d,
+          "",
+        );
+      }
+    }
   }
   return lines.join("\n");
 }
@@ -309,6 +392,18 @@ const PARENT_RELATIVE = /(?:\d|\.)(em|%|ex|ch|cap|ic|lh)\b|\b(smaller|larger)\b/
 const partProps = (info: PartInfo) => [
   ...new Set(info.vars.map((pv) => (pv.sel ? `&${pv.sel} ${pv.prop}` : pv.prop))),
 ];
+
+/** The style classes the rich presets give each heading level, in config order. */
+function presetHeadings(m: Model): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const p of m.presets) {
+    for (const [h, ref] of p.headingRefs) {
+      const list = (out[h] ??= []);
+      if (!list.includes(m.n.cls(ref))) list.push(m.n.cls(ref));
+    }
+  }
+  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
+}
 
 /**
  * Every class typesail generates, with what lint and tailwind-merge need to know.
@@ -353,6 +448,7 @@ export function generateManifest(
       };
     }),
     rich: m.presets.map((p) => p.className),
+    headings: presetHeadings(m),
     boundaries: cfg.scoping === "off" ? [] : [`${n.cls(n.rich)}-none`],
     legacy: cfg.legacy ?? {},
     reset: cfg.tailwind?.reset ?? [],
@@ -371,33 +467,6 @@ const STYLE_CONFLICTS = [
   "text-transform",
 ];
 
-/** tailwind-merge groups for the CSS properties a mod can set. */
-const PROP_GROUPS: Record<string, string[]> = {
-  "font-family": ["font-family"],
-  "font-size": ["font-size"],
-  "font-weight": ["font-weight"],
-  "font-style": ["font-style"],
-  "font-stretch": ["font-stretch"],
-  "line-height": ["leading"],
-  "letter-spacing": ["tracking"],
-  "text-transform": ["text-transform"],
-  "font-variant-numeric": ["fvn-normal", "fvn-figure"],
-  "font-feature-settings": ["font-features"],
-  color: ["text-color"],
-  "background-color": ["bg-color"],
-  "text-decoration-line": ["text-decoration"],
-  "text-decoration-style": ["text-decoration-style"],
-  "text-decoration-thickness": ["text-decoration-thickness"],
-  "text-decoration-color": ["text-decoration-color"],
-  "text-underline-offset": ["underline-offset"],
-  "text-shadow": ["text-shadow"],
-  "border-radius": ["rounded"],
-  padding: ["p", "px", "py", "ps", "pe", "pt", "pr", "pb", "pl"],
-  "padding-inline": ["px", "ps", "pe"],
-  "padding-block": ["py", "pt", "pb"],
-  opacity: ["opacity"],
-};
-
 /**
  * A tailwind-merge config for `extendTailwindMerge`. Styles conflict with each other
  * and with raw font utilities. Rich presets conflict with each other. Each mod is its
@@ -411,12 +480,17 @@ export function mergeConfig(cfg: TypesailConfig, m = resolveConfig(cfg)) {
     "typesail-rich": man.rich,
   };
   const conflictingClassGroups: Record<string, string[]> = { "typesail-style": STYLE_CONFLICTS };
-  for (const mod of man.mods) {
-    const id = `typesail-${mod.class}`;
-    classGroups[id] = [mod.class];
-    const groups = new Set(
-      mod.properties.filter((p) => !p.startsWith("&")).flatMap((p) => PROP_GROUPS[p] ?? []),
-    );
+  for (const mod of m.mods) {
+    const cls = modClass(m.n, mod);
+    const id = `typesail-${cls}`;
+    classGroups[id] = [cls];
+    // A property the mod keeps in every style, such as the family of a face without one,
+    // never takes effect, so it removes nothing.
+    const props = m.parts
+      .get(mod)!
+      .vars.filter((v) => !v.sel && m.rootVars.get(`${mod}-${v.slug}`) !== "initial")
+      .map((v) => v.prop);
+    const groups = new Set(props.flatMap((p) => PROP_GROUPS[p] ?? []));
     if (groups.size) conflictingClassGroups[id] = [...groups];
   }
   return { extend: { classGroups, conflictingClassGroups } };
@@ -427,6 +501,24 @@ export function generateMergeModule(cfg: TypesailConfig, m = resolveConfig(cfg))
   return [
     `// ${HEADER}`,
     `export const typesailMerge = ${JSON.stringify(mergeConfig(cfg, m), null, 2)};`,
+    "",
+  ].join("\n");
+}
+
+/**
+ * `typography.merge.d.ts`, so TypeScript projects can import `typography.merge.js` without
+ * `allowJs`. The groups depend on the config, their types don't.
+ */
+export function generateMergeTypes(): string {
+  return [
+    `// ${HEADER}`,
+    "/** typesail's classes for tailwind-merge: `extendTailwindMerge(typesailMerge)`. */",
+    "export declare const typesailMerge: {",
+    "  extend: {",
+    "    classGroups: Record<string, string[]>;",
+    "    conflictingClassGroups: Record<string, string[]>;",
+    "  };",
+    "};",
     "",
   ].join("\n");
 }

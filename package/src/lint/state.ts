@@ -40,12 +40,18 @@ export interface State {
   boundaries: Set<string>;
   removed: Set<string>;
   table: Record<string, string[]>;
+  /** The theme's `--leading-*` names, when the manifest records them. */
+  leading: Set<string> | undefined;
   /** By property: the tags and classes (`<em>`, `type-mod-em`) of elements and mods that set it. */
   setters: Map<string, string[]>;
   /** By tag or class from `setters`: every type property it sets. */
   setterProps: Map<string, Set<string>>;
   /** Whether any element or mod sets a decoration property, which turns on that group. */
   ownsDecoration: boolean;
+  /** The class prefix (`prefix.type`), read off the style names: `type` in `type-body-300`. */
+  prefix: string;
+  /** The style classes the rich presets give each heading level, for messages. */
+  headings: Record<string, string[]>;
   /** Example classes for messages. */
   exampleStyle: string;
   exampleWeight: string | undefined;
@@ -132,6 +138,8 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
   }
   for (const m of manifest.mods) add([m.class], m.properties);
   const weightSuffix = new RegExp(`-(${WEIGHTS.join("|")})$`);
+  // `prefix.type` is letters and digits, so it ends at a style name's first hyphen.
+  const prefix = manifest.styles[0]?.split("-")[0] ?? "type";
   return {
     manifestPath,
     manifest,
@@ -143,13 +151,16 @@ function derive(manifestPath: string, manifest: Manifest, s: Record<string, unkn
     boundaries: new Set(manifest.boundaries),
     removed: new Set(manifest.tailwind?.removed ?? []),
     table: manifest.tailwind?.classes ?? {},
+    leading: manifest.tailwind?.leading && new Set(manifest.tailwind.leading),
     setters,
     setterProps,
     ownsDecoration: [...setters.keys()].some(
       (p) => p.startsWith("text-decoration") || p === "text-underline-offset",
     ),
+    prefix,
+    headings: manifest.headings ?? {},
     exampleStyle:
-      manifest.styles.find((c) => !weightSuffix.test(c)) ?? manifest.styles[0] ?? "type-*",
+      manifest.styles.find((c) => !weightSuffix.test(c)) ?? manifest.styles[0] ?? `${prefix}-*`,
     exampleWeight: manifest.styles.find((c) => weightSuffix.test(c)),
   };
 }

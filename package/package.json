@@ -38,6 +38,7 @@
     }
   },
   "scripts": {
+    "prepack": "cp ../README.md ../LICENSE .",
     "prepublishOnly": "vp run build"
   },
   "dependencies": {
@@ -51,7 +52,9 @@
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "eslint-floor": "catalog:",
     "oxlint": "catalog:",
+    "oxlint-floor": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

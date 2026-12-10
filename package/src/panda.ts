@@ -208,10 +208,13 @@ interface ClassNaming {
   separator: string;
 }
 
+/** The class Panda gives a rich preset or the boundary: `type-rich_prose`, `pd-type-rich=prose`. */
+const richClass = (m: Model, naming: ClassNaming, name: string) =>
+  `${naming.prefix ? `${naming.prefix}-` : ""}${m.n.cls(m.n.rich)}${naming.separator}${name}`;
+
 function richCss(m: Model, naming: ClassNaming): Record<string, TypesailStyle> {
-  const rich = `${naming.prefix ? `${naming.prefix}-` : ""}${m.n.cls(m.n.rich)}`;
   const classOf = (p: ResolvedPreset | "none") =>
-    classSelector(`${rich}${naming.separator}${p === "none" ? "none" : p.name}`);
+    classSelector(richClass(m, naming, p === "none" ? "none" : p.name));
   const css: Record<string, TypesailStyle> = {};
   for (const p of m.presets) {
     const { scope, rules } = richRules(m, p, classOf, false);
@@ -223,24 +226,28 @@ function richCss(m: Model, naming: ClassNaming): Record<string, TypesailStyle> {
 }
 
 /** The class-name settings Panda resolved, or an error when typesail can't predict them. */
-function classNaming(config: { hash?: unknown; prefix?: unknown; separator?: unknown }) {
-  const hash = config.hash;
-  if (
-    hash === true ||
-    (typeof hash === "object" && hash !== null && "className" in hash && hash.className)
-  ) {
-    throw new TypesailError(
-      "Panda's hash option makes class names opaque, and typesail's rich presets need to know theirs (type-rich_prose); turn hash off, or set hash: { cssVar: true, className: false }",
-    );
-  }
+function classNaming(
+  m: Model,
+  config: { hash?: unknown; prefix?: unknown; separator?: unknown },
+): ClassNaming {
   const prefix = config.prefix;
-  return {
+  const naming = {
     prefix:
       (typeof prefix === "object" && prefix !== null
         ? (prefix as { className?: string }).className
         : (prefix as string | undefined)) ?? "",
     separator: (config.separator as string | undefined) ?? "_",
   };
+  const hash = config.hash;
+  if (
+    hash === true ||
+    (typeof hash === "object" && hash !== null && "className" in hash && hash.className)
+  ) {
+    throw new TypesailError(
+      `Panda's hash option makes class names opaque, and typesail's rich presets need to know theirs (${richClass(m, naming, m.presets[0]!.name)}); turn hash off, or set hash: { cssVar: true, className: false }`,
+    );
+  }
+  return naming;
 }
 
 /**
@@ -269,7 +276,7 @@ export function typesailPreset(config: TypesailConfig): Preset {
         if (!m.presets.length) return;
         return {
           ...resolved,
-          globalCss: { ...resolved.globalCss, ...richCss(m, classNaming(resolved)) },
+          globalCss: { ...resolved.globalCss, ...richCss(m, classNaming(m, resolved)) },
         } as Config;
       },
     },

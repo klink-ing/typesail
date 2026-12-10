@@ -8,7 +8,13 @@ import {
   type TypesailConfig,
   type UseConfig,
 } from "./config";
-import { generateCss, generateManifest, resolveConfig, TypesailError } from "./generate";
+import {
+  generateCss,
+  generateManifest,
+  generateMarkdown,
+  resolveConfig,
+  TypesailError,
+} from "./generate";
 
 const body = (extra: Partial<UseConfig> = {}): UseConfig =>
   ({ style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } }, ...extra }) as UseConfig;
@@ -89,7 +95,7 @@ test("layers: snippets merge before a layer's own fields, sizes and weights over
   assert.equal(s["type-title-400-bold"]!.tracking, "-0.03em");
 });
 
-test("snippet cycles, mixed node forms and raw fontWeight fail", () => {
+test("snippet cycles and raw fontWeight fail", () => {
   assert.throws(
     () =>
       resolveConfig(
@@ -99,11 +105,6 @@ test("snippet cycles, mixed node forms and raw fontWeight fail", () => {
         ),
       ),
     /snippet cycle: a → b → a/,
-  );
-  assert.throws(
-    () =>
-      resolveConfig(cfg({ body: { sizes: { 300: { extends: [], fontSize: "1rem" } } } as never })),
-    /mixes config keys \(extends\) with CSS \(fontSize\)/,
   );
   assert.throws(
     () => resolveConfig(cfg({ body: body({ style: { fontFamily: "sans", fontWeight: 600 } }) })),
@@ -119,6 +120,40 @@ test("faces remap a weight name to another family and number", () => {
     ),
   );
   assert.deepEqual(s["type-display-300"]!.strong, { weight: 400, family: '"Concourse 6"' });
+});
+
+test("a face's variation settings reach the style, the html default and <strong>", () => {
+  const css = generateCss(
+    cfg(
+      {
+        body: body(),
+        display: body({
+          face: "bold",
+          faces: { bold: { weight: 650, variation: '"wght" 650, "opsz" 72' } },
+        }),
+      },
+      {
+        faces: { regular: { variation: '"wght" 400' }, black: { variation: '"wght" 900' } },
+        elements: { strong: { face: "black" } },
+      },
+    ),
+  );
+  assert.match(
+    rule(css, "  html"),
+    /font-variation-settings: var\(--type-m-font-variation-settings, "wght" 400\);/,
+  );
+  // A use's faces replace the global face of the same name.
+  const display = rule(css, "@utility type-display-300");
+  assert.match(display, /font-weight: var\(--type-m-font-weight, 650\);/);
+  assert.match(
+    display,
+    /font-variation-settings: var\(--type-m-font-variation-settings, "wght" 650, "opsz" 72\);/,
+  );
+  assert.match(rule(css, "  :root"), /--type-strong-font-variation-settings: "wght" 900;/);
+  assert.match(
+    css,
+    /\n {2}b,\n {2}strong \{[^}]*font-variation-settings: var\(--type-strong-font-variation-settings, revert-layer\);/,
+  );
 });
 
 test("fluid sizes use a named range, the node's range, or a one-off", () => {
@@ -204,6 +239,17 @@ test("CSS-wide keywords can't travel in an element's or mod's variable", () => {
       resolveConfig(cfg({ body: body() }, { mods: { caps: { textTransform: "revert-layer" } } })),
     /mods\.caps: textTransform "revert-layer" would apply to the variable.*use `keep`/,
   );
+  assert.throws(
+    () => resolveConfig(cfg({ body: body() }, { elements: { small: { fontSize: "inherit" } } })),
+    /^elements\.small: fontSize "inherit" would apply to the variable that carries it, not to font-size; use `keep` for the browser's own style; use 1em for the surrounding text's size$/,
+  );
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg({ body: body() }, { elements: { mark: { "&:hover": { backgroundColor: "unset" } } } }),
+      ),
+    /^elements\.mark: "&:hover" backgroundColor "unset" would apply to the variable that carries it, not to background-color; use `keep` for the browser's own style$/,
+  );
 });
 
 test("variables nobody overrides go on :root once; overridden or base-relative ones on every style", () => {
@@ -278,6 +324,27 @@ test("mods: style classes read shared properties through variables; later mods w
   );
 });
 
+test("a property both a style and a mod set is read through the shared mod variable", () => {
+  const css = generateCss(
+    cfg(
+      { body: body({ style: { fontFamily: "sans", color: "navy" } }), label: body() },
+      { mods: { loud: { color: "red", backgroundColor: "yellow" } } },
+    ),
+  );
+  assert.match(css, /@property --type-m-color \{ syntax: "\*"; inherits: false; \}/);
+  assert.match(rule(css, "@utility type-body-300"), /\n {2}color: var\(--type-m-color, navy\);/);
+  assert.notMatch(rule(css, "@utility type-label-300"), /\n {2}color:/);
+  const reader = rule(css, '  :where([class*="type-mod-"])');
+  assert.match(reader, /--type-m-color: var\(--type-x-loud-color\);/);
+  assert.match(reader, /\n {4}color: var\(--type-m-color, revert-layer\);/);
+  // No style sets background-color, so the reader applies the mod's value directly.
+  assert.notMatch(css, /--type-m-background-color/);
+  assert.match(
+    reader,
+    /\n {4}background-color: var\(--type-x-loud-background-color, revert-layer\);/,
+  );
+});
+
 test("rich presets: headings, plain, preset overrides and the bare default class", () => {
   const css = generateCss(
     cfg(
@@ -303,6 +370,70 @@ test("rich presets: headings, plain, preset overrides and the bare default class
   assert.match(mail, /--type-em-font-style: initial;/);
 });
 
+test("h1–h6 get no global style; only a rich preset styles them, inside itself", () => {
+  const rest: Partial<TypesailConfig> = {
+    default: "title-300",
+    elements: {
+      strong: { face: "bold" },
+      em: { fontStyle: "italic" },
+      link: { color: "blue" },
+      code: { fontFamily: "mono" },
+      small: { fontSize: scale(0.8) },
+      mark: { backgroundColor: "yellow" },
+      u: { textDecorationLine: "underline" },
+    },
+    mods: { caps: { textTransform: "uppercase" } },
+  };
+  const uses = { body: body(), title: body() };
+  const heading = /\bh[1-6]\b/;
+  assert.notMatch(generateCss(cfg(uses, rest)), heading);
+  for (const scoping of ["compat", "off"] as const) {
+    const css = generateCss(
+      cfg(uses, { ...rest, scoping, rich: { prose: { headings: { h1: "title-300" } } } }),
+    );
+    const lines = css.split("\n").filter((l) => heading.test(l));
+    assert.isNotEmpty(lines);
+    for (const l of lines) assert.include(l, ".type-rich-prose", `unscoped heading: ${l}`);
+  }
+});
+
+test("a preset without base takes the page default's style", () => {
+  const c = cfg(
+    {
+      body: body(),
+      title: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "2rem" } } },
+    },
+    { default: "title-300", scoping: "off", rich: { prose: {}, note: { base: "body-300" } } },
+  );
+  const css = generateCss(c);
+  const prose = rule(css, "  .type-rich-prose");
+  assert.match(prose, /--type-base: 2rem;/);
+  assert.match(prose, /font-family: var\(--type-m-font-family, serif\);/);
+  const note = rule(css, "  .type-rich-note");
+  assert.match(note, /--type-base: 1rem;/);
+  assert.match(note, /font-family: var\(--type-m-font-family, sans\);/);
+  const md = generateMarkdown(c);
+  assert.include(md, "\n| `type-rich-prose` | `type-title-300` |");
+  assert.include(md, "\n| `type-rich-note` | `type-body-300` |");
+});
+
+test("blockSpacing defaults to 1em, and a preset can set its own", () => {
+  const c = cfg(
+    { body: body() },
+    { scoping: "off", rich: { prose: {}, chat: { blockSpacing: "0.5lh" } } },
+  );
+  const css = generateCss(c);
+  const spacing = (preset: string, value: string) =>
+    new RegExp(
+      `\\n {2}\\.type-rich-${preset} :where\\(p, [^)]*\\) \\+ :where\\(\\*\\) \\{\\n {4}margin-top: ${value};\\n {2}\\}`,
+    );
+  assert.match(css, spacing("prose", "1em"));
+  assert.match(css, spacing("chat", "0\\.5lh"));
+  const md = generateMarkdown(c);
+  assert.include(md, "\n| `type-rich-prose` | `type-body-300` | unstyled | 1em |");
+  assert.include(md, "\n| `type-rich-chat` | `type-body-300` | unstyled | 0.5lh |");
+});
+
 test("prefixes are configurable everywhere, and the mod/rich words are reserved", () => {
   const css = generateCss(
     cfg(
@@ -319,7 +450,7 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
   assert.match(css, /:where\(\[class\*="ts-x-"\]\)/);
   assert.match(
     css,
-    /:where\(\.ts-prose-article\) :where\(ul\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
+    /:where\(\.ts-prose-article\) :where\(p, [^)]*\) \+ :where\(\*\):not\(:where\(\.ts-prose-article :is\(\.ts-prose-none\), \.ts-prose-article :is\(\.ts-prose-none\) \*\)\)/,
   );
   assert.notMatch(css, /--type-|\btype-/);
   // Variables follow the type prefix unless prefix.var says otherwise.
@@ -338,6 +469,42 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
   assert.throws(() => resolveConfig(cfg({ rich: body() })), /reserved by prefix.rich/);
 });
 
+test("prefix.var can't be any of Tailwind v4's theme namespaces", () => {
+  // The "Theme variable namespaces" table in tailwindcss.com/docs/theme, plus text-shadow,
+  // which the default theme has had since 4.1.
+  const namespaces = [
+    "color",
+    "font",
+    "text",
+    "font-weight",
+    "tracking",
+    "leading",
+    "tab-size",
+    "breakpoint",
+    "container",
+    "spacing",
+    "radius",
+    "shadow",
+    "inset-shadow",
+    "drop-shadow",
+    "text-shadow",
+    "blur",
+    "perspective",
+    "zoom",
+    "aspect",
+    "ease",
+    "animate",
+  ];
+  for (const ns of namespaces) {
+    assert.throws(
+      () => resolveConfig(cfg({ body: body() }, { prefix: { var: ns } })),
+      new RegExp(
+        `prefix\\.var "${ns}" puts variables like --${ns}-base in Tailwind's --${ns}-\\* theme namespace`,
+      ),
+    );
+  }
+});
+
 test("scoping: compat excludes boundaries and other presets, native uses @scope, off does neither", () => {
   const uses = { body: body(), title: body() };
   const rich = { prose: { headings: { h1: "title-300" as const } }, chat: {} };
@@ -346,11 +513,13 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
   const off = generateCss(cfg(uses, { rich, scoping: "off" }));
   const O = ":is(.type-rich-none, .type-rich-chat)";
   assert.ok(
-    compat.includes(`:where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} *))`),
+    compat.includes(
+      `:where(.type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O}, .type-rich-prose ${O} *))`,
+    ),
   );
   assert.ok(
     compat.includes(
-      `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O} *))`,
+      `:where(.type-rich-prose ${O} .type-rich-prose) :where(h1):not(:where(.type-rich-prose ${O} .type-rich-prose ${O}, .type-rich-prose ${O} .type-rich-prose ${O} *))`,
     ),
   );
   const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 3 } }));
@@ -360,6 +529,108 @@ test("scoping: compat excludes boundaries and other presets, native uses @scope,
   assert.match(native, /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\)/);
   assert.match(off, /\.type-rich-prose :where\(h1\) \{/);
   assert.notMatch(off.slice(off.indexOf(".type-rich-prose {")), /rich-none|@scope|:not\(/);
+});
+
+test("rich presets write their blocks under the preset's scoping, and no block values of their own", () => {
+  const uses = { body: body() };
+  const rich = {
+    prose: {
+      blocks: {
+        ul: { listStyle: "square", paddingInlineStart: "2em" },
+        "dl dt": { fontStyle: "italic" },
+      },
+    },
+    chat: {},
+  };
+  const compat = generateCss(cfg(uses, { rich }));
+  const O = ":is(.type-rich-none, .type-rich-chat)";
+  const at = compat.indexOf(
+    `\n  :where(.type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O}, .type-rich-prose ${O} *)),\n`,
+  );
+  assert.ok(at >= 0, "no compat ul rule");
+  const ul = compat.slice(at, compat.indexOf("\n  }", at) + 4);
+  assert.ok(
+    ul.includes(
+      `:where(.type-rich-prose ${O} .type-rich-prose) :where(ul):not(:where(.type-rich-prose ${O} .type-rich-prose ${O}, .type-rich-prose ${O} .type-rich-prose ${O} *))`,
+    ),
+  );
+  assert.match(ul, /\{\n {4}list-style: square;\n {4}padding-inline-start: 2em;\n {2}\}/);
+  assert.match(
+    compat,
+    /:where\(\.type-rich-prose\) :where\(dl dt\):not\([^{]*\{\n {4}font-style: italic;/,
+  );
+  // Blocks come after block spacing, which keeps its 1em default.
+  assert.ok(compat.indexOf("margin-top: 1em;") < compat.indexOf("list-style: square;"));
+
+  const deep = generateCss(cfg(uses, { rich, scoping: { mode: "compat", depth: 2 } }));
+  const d = deep.indexOf(":where(.type-rich-prose) :where(ul)");
+  assert.equal(deep.slice(d, deep.indexOf("{", d)).split(",\n").length, 3);
+
+  const native = generateCss(cfg(uses, { rich, scoping: "native" }));
+  assert.match(
+    native,
+    /@scope \(\.type-rich-prose\) to \(\.type-rich-none, \.type-rich-chat\) \{[^@]*\n {4}:where\(ul\) \{\n {6}list-style: square;/,
+  );
+  const off = generateCss(cfg(uses, { rich, scoping: "off" }));
+  assert.match(off, /\n {2}\.type-rich-prose :where\(ul\) \{\n {4}list-style: square;/);
+
+  // A block nests like any style block.
+  const marker = generateCss(
+    cfg(uses, {
+      scoping: "off",
+      rich: { prose: { blocks: { li: { "&::marker": { color: "red" }, paddingInlineStart: 0 } } } },
+    }),
+  );
+  assert.match(
+    marker,
+    /\n {2}\.type-rich-prose :where\(li\) \{\n {4}padding-inline-start: 0;\n {4}&::marker \{\n {6}color: red;\n {4}\}\n {2}\}/,
+  );
+
+  // A fluid() size in a block uses the preset's range, as the preset's own size does.
+  const fluidBlocks = (preset: object, use: Partial<UseConfig> = {}) =>
+    generateCss(
+      cfg(
+        { body: body(use) },
+        {
+          scoping: "off",
+          fluid: { default: { from: 20, to: 80 }, card: { from: 16, to: 36, unit: "cqi" } },
+          rich: { prose: { ...preset, blocks: { blockquote: { fontSize: fluid(1, 1.25) } } } },
+        },
+      ),
+    );
+  assert.match(fluidBlocks({}), /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*vw/);
+  assert.match(
+    fluidBlocks({ fluid: "card" }),
+    /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*cqi/,
+  );
+  assert.match(
+    fluidBlocks({}, { fluid: "card" }),
+    /:where\(blockquote\) \{\n {4}font-size: clamp\([^)]*cqi/,
+  );
+
+  // chat has no blocks: typesail leaves its lists and quotes to the browser and preflight.
+  for (const css of [compat, native, off]) {
+    const start = css.search(/@scope \(\.type-rich-chat\)|\n {2}\.type-rich-chat \{/);
+    assert.ok(start >= 0, "no chat preset");
+    const chat = css.slice(start);
+    assert.notMatch(chat, /:where\((ul|ol|blockquote)\)|list-style|border-inline-start|opacity/);
+    assert.match(chat, /margin-top: 1em;/);
+  }
+});
+
+test("a preset's blocks fail on keep, a block that sets nothing, and a non-object", () => {
+  const fails = (blocks: unknown) => () =>
+    resolveConfig(cfg({ body: body() }, { rich: { prose: { blocks } as never } }));
+  assert.throws(
+    fails({ ul: { listStyle: keep } }),
+    /rich\.prose\.blocks\["ul"\]: `keep` is for elements and mods; leave the property out to keep the browser's style/,
+  );
+  assert.throws(
+    fails({ ul: { "&::marker": {} } }),
+    /rich\.prose\.blocks\["ul"\]: sets nothing; give it properties or remove it/,
+  );
+  assert.throws(fails("ul"), /rich\.prose\.blocks must be an object of selectors/);
+  assert.throws(fails({ ul: "disc" }), /rich\.prose\.blocks\["ul"\]: style must be an object/);
 });
 
 test("tailwind.reset emits the theme reset and refuses references into it", () => {
@@ -397,19 +668,22 @@ test("legacy names can't be generated classes, and go into the manifest", () => 
   assert.deepEqual(man.legacy, { "type-bold": "type-mod-strong" });
 });
 
-test("warnings: fixed leading doesn't follow tags and mods that resize text", () => {
-  const m = resolveConfig(
-    cfg(
-      {
-        body: {
-          style: { fontFamily: "sans" },
-          sizes: { 300: { fontSize: "1rem", lineHeight: "24px" } },
-        },
-      },
-      { elements: { small: { fontSize: scale(0.8) } } },
-    ),
-  );
-  assert.match(m.warnings[0]!, /type-body-300|body-300: lineHeight 24px is a fixed length/);
+test("warnings: fixed leading and tracking don't follow tags and mods that resize text", () => {
+  const warnings = (size: Record<string, string | number>, rest: Partial<TypesailConfig> = {}) =>
+    resolveConfig(
+      cfg(
+        { body: { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem", ...size } } } },
+        rest,
+      ),
+    ).warnings;
+  const small = { elements: { small: { fontSize: scale(0.8) } } };
+  assert.deepEqual(warnings({ lineHeight: "24px", letterSpacing: "0.5px" }, small), [
+    "body-300: lineHeight 24px is a fixed length, so <small>, <code> and mods that resize text keep it; prefer a unitless lineHeight",
+    "body-300: letterSpacing 0.5px is a fixed length, so <small>, <code> and mods that resize text keep it; prefer letterSpacing in em",
+  ]);
+  assert.deepEqual(warnings({ lineHeight: 1.5, letterSpacing: "0.01em" }, small), []);
+  // Nothing resizes text, so nothing to warn about.
+  assert.deepEqual(warnings({ lineHeight: "24px", letterSpacing: "0.5px" }), []);
 });
 
 test("the manifest records each mod's properties and parent-relative sizes", () => {
@@ -427,6 +701,32 @@ test("the manifest records each mod's properties and parent-relative sizes", () 
   assert.deepEqual(tiny.parentRelativeSize, ["em"]);
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small2")!.parentRelativeSize, []);
   assert.deepEqual(man.mods.find((x) => x.class === "type-mod-small")!.parentRelativeSize, []);
+});
+
+test("vendor-prefixed properties keep their leading dash, csstype's obsolete Khtml ones too", () => {
+  const man = generateManifest(
+    cfg(
+      { body: body() },
+      {
+        mods: {
+          old: {
+            KhtmlOpacity: "0.5",
+            WebkitLineClamp: "2",
+            MozAppearance: "none",
+            msFilter: "none",
+            OTransition: "none",
+          },
+        },
+      },
+    ),
+  );
+  assert.deepEqual(man.mods[0]!.properties, [
+    "-khtml-opacity",
+    "-webkit-line-clamp",
+    "-moz-appearance",
+    "-ms-filter",
+    "-o-transition",
+  ]);
 });
 
 test("the manifest has a format, element properties and the reset namespaces", () => {
@@ -458,6 +758,16 @@ test("the manifest has a format, element properties and the reset namespaces", (
   assert.equal("tailwind" in man, false);
 });
 
+test("the manifest lists the rich-none boundary, and none under scoping: off", () => {
+  const boundaries = (rest: Partial<TypesailConfig>) =>
+    generateManifest(cfg({ body: body() }, { rich: { prose: {} }, ...rest })).boundaries;
+  assert.deepEqual(boundaries({}), ["type-rich-none"]);
+  assert.deepEqual(boundaries({ scoping: "native" }), ["type-rich-none"]);
+  assert.deepEqual(boundaries({ scoping: { mode: "compat", depth: 2 } }), ["type-rich-none"]);
+  assert.deepEqual(boundaries({ prefix: { type: "ts", rich: "prose" } }), ["ts-prose-none"]);
+  assert.deepEqual(boundaries({ scoping: "off" }), []);
+});
+
 test("a node that sets nothing and a use without sizes fail", () => {
   assert.throws(
     () => resolveConfig(cfg({ body: body() }, { mods: { caps: {} } })),
@@ -470,6 +780,163 @@ test("a node that sets nothing and a use without sizes fail", () => {
   assert.throws(
     () => resolveConfig(cfg({ body: body(), title: body({ sizes: {} }) })),
     /uses\.title: needs sizes; a use without them generates no classes/,
+  );
+});
+
+test("the config types reject the keys generate rejects", () => {
+  const sized = { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } };
+  const configs = [
+    () =>
+      defineConfig({
+        uses: { body: sized },
+        // @ts-expect-error a rich preset's weight comes from its base style
+        rich: { chat: { face: "bold" } },
+      }),
+    () =>
+      defineConfig({
+        uses: {
+          body: {
+            ...sized,
+            offers: ["bold"],
+            // @ts-expect-error a weight's face is its name
+            sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { face: "bold" } } } },
+          },
+        },
+      }),
+    () =>
+      defineConfig({
+        uses: { body: sized },
+        // @ts-expect-error a snippet has a layer's keys
+        snippets: { s: { sizes: {} } },
+      }),
+    () =>
+      defineConfig({
+        // @ts-expect-error a size takes no offers
+        uses: { body: { ...sized, sizes: { 300: { offers: [], style: { fontSize: "1rem" } } } } },
+      }),
+    // @ts-expect-error a use takes no plain
+    () => defineConfig({ uses: { body: { ...sized, plain: true } } }),
+  ];
+  for (const c of configs) assert.throws(() => resolveConfig(c()), /isn't an? [a-z ]+ key/);
+});
+
+test("a node that mixes config keys with bare CSS fails to type-check and to generate", () => {
+  const sized = { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } };
+  const mixedSize = () =>
+    defineConfig({
+      uses: {
+        body: {
+          ...sized,
+          // @ts-expect-error a size is config keys with CSS in `style`, or bare CSS
+          sizes: { 300: { extends: [], fontSize: "1rem" } },
+        },
+      },
+    });
+  const mixedElement = () =>
+    defineConfig({
+      uses: { body: sized },
+      // @ts-expect-error an element is config keys with CSS in `style`, or bare CSS
+      elements: { strong: { face: "bold", color: "red" } },
+    });
+  assert.throws(
+    () => resolveConfig(mixedSize()),
+    /uses\.body\.sizes\.300: mixes config keys \(extends\) with CSS \(fontSize\)/,
+  );
+  assert.throws(
+    () => resolveConfig(mixedElement()),
+    /elements\.strong: mixes config keys \(face\) with CSS \(color\)/,
+  );
+});
+
+test("an element or mod can't extend a snippet that carries elements or mods", () => {
+  const snippets = {
+    linked: { elements: { link: { color: "blue" } } },
+    loud: { mods: { caps: { letterSpacing: "0.1em" } } },
+    red: { color: "darkred" },
+  };
+  const top = {
+    snippets,
+    elements: { link: { color: "currentColor" } },
+    mods: { caps: { textTransform: "uppercase", letterSpacing: "0.05em" } },
+  };
+  const fails =
+    (uses: Record<string, UseConfig>, rest: Partial<TypesailConfig> = {}) =>
+    () =>
+      resolveConfig(cfg(uses, { ...top, ...rest }));
+  assert.throws(
+    fails(
+      { body: body() },
+      { elements: { ...top.elements, code: { extends: ["linked"], tags: ["code"] } } },
+    ),
+    /elements\.code: snippet "linked" carries elements or mods, so it can't style an element or mod/,
+  );
+  assert.throws(
+    fails({ body: body() }, { mods: { quiet: { extends: ["loud"] } } }),
+    /mods\.quiet: snippet "loud" carries elements or mods/,
+  );
+  assert.throws(
+    fails({ body: body({ elements: { link: { extends: ["loud"] } } }) }),
+    /uses\.body\.elements\.link: snippet "loud" carries elements or mods/,
+  );
+  assert.throws(
+    fails({ body: body({ mods: { caps: { extends: ["linked"] } } }) }),
+    /uses\.body\.mods\.caps: snippet "linked" carries elements or mods/,
+  );
+  // A snippet of plain CSS styles one, and a layer extends either kind.
+  const css = generateCss(
+    cfg(
+      { body: body({ extends: ["linked", "loud"], elements: { link: { extends: ["red"] } } }) },
+      top,
+    ),
+  );
+  // One style, so its values go on :root.
+  assert.match(rule(css, "  :root"), /--type-link-color: darkred;/);
+  assert.match(rule(css, "  :root"), /--type-caps-letter-spacing: 0\.1em;/);
+});
+
+test("an element or mod override that sets nothing fails at every layer", () => {
+  const top = {
+    elements: { code: { color: "red" } },
+    mods: { caps: { textTransform: "uppercase" } },
+  };
+  const fails =
+    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    () =>
+      resolveConfig(cfg(uses as never, { ...top, ...rest } as never));
+  assert.throws(
+    fails({ body: body({ elements: { code: {} } }) }),
+    /uses\.body\.elements\.code: sets nothing; give it properties or remove it/,
+  );
+  assert.throws(
+    fails({ body: body({ sizes: { 300: { style: { fontSize: "1rem" }, mods: { caps: {} } } } }) }),
+    /uses\.body\.sizes\.300\.mods\.caps: sets nothing/,
+  );
+  assert.throws(
+    fails({
+      body: body({
+        offers: ["bold"],
+        sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { mods: { caps: {} } } } } },
+      }),
+    }),
+    /uses\.body\.sizes\.300\.weights\.bold\.mods\.caps: sets nothing/,
+  );
+  assert.throws(
+    fails({ body: body() }, { snippets: { s: { elements: { code: { style: {} } } } } }),
+    /snippets\.s\.elements\.code: sets nothing/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { elements: { code: { "&:hover": {} } } } } }),
+    /rich\.chat\.elements\.code: sets nothing/,
+  );
+  // Values that come from a snippet count.
+  resolveConfig(
+    cfg(
+      { body: body({ elements: { code: { extends: ["red"] } } }) },
+      {
+        ...top,
+        snippets: { red: { color: "darkred" } },
+      },
+    ),
   );
 });
 
@@ -515,7 +982,7 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
   );
   assert.throws(
     fails({ mods: { caps: { tags: ["abbr"], style: { color: "red" } } as never } }),
-    /mods\.caps: mods only make a class, so they take no tags or mod/,
+    /mods\.caps: "tags" isn't a mod key; mods only make a class, so they take no tags or mod/,
   );
   assert.throws(
     fails(
@@ -546,11 +1013,11 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
 
 test("unknown elements and mods fail with the config path", () => {
   assert.throws(
-    () => resolveConfig(cfg({ body: body({ elements: { nope: {} } as never }) })),
+    () => resolveConfig(cfg({ body: body({ elements: { nope: { color: "red" } } as never }) })),
     /body-300: unknown element "nope"/,
   );
   assert.throws(
-    () => resolveConfig(cfg({ body: body({ mods: { caps: {} } }) })),
+    () => resolveConfig(cfg({ body: body({ mods: { caps: { color: "red" } } }) })),
     /body-300: unknown mod "caps"; declare it in the top-level mods/,
   );
   assert.ok(new TypesailError("x") instanceof Error);
@@ -561,5 +1028,250 @@ test("unknown top-level keys fail instead of being ignored", () => {
     () =>
       resolveConfig({ ...cfg({ body: body() }), inline: { strong: { face: "bold" } } } as never),
     /config: unknown key "inline"; the top-level keys are faces, default, fluid, .*, tailwind/,
+  );
+});
+
+test("typography.md lists the global element and mod values before the uses", () => {
+  const md = generateMarkdown(
+    cfg({ body: body(), label: body() }, { mods: { caps: { letterSpacing: "0.05em" } } }),
+  );
+  const sections = md.split("\n").filter((l) => l.startsWith("## "));
+  assert.deepEqual(sections, ["## Elements and mods", "## body", "## label"]);
+  assert.include(md, "\n- `type-mod-caps`: letter-spacing `0.05em`\n");
+});
+
+test("typography.md names the use, size, weight or snippet behind each difference", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        title: {
+          extends: ["display"],
+          style: { fontFamily: "sans" },
+          mods: { quiet: { color: "gray" } },
+          offers: ["bold"],
+          sizes: {
+            100: { fontSize: "1rem" },
+            200: {
+              style: { fontSize: "2rem" },
+              mods: { caps: { letterSpacing: "0.12em" } },
+              weights: { bold: { mods: { quiet: { color: "black" } } } },
+            },
+          },
+        },
+      },
+      {
+        default: "title-100",
+        mods: { caps: { letterSpacing: "0.05em" }, quiet: { color: "silver" } },
+        snippets: { display: { mods: { caps: { letterSpacing: "0.08em" } } } },
+      },
+    ),
+  );
+  const title = md.slice(md.indexOf("## title"));
+  const diffs = title.split("\n").filter((l) => l.startsWith("- "));
+  assert.deepEqual(diffs, [
+    "- `type-mod-caps` letter-spacing `0.08em`, set by `snippets.display` (`type-title-100`, `type-title-100-bold`)",
+    "- `type-mod-caps` letter-spacing `0.12em`, set by `uses.title.sizes.200` (`type-title-200`, `type-title-200-bold`)",
+    "- `type-mod-quiet` color `gray`, set by `uses.title` (`type-title-100`, `type-title-100-bold`, `type-title-200`)",
+    "- `type-mod-quiet` color `black`, set by `uses.title.sizes.200.weights.bold` (`type-title-200-bold`)",
+  ]);
+});
+
+test("typography.md lists a use's <strong> face only where it applies, not where strong steps up", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body({
+          elements: { strong: { face: "medium" }, em: { face: "semibold" } },
+          offers: ["semibold"],
+        }),
+      },
+      {
+        elements: { strong: { face: "bold" }, em: { face: keep, style: { fontStyle: "italic" } } },
+      },
+    ),
+  );
+  assert.include(
+    md,
+    "\n- `strong` (`b`, `strong`; `type-mod-strong`): face `bold`\n- `em` (`i`, `em`; `type-mod-em`): face `keep`, font-style `italic`\n",
+  );
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  assert.deepEqual(diffs, [
+    "- `strong` face `medium`, set by `uses.body` (`type-body-300`)",
+    "- `em` face `semibold`, set by `uses.body`",
+  ]);
+});
+
+test("typography.md shows values as configured, and the snippet an element extends", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body({
+          elements: { small: { extends: ["tiny"] } },
+          mods: { quiet: { color: keep } },
+        }),
+      },
+      {
+        fluid: { default: { from: 20, to: 60 } },
+        elements: { small: { fontSize: fluid(0.7, 0.8) } },
+        mods: { quiet: { color: "gray" } },
+        snippets: { tiny: { fontSize: scale(0.7) } },
+      },
+    ),
+  );
+  assert.include(md, "\n- `small` (`small`; `type-mod-small`): font-size `fluid(0.7, 0.8)`\n");
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  assert.deepEqual(diffs, [
+    "- `small` font-size `calc(var(--type-base, 1em) * 0.7)`, set by `snippets.tiny`",
+    "- `type-mod-quiet` color `keep`, set by `uses.body`",
+  ]);
+});
+
+test("typography.md lists a value a use renders differently through its fluid range or faces", () => {
+  const md = generateMarkdown(
+    cfg(
+      {
+        body: body(),
+        stat: body({
+          fluid: "card",
+          faces: { semibold: { weight: 650, family: "Display" }, bold: 750 },
+        }),
+      },
+      {
+        fluid: { default: { from: 20, to: 60 }, card: { from: 16, to: 36, unit: "cqi" } },
+        elements: {
+          strong: { face: "bold" },
+          small: { fontSize: fluid(0.7, 0.8) },
+          em: { face: "semibold" },
+        },
+      },
+    ),
+  );
+  const diffs = md.split("\n").filter((l) => l.startsWith("- ") && l.includes("set by"));
+  // <strong> is left out: its column in the table gives its face and weight per class.
+  assert.deepEqual(diffs, [
+    "- `small` font-size `fluid(0.7, 0.8)` over range `card`, set by `uses.stat.fluid`",
+    "- `em` face `semibold` (650, family `Display`), set by `uses.stat.faces.semibold`",
+  ]);
+  assert.include(md, "| bold (750) |");
+});
+
+test("typography.md lists the element and mod values each rich preset changes from its base style", () => {
+  const md = generateMarkdown(
+    cfg(
+      { body: body({ mods: { quiet: { color: "silver" } } }) },
+      {
+        elements: { link: { color: "blue" } },
+        mods: { quiet: { color: "gray" } },
+        snippets: { hushed: { mods: { quiet: { color: "black" } } } },
+        rich: {
+          chat: { base: "body-300", elements: { link: { color: "currentColor" } } },
+          note: { extends: ["hushed"] },
+          plainer: { base: "body-300" },
+        },
+      },
+    ),
+  );
+  const rich = md.slice(md.indexOf("## Rich text")).split("\n");
+  // The base style's own difference, quiet's silver, is listed under its use, not again here.
+  assert.deepEqual(
+    rich.filter((l) => l.startsWith("Elements and mods") || l.startsWith("- ")),
+    [
+      "Elements and mods in `type-rich-chat` that differ from its base style, `type-body-300`:",
+      "- `link` color `currentColor`, set by `rich.chat`",
+      "Elements and mods in `type-rich-note` that differ from its base style, `type-body-300`:",
+      "- `type-mod-quiet` color `black`, set by `snippets.hushed`",
+    ],
+  );
+});
+
+test("fluid ranges are checked where they're defined, even when no size uses them", () => {
+  const ranged = (fluid: NonNullable<TypesailConfig["fluid"]>) => () =>
+    resolveConfig(cfg({ body: body() }, { fluid }));
+  assert.throws(ranged({ hero: { from: 60, to: 20 } }), /fluid\.hero: from 60 must be below to 20/);
+  assert.throws(ranged({ hero: { from: 40, to: 40 } }), /fluid\.hero: from 40 must be below to 40/);
+  assert.throws(
+    ranged({ hero: { from: 20, to: 60, unit: "px" as never } }),
+    /fluid\.hero: unit "px" must be vw or cqi/,
+  );
+  // A one-off range is defined in fluid(), so it's checked there.
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg({
+          body: {
+            style: { fontFamily: "sans" },
+            sizes: { 300: { fontSize: fluid(1, 2, { from: 20, to: 60, unit: "vh" as never }) } },
+          },
+        }),
+      ),
+    /body-300\.fontSize: fluid range unit "vh" must be vw or cqi/,
+  );
+});
+
+test("each node kind takes only its own instruction keys", () => {
+  const fails =
+    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    () =>
+      resolveConfig(cfg(uses as never, rest as never));
+  const snippet = (s: Record<string, unknown>) =>
+    fails({ body: body({ extends: ["s"] }) }, { snippets: { s } });
+  assert.throws(
+    snippet({ sizes: { 300: { fontSize: "1rem" } } }),
+    /snippets\.s: "sizes" isn't a snippet key; a snippet takes extends, face, faces, fluid, elements, mods, style/,
+  );
+  assert.throws(snippet({ offers: ["bold"] }), /snippets\.s: "offers" isn't a snippet key/);
+  assert.throws(snippet({ purpose: "x" }), /snippets\.s: "purpose" isn't a snippet key/);
+  assert.throws(snippet({ headings: false }), /snippets\.s: "headings" isn't a snippet key/);
+  // A snippet nobody extends is checked too.
+  assert.throws(
+    fails({ body: body() }, { snippets: { unused: { sizes: {} } } }),
+    /snippets\.unused: "sizes" isn't a snippet key/,
+  );
+  assert.throws(
+    fails({
+      body: body({ sizes: { 300: { offers: ["bold"], style: { fontSize: "1rem" } } } } as never),
+    }),
+    /uses\.body\.sizes\.300: "offers" isn't a size key; a size takes extends, face, faces, fluid, elements, mods, style, weights/,
+  );
+  assert.throws(
+    fails({ body: body({ plain: true } as never) }),
+    /uses\.body: "plain" isn't a use key; a use takes .*, purpose, offers, sizes/,
+  );
+  assert.throws(
+    fails({
+      body: body({
+        offers: ["bold"],
+        sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { face: "bold" } } } },
+      } as never),
+    }),
+    /uses\.body\.sizes\.300\.weights\.bold: "face" isn't a weight key; a weight's face is its name/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { face: "bold" } } }),
+    /rich\.chat: "face" isn't a rich preset key; a preset's weight comes from its base style/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { offers: ["bold"] } } }),
+    /rich\.chat: "offers" isn't a rich preset key; a rich preset takes extends, faces, fluid, elements, mods, style, base, headings, blockSpacing, plain, blocks/,
+  );
+  // blocks belong to rich presets only.
+  const blocks = { ul: { listStyleType: "disc" } };
+  assert.throws(snippet({ blocks }), /snippets\.s: "blocks" isn't a snippet key/);
+  assert.throws(fails({ body: body({ blocks } as never) }), /uses\.body: "blocks" isn't a use key/);
+  assert.throws(
+    fails({ body: body({ sizes: { 300: { blocks, style: { fontSize: "1rem" } } } } as never) }),
+    /uses\.body\.sizes\.300: "blocks" isn't a size key/,
+  );
+  // Element and mod values take only extends, face and style.
+  assert.throws(
+    fails(
+      { body: body({ elements: { code: { fluid: "card", style: { color: "red" } } } } as never) },
+      { elements: { code: { color: "blue" } } },
+    ),
+    /uses\.body\.elements\.code: "fluid" isn't an element override key; an element override takes extends, face, style/,
+  );
+  assert.throws(
+    fails({ body: body() }, { mods: { caps: { faces: {}, style: { color: "red" } } } }),
+    /mods\.caps: "faces" isn't a mod key/,
   );
 });

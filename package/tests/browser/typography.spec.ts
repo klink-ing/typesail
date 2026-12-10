@@ -129,6 +129,77 @@ async function expectStyles(page: Page, expected: Styles) {
   }
 }
 
+type Rgb = [number, number, number];
+
+/**
+ * The share of an element's box, from a screenshot, that is close to each colour.
+ * Backgrounds and decorations painted by an ancestor show in no computed style of the
+ * element, only on screen.
+ */
+async function paintedColors<K extends string>(
+  page: Page,
+  id: string,
+  colors: Record<K, Rgb>,
+): Promise<Record<K, number>> {
+  const clip = (await page.locator(`#${id}`).boundingBox())!;
+  const png = await page.screenshot({ clip });
+  const want: [string, Rgb][] = Object.entries(colors);
+  const shares = await page.evaluate(
+    async ({ src, want }) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const { data } = ctx.getImageData(0, 0, img.width, img.height);
+      const counts = want.map(() => 0);
+      for (let i = 0; i < data.length; i += 4) {
+        want.forEach(([, [r, g, b]], j) => {
+          // Loose, so antialiasing and an engine's colour management still match.
+          const d =
+            Math.abs(data[i]! - r) + Math.abs(data[i + 1]! - g) + Math.abs(data[i + 2]! - b);
+          if (d < 120) counts[j]!++;
+        });
+      }
+      return counts.map((n) => n / (data.length / 4));
+    },
+    { src: `data:image/png;base64,${png.toString("base64")}`, want },
+  );
+  return Object.fromEntries(want.map(([k], j) => [k, shares[j]])) as Record<K, number>;
+}
+
+/** A mod that sets every type property and paints colour, a background and an underline. */
+const loud: TypesailConfig = {
+  faces: { black: { weight: 900, family: "serif", variation: '"wght" 900' } },
+  mods: {
+    loud: {
+      face: "black",
+      style: {
+        fontSize: "30px",
+        lineHeight: "40px",
+        letterSpacing: "3px",
+        fontStyle: "italic",
+        textTransform: "uppercase",
+        color: "rgb(0, 0, 255)",
+        backgroundColor: "rgb(0, 255, 0)",
+        textDecorationLine: "underline",
+        textDecorationColor: "rgb(255, 0, 0)",
+        textDecorationThickness: "4px",
+        textUnderlineOffset: "2px",
+      },
+    },
+  },
+  uses: {
+    body: {
+      style: { fontFamily: "monospace" },
+      sizes: { 300: { fontSize: "16px", lineHeight: "24px" } },
+    },
+  },
+};
+
 for (const target of TARGETS) {
   test.describe(target, () => {
     test("elements, styles and mods (example config)", async ({ page }) => {
@@ -350,6 +421,156 @@ for (const target of TARGETS) {
       });
     });
 
+    test("a nested style class resets an outer mod's type properties, not its paint", async ({
+      page,
+    }) => {
+      await load(
+        page,
+        target,
+        "mod-paint",
+        loud,
+        `<p class="type-body-300"><span id="outer" class="type-mod-loud"><span id="nested" class="type-body-300">nested</span></span></p>`,
+      );
+      await expectStyles(page, {
+        outer: {
+          fontFamily: "serif",
+          fontSize: 30,
+          lineHeight: 40,
+          letterSpacing: 3,
+          fontWeight: "900",
+          fontVariationSettings: "wght",
+          fontStyle: "italic",
+          textTransform: "uppercase",
+        },
+        // The style class sets every type property again, from its own values.
+        nested: {
+          fontFamily: "monospace",
+          fontSize: 16,
+          lineHeight: 24,
+          letterSpacing: 0,
+          fontWeight: "400",
+          fontVariationSettings: "normal",
+          fontStyle: "normal",
+          textTransform: "none",
+          // Inherited properties the style doesn't set come from the mod.
+          color: "rgb(0, 0, 255)",
+          textUnderlineOffset: "2px",
+        },
+      });
+      // The mod's background and underline are painted on the outer span and show through.
+      const painted = await paintedColors(page, "nested", {
+        background: [0, 255, 0],
+        underline: [255, 0, 0],
+        text: [0, 0, 255],
+      });
+      expect(painted.background, "background behind the nested text").toBeGreaterThan(0.25);
+      expect(painted.underline, "underline under the nested text").toBeGreaterThan(0);
+      expect(painted.text, "text in the mod's colour").toBeGreaterThan(0);
+    });
+
+    test("a plain Tailwind utility beats a mod on an element with a style class", async ({
+      page,
+    }) => {
+      // Panda has no such rule: whatever comes later in a css() call wins. The mods test
+      // checks that order.
+      test.skip(target === "panda", "Tailwind only");
+      // One utility for each property the mod sets.
+      const tw = [
+        "font-sans",
+        "text-[20px]",
+        "leading-[30px]",
+        "tracking-[5px]",
+        "font-light",
+        "[font-variation-settings:'wdth'_80]",
+        "not-italic",
+        "lowercase",
+        "text-[rgb(1,2,3)]",
+        "bg-[rgb(4,5,6)]",
+        "overline",
+        "decoration-[rgb(7,8,9)]",
+        "decoration-1",
+        "underline-offset-8",
+      ].join(" ");
+      await load(
+        page,
+        target,
+        "tw-over-mod",
+        loud,
+        `<p><span id="mod" class="type-body-300 type-mod-loud">x</span>
+<span id="after" class="type-body-300 type-mod-loud ${tw}">x</span>
+<span id="before" class="${tw} type-mod-loud type-body-300">x</span></p>`,
+      );
+      const utilities = {
+        fontFamily: "sans-serif",
+        fontSize: 20,
+        lineHeight: 30,
+        letterSpacing: 5,
+        fontWeight: "300",
+        fontVariationSettings: "wdth",
+        fontStyle: "normal",
+        textTransform: "lowercase",
+        color: "rgb(1, 2, 3)",
+        backgroundColor: "rgb(4, 5, 6)",
+        textDecorationLine: "overline",
+        textDecorationColor: "rgb(7, 8, 9)",
+        textDecorationThickness: 1,
+        textUnderlineOffset: 8,
+      };
+      await expectStyles(page, {
+        // The mod beats the style class it shares the element with…
+        mod: {
+          fontFamily: "serif",
+          fontSize: 30,
+          lineHeight: 40,
+          letterSpacing: 3,
+          fontWeight: "900",
+          fontVariationSettings: "wght",
+          fontStyle: "italic",
+          textTransform: "uppercase",
+          color: "rgb(0, 0, 255)",
+          backgroundColor: "rgb(0, 255, 0)",
+          textDecorationLine: "underline",
+          textDecorationColor: "rgb(255, 0, 0)",
+          textDecorationThickness: 4,
+          textUnderlineOffset: 2,
+        },
+        // …and a plain utility beats both, whatever the class order.
+        after: utilities,
+        before: utilities,
+      });
+    });
+
+    test("a face without a family keeps the family of the text around it", async ({ page }) => {
+      await load(
+        page,
+        target,
+        "face-family",
+        {
+          uses: { body: { style: { fontFamily: "serif" }, sizes: { 300: { fontSize: "16px" } } } },
+          faces: { black: { weight: 900, family: "fantasy" } },
+          elements: {
+            strong: { face: "bold" },
+            em: { face: "black", style: { fontStyle: "italic" } },
+            code: { fontFamily: "monospace" },
+          },
+        },
+        `<p class="type-body-300">text <strong id="s">bold</strong> <em id="e">black</em>
+<code><strong id="cs">bold</strong> <span id="cm" class="type-mod-strong">mod</span> <em id="ce">black</em></code>
+<span id="ms" class="type-body-300 type-mod-strong">styled</span></p>`,
+      );
+      await expectStyles(page, {
+        s: { fontFamily: "serif", fontWeight: "700" },
+        // Bold code stays code, from the tag or the mod class.
+        cs: { fontFamily: "monospace", fontWeight: "700" },
+        cm: { fontFamily: "monospace", fontWeight: "700" },
+        // A face with a family sets it, inside code too.
+        e: { fontFamily: "fantasy", fontWeight: "900" },
+        ce: { fontFamily: "fantasy", fontWeight: "900" },
+        // Beside a style class, the mod takes the style's family.
+        ms: { fontFamily: "serif", fontWeight: "700" },
+      });
+    });
+
     test("rich presets: base, headings, plain, and type-* overrides everywhere", async ({
       page,
     }) => {
@@ -358,7 +579,8 @@ for (const target of TARGETS) {
         target,
         "rich",
         example,
-        `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul></article>
+        `<article class="type-rich-prose"><h1 id="ph1">H1</h1><p>para <b id="pb">b</b></p><ul id="pul"><li>x</li></ul><ol id="pol"><li>x</li></ol><blockquote id="pq">q</blockquote>
+<div class="type-rich-none"><ul id="nul"><li>x</li></ul><blockquote id="nq">q</blockquote></div></article>
 <article class="type-rich-mail"><p>para <b id="mb">b</b> <i id="mi">i</i></p></article>
 <article class="type-rich-prose type-body-100" id="ov"><h1 id="ovh" class="type-title-100">small h1</h1><p id="ovp">p</p></article>
 <article class="type-rich-prose [&_h1]:type-title-200"><h1 id="arb">h1</h1></article>
@@ -368,7 +590,17 @@ for (const target of TARGETS) {
       await expectStyles(page, {
         ph1: { fontWeight: "600", fontSize: 48 },
         pb: { fontWeight: "600" },
-        pul: { listStyleType: "disc" },
+        // The example's blocks, inside the preset and not past its boundary.
+        pul: { listStyleType: "disc", paddingInlineStart: 24 },
+        pol: { listStyleType: "decimal", paddingInlineStart: 24 },
+        pq: {
+          borderInlineStartWidth: 3,
+          borderInlineStartStyle: "solid",
+          paddingInlineStart: 16,
+          opacity: "0.8",
+        },
+        nul: { listStyleType: "none", paddingInlineStart: 0 },
+        nq: { borderInlineStartWidth: 0, paddingInlineStart: 0, opacity: "1" },
         // plain: browser bolder from 400, and italic.
         mb: { fontWeight: "700" },
         mi: { fontStyle: "italic" },
@@ -382,43 +614,223 @@ for (const target of TARGETS) {
       });
     });
 
-    const NESTING = `
-<div class="type-rich-prose"><h1 id="n1">1</h1></div>
-<div class="type-rich-prose"><div class="type-rich-none"><h1 id="n2">2</h1><ul id="n2ul"><li>x</li></ul></div></div>
-<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><h1 id="n3">3</h1></div></div></div>
-<div class="type-rich-prose"><div class="type-rich-chat"><h1 id="n4">4</h1></div></div>
-<div class="type-rich-prose"><div class="type-rich-chat"><div class="type-rich-prose"><h1 id="n5">5</h1></div></div></div>
-<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><h1 id="n6">6</h1></div></div></div></div></div>
-<div class="type-rich-chat"><div class="type-rich-prose"><h1 id="n7">7</h1></div></div>`;
+    /** A preset whose every value differs from the page default's. */
+    const bounded = (scoping: "compat" | "native"): TypesailConfig => ({
+      scoping,
+      faces: { light: { weight: 300, variation: '"wght" 300' } },
+      elements: {
+        strong: { face: "bold" },
+        link: { color: "rgb(0, 0, 255)" },
+        code: { fontSize: scale(0.5), backgroundColor: "rgb(1, 2, 3)" },
+      },
+      mods: { caps: { letterSpacing: "1px" } },
+      rich: {
+        article: {
+          base: "serif-300",
+          headings: { h1: "title-500" },
+          blockSpacing: "7px",
+          blocks: { ul: { listStyle: "square" }, blockquote: { opacity: 0.5 } },
+          style: { overflowWrap: "anywhere" },
+          elements: {
+            strong: { face: "black" },
+            link: { color: "rgb(255, 0, 0)" },
+            code: { backgroundColor: "rgb(4, 5, 6)" },
+          },
+          mods: { caps: { letterSpacing: "4px" } },
+        },
+      },
+      uses: {
+        body: {
+          style: { fontFamily: "monospace" },
+          sizes: { 300: { fontSize: "16px", lineHeight: "24px" } },
+        },
+        serif: {
+          face: "light",
+          style: {
+            fontFamily: "serif",
+            fontStyle: "italic",
+            textTransform: "uppercase",
+            letterSpacing: "2px",
+          },
+          sizes: { 300: { fontSize: "20px", lineHeight: "40px" } },
+        },
+        title: { style: { fontFamily: "fantasy" }, sizes: { 500: { fontSize: "50px" } } },
+      },
+    });
 
-    // h1 sizes: 48 when prose maps it to title-400, otherwise inherited from the nearest base
-    // (prose 16, chat 14).
-    const nesting: [string, NonNullable<TypesailConfig["scoping"]>, number[]][] = [
-      ["compat", "compat", [48, 16, 48, 14, 48, 16, 48]], // two re-entries fall through unstyled
-      ["compat-depth-2", { mode: "compat", depth: 2 }, [48, 16, 48, 14, 48, 48, 48]],
-      ["off", "off", [48, 48, 48, 48, 48, 48, 48]], // no boundaries
-    ];
-
-    for (const [name, scoping, sizes] of nesting) {
-      test(`nesting with scoping ${name}`, async ({ page }) => {
-        await load(page, target, `nest-${name}`, { ...example, scoping }, NESTING);
-        await expectStyles(
+    for (const scoping of ["compat", "native"] as const) {
+      test(`past a boundary the preset's rules stop and its container still passes values down (${scoping})`, async ({
+        page,
+        browserName,
+      }) => {
+        await load(
           page,
-          Object.fromEntries(sizes.map((s, i) => [`n${i + 1}`, { fontSize: s }])),
+          target,
+          `boundary-${scoping}`,
+          bounded(scoping),
+          `<article class="type-rich-article">
+<p>a</p><p id="in-p">b</p><h1 id="in-h">h</h1><ul id="in-ul"><li>x</li></ul><blockquote id="in-q">q</blockquote>
+<blockquote id="none" class="type-rich-none">
+  <p>a</p>
+  <p id="p">b <b id="b">b</b> <a id="a" href="#">a</a> <code id="code">c</code> <span id="caps" class="type-mod-caps">c</span></p>
+  <h1 id="h">h</h1><ul id="ul"><li>x</li></ul><blockquote id="q">q</blockquote>
+  <p id="s" class="type-body-300">s <b id="sb">b</b> <a id="sa" href="#">a</a> <code id="scode">c</code> <span id="scaps" class="type-mod-caps">c</span></p>
+</blockquote>
+<p id="after">c</p>
+</article>`,
         );
+        if (scoping === "native") {
+          const supported = await page.evaluate(() => "CSSScopeRule" in window);
+          test.skip(!supported, `${browserName} has no @scope`);
+        }
+        await expectStyles(page, {
+          // Inside the preset: block spacing, headings and blocks.
+          "in-p": { marginTop: 7 },
+          "in-h": { fontSize: 50, fontFamily: "fantasy" },
+          "in-ul": { listStyleType: "square" },
+          "in-q": { opacity: "0.5" },
+          // The boundary element is outside the preset too: no quote style, no spacing above
+          // it. The block after it is back inside.
+          none: { opacity: "1", marginTop: 0 },
+          after: { marginTop: 7 },
+          // Past the boundary those rules stop: no spacing, the h1 just inherits, and lists
+          // and quotes keep preflight's and the browser's styles.
+          p: { marginTop: 0 },
+          h: { fontSize: 20, fontFamily: "serif" },
+          ul: { listStyleType: "none" },
+          q: { opacity: "1" },
+        });
+        // Panda's preflight gives every <p> its own overflow-wrap, so there the container's
+        // can't reach these paragraphs. Tailwind's preflight sets none.
+        const wrap = target === "panda" ? "break-word" : "anywhere";
+        await expectStyles(page, {
+          // What the container sets still inherits past the boundary: every type property of
+          // its base style, inherited properties from its `style`…
+          p: {
+            fontFamily: "serif",
+            fontSize: 20,
+            lineHeight: 40,
+            letterSpacing: 2,
+            fontWeight: "300",
+            fontVariationSettings: "wght",
+            fontStyle: "italic",
+            textTransform: "uppercase",
+            overflowWrap: wrap,
+          },
+          // …and its element and mod values, with sizes from its base: 0.5 × 20px.
+          b: { fontWeight: "900" },
+          a: { color: "rgb(255, 0, 0)" },
+          code: { fontSize: 10, backgroundColor: "rgb(4, 5, 6)" },
+          caps: { letterSpacing: 4 },
+          // A style class inside the boundary resets the type properties and the element and
+          // mod values, but not the other inherited properties.
+          s: {
+            fontFamily: "monospace",
+            fontSize: 16,
+            lineHeight: 24,
+            letterSpacing: 0,
+            fontWeight: "400",
+            fontVariationSettings: "normal",
+            fontStyle: "normal",
+            textTransform: "none",
+            overflowWrap: wrap,
+          },
+          sb: { fontWeight: "700" },
+          sa: { color: "rgb(0, 0, 255)" },
+          scode: { fontSize: 8, backgroundColor: "rgb(1, 2, 3)" },
+          scaps: { letterSpacing: 1 },
+        });
       });
     }
 
-    test("nesting with scoping native", async ({ page, browserName }) => {
-      await load(page, target, "nest-native", { ...example, scoping: "native" }, NESTING);
-      const supported = await page.evaluate(() => "CSSScopeRule" in window);
-      test.skip(!supported, `${browserName} has no @scope`);
-      await expectStyles(
-        page,
-        Object.fromEntries(
-          [48, 16, 48, 14, 48, 48, 48].map((s, i) => [`n${i + 1}`, { fontSize: s }]),
-        ),
-      );
+    /** A heading, a list and a quote: what reaches them shows where a preset stops. */
+    const inner = (i: number) =>
+      `<h1 id="n${i}">${i}</h1><ul id="u${i}"><li>x</li></ul><blockquote id="q${i}">q</blockquote>`;
+    const NESTING = `
+<div class="type-rich-prose">${inner(1)}</div>
+<div class="type-rich-prose"><div class="type-rich-none">${inner(2)}</div></div>
+<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose">${inner(3)}</div></div></div>
+<div class="type-rich-prose"><div class="type-rich-chat">${inner(4)}</div></div>
+<div class="type-rich-prose"><div class="type-rich-chat"><div class="type-rich-prose">${inner(5)}</div></div></div>
+<div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose"><div class="type-rich-none"><div class="type-rich-prose">${inner(6)}</div></div></div></div></div>
+<div class="type-rich-chat"><div class="type-rich-prose">${inner(7)}</div></div>`;
+
+    /** The example, with chat's lists told apart from prose's and no quote style of its own. */
+    const nestingConfig = (scoping: NonNullable<TypesailConfig["scoping"]>): TypesailConfig => ({
+      ...example,
+      scoping,
+      rich: {
+        ...example.rich,
+        chat: { base: "body-200", headings: false, blocks: { ul: { listStyle: "square" } } },
+      },
     });
+
+    // What reaches n1–n7. h1 sizes: 48 when prose maps it to title-400, otherwise inherited
+    // from the nearest base (prose 16, chat 14). Lists: prose's disc, chat's square, or
+    // preflight's none. Quotes: prose's 0.8 opacity, or the browser's 1, since chat sets none.
+    const nesting: [
+      string,
+      NonNullable<TypesailConfig["scoping"]>,
+      { sizes: number[]; lists: string[]; quotes: string[] },
+    ][] = [
+      // Two re-entries fall through unstyled.
+      [
+        "compat",
+        "compat",
+        {
+          sizes: [48, 16, 48, 14, 48, 16, 48],
+          lists: ["disc", "none", "disc", "square", "disc", "none", "disc"],
+          quotes: ["0.8", "1", "0.8", "1", "0.8", "1", "0.8"],
+        },
+      ],
+      [
+        "compat-depth-2",
+        { mode: "compat", depth: 2 },
+        {
+          sizes: [48, 16, 48, 14, 48, 48, 48],
+          lists: ["disc", "none", "disc", "square", "disc", "disc", "disc"],
+          quotes: ["0.8", "1", "0.8", "1", "0.8", "0.8", "0.8"],
+        },
+      ],
+      [
+        "native",
+        "native",
+        {
+          sizes: [48, 16, 48, 14, 48, 48, 48],
+          lists: ["disc", "none", "disc", "square", "disc", "disc", "disc"],
+          quotes: ["0.8", "1", "0.8", "1", "0.8", "0.8", "0.8"],
+        },
+      ],
+      // No boundaries; where prose and chat both match, chat comes later in the CSS and wins.
+      [
+        "off",
+        "off",
+        {
+          sizes: [48, 48, 48, 48, 48, 48, 48],
+          lists: ["disc", "disc", "disc", "square", "square", "disc", "square"],
+          quotes: ["0.8", "0.8", "0.8", "0.8", "0.8", "0.8", "0.8"],
+        },
+      ],
+    ];
+
+    for (const [name, scoping, { sizes, lists, quotes }] of nesting) {
+      test(`nesting with scoping ${name}`, async ({ page, browserName }) => {
+        await load(page, target, `nest-${name}`, nestingConfig(scoping), NESTING);
+        if (scoping === "native") {
+          const supported = await page.evaluate(() => "CSSScopeRule" in window);
+          test.skip(!supported, `${browserName} has no @scope`);
+        }
+        await expectStyles(
+          page,
+          Object.fromEntries(
+            sizes.flatMap((s, i) => [
+              [`n${i + 1}`, { fontSize: s }],
+              [`u${i + 1}`, { listStyleType: lists[i]! }],
+              [`q${i + 1}`, { opacity: quotes[i]! }],
+            ]),
+          ),
+        );
+      });
+    }
   });
 }

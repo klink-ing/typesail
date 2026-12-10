@@ -3,7 +3,7 @@
  * these as text; the Panda target turns them into style objects. What differs between
  * them is where each piece goes (layers, utilities, text styles), not what it says.
  */
-import type { Model, ResolvedPreset, Resolved } from "./resolve";
+import type { Decl, Model, ResolvedPreset, Resolved } from "./resolve";
 
 /** Declarations in order: `[property, value]`. */
 export type Decls = [prop: string, value: string][];
@@ -35,6 +35,17 @@ export function styleBlock(m: Model, r: Resolved, reader = true): Block {
     }
   }
   for (const key of m.perStyle) decls.push([v(key), r.context.get(key)!]);
+  return { decls, nested: [...nested] };
+}
+
+/** Declarations with nesting selectors, grouped into a rule's own and its nested blocks. */
+export function declBlock(list: Decl[]): Block {
+  const decls: Decls = [];
+  const nested = new Map<string, Decls>();
+  for (const d of list) {
+    if (d.sel) nested.set(d.sel, [...(nested.get(d.sel) ?? []), [d.prop, d.value]]);
+    else decls.push([d.prop, d.value]);
+  }
   return { decls, nested: [...nested] };
 }
 
@@ -78,35 +89,14 @@ export function richRules(
   reader = true,
 ): RichRules {
   const { cfg } = m;
-  const plain = (decls: Decls): Block => ({ decls, nested: [] });
-  // Selectors relative to the preset element.
+  // Selectors relative to the preset element. Block spacing, then the preset's own
+  // blocks: typesail writes no block values itself.
   const rules: [string, Block][] = [
     [
       ":where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*)",
-      plain([["margin-top", p.blockSpacing]]),
+      { decls: [["margin-top", p.blockSpacing]], nested: [] },
     ],
-    [
-      ":where(ul)",
-      plain([
-        ["list-style", "disc"],
-        ["padding-inline-start", "1.5em"],
-      ]),
-    ],
-    [
-      ":where(ol)",
-      plain([
-        ["list-style", "decimal"],
-        ["padding-inline-start", "1.5em"],
-      ]),
-    ],
-    [
-      ":where(blockquote)",
-      plain([
-        ["border-inline-start", "3px solid currentColor"],
-        ["padding-inline-start", "1em"],
-        ["opacity", "0.8"],
-      ]),
-    ],
+    ...p.blocks.map(([sel, decls]): [string, Block] => [`:where(${sel})`, declBlock(decls)]),
     ...p.headings.map(([h, r]): [string, Block] => [`:where(${h})`, styleBlock(m, r, reader)]),
   ];
 
@@ -133,10 +123,11 @@ export function richRules(
     // the chain of rich ancestors from the root: it must end in this preset. Selector j
     // matches chains that switch away from this preset and back exactly j times, so
     // j = 0…depth is exact to that depth, and deeper chains fall through unstyled.
+    // Like @scope's limit, a boundary or nested preset is itself outside the preset.
     const o = `:is(${others})`;
     return Array.from({ length: depth + 1 }, (_, j) => {
       const chain = [self, ...Array.from({ length: j }, () => `${o} ${self}`)].join(" ");
-      return `:where(${chain}) ${sel}:not(:where(${chain} ${o} *))`;
+      return `:where(${chain}) ${sel}:not(:where(${chain} ${o}, ${chain} ${o} *))`;
     });
   };
   return {

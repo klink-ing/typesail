@@ -2,7 +2,22 @@
  * Config nodes: parsing the two node forms, applying snippets, and merging layers.
  * Nothing here knows about typography; it works on property bags.
  */
-import { isFluid, keep, type Faces, type FluidSize, type Keep, type WeightName } from "./config";
+import {
+  isFluid,
+  keep,
+  type CSSProperties,
+  type ElementKeys,
+  type Faces,
+  type FluidSize,
+  type Keep,
+  type LayerKeys,
+  type PartKeys,
+  type RichKeys,
+  type SizeKeys,
+  type UseConfig,
+  type WeightKeys,
+  type WeightName,
+} from "./config";
 
 export class TypesailError extends Error {}
 
@@ -13,16 +28,26 @@ export interface Block {
   [key: string]: Val | Block;
 }
 
+/**
+ * The config node or snippet that set each value, by `face` or by entry key:
+ * `elements.code`, `uses.title.sizes.400`, `snippets.display` …
+ */
+export type From = Record<string, string>;
+
 /** One version of an element or mod. `tags` and `mod` exist at the top level only. */
 export interface PartV {
   face?: WeightName | Keep | undefined;
   style: Block;
+  from: From;
   tags?: unknown;
   mod?: unknown;
 }
 
-/** Where a part sits: top-level `elements`, top-level `mods`, or any other layer. */
-export type PartPlace = "elements" | "mods" | "layer";
+/**
+ * The node kinds of a part: an element or mod at the top level, or an override of one in
+ * another layer. (resolve.ts's `PartKind` is only where a part is declared.)
+ */
+export type PartNodeKind = "element" | "mod" | "element override" | "mod override";
 
 /** A resolved layer: a use, size, weight, snippet or rich preset, with snippets applied. */
 export interface Layer {
@@ -32,28 +57,73 @@ export interface Layer {
   style: Block;
   elements: Record<string, PartV>;
   mods: Record<string, PartV>;
+  /** Where `face` and each `style` entry came from, for parts that extend a snippet. */
+  from: From;
+  /** The node or snippet that set `fluid`. */
+  fluidFrom?: string | undefined;
+  /** The node or snippet that set each entry of `faces`. */
+  facesFrom: Partial<Record<WeightName, string>>;
 }
 
-const LAYER_KEYS = new Set([
-  "extends",
-  "face",
-  "faces",
-  "fluid",
-  "elements",
-  "mods",
-  "style",
-  "purpose",
-  "offers",
-  "sizes",
-  "weights",
-  "base",
-  "headings",
-  "blockSpacing",
-  "plain",
-]);
-const PART_KEYS = new Set(["extends", "face", "style", "tags", "mod"]);
+/** A node type's keys as an object, so `satisfies` keeps each list in step with config.ts. */
+type KeysOf<T> = Record<keyof T, 0>;
+const LAYER = {
+  extends: 0,
+  face: 0,
+  faces: 0,
+  fluid: 0,
+  elements: 0,
+  mods: 0,
+  style: 0,
+} satisfies KeysOf<LayerKeys>;
+const LAYER_NO_FACE = {
+  extends: 0,
+  faces: 0,
+  fluid: 0,
+  elements: 0,
+  mods: 0,
+  style: 0,
+} satisfies KeysOf<WeightKeys>;
+const PART = { extends: 0, face: 0, style: 0 } satisfies KeysOf<PartKeys>;
 
-export { LAYER_KEYS };
+/** Each kind of node and the instruction keys it takes. Everything else in a node is CSS. */
+const NODE_KEYS = {
+  snippet: LAYER,
+  use: { ...LAYER, purpose: 0, offers: 0, sizes: 0 } satisfies Record<
+    Exclude<keyof UseConfig, keyof CSSProperties>,
+    0
+  >,
+  size: { ...LAYER, weights: 0 } satisfies KeysOf<SizeKeys>,
+  weight: LAYER_NO_FACE,
+  "rich preset": {
+    ...LAYER_NO_FACE,
+    base: 0,
+    headings: 0,
+    blockSpacing: 0,
+    plain: 0,
+    blocks: 0,
+  } satisfies KeysOf<RichKeys>,
+  element: { ...PART, tags: 0, mod: 0 } satisfies KeysOf<ElementKeys>,
+  mod: PART,
+  "element override": PART,
+  "mod override": PART,
+};
+
+export type NodeKind = keyof typeof NODE_KEYS;
+
+/** Every instruction key, so a key in the wrong node isn't mistaken for CSS. */
+const INSTRUCTION_KEYS = new Set(Object.values(NODE_KEYS).flatMap((k) => Object.keys(k)));
+
+/** Why a key that belongs elsewhere isn't taken here, when the list of keys doesn't say. */
+const WHY: Record<string, string> = {
+  "weight.face": "a weight's face is its name",
+  "rich preset.face": "a preset's weight comes from its base style",
+  "mod.tags":
+    "mods only make a class, so they take no tags or mod; move it to elements to style tags",
+  "element override.tags": "tags and mod are set on the top-level element only",
+  "mod override.tags": "tags and mod are set on the top-level element only",
+};
+for (const k of ["mod", "element override", "mod override"]) WHY[`${k}.mod`] = WHY[`${k}.tags`]!;
 
 export const isBlock = (v: unknown): v is Block =>
   typeof v === "object" && v !== null && !Array.isArray(v) && !isFluid(v);
@@ -75,12 +145,23 @@ export interface RawNode {
   [key: string]: unknown;
 }
 
-/** A node in its long form. A bare style becomes `{ style }`; mixing the forms throws. */
-export function nodeForm(raw: unknown, keys: Set<string>, where: string): RawNode {
+/**
+ * A node in its long form. A bare style becomes `{ style }`; mixing the forms, or an
+ * instruction key this kind of node doesn't take, throws.
+ */
+export function nodeForm(raw: unknown, kind: NodeKind, where: string): RawNode {
   if (!isBlock(raw)) throw new TypesailError(`${where}: expected an object`);
   const all = Object.keys(raw);
-  const config = all.filter((k) => keys.has(k));
-  const css = all.filter((k) => !keys.has(k));
+  const config = all.filter((k) => INSTRUCTION_KEYS.has(k));
+  const css = all.filter((k) => !INSTRUCTION_KEYS.has(k));
+  const keys = Object.keys(NODE_KEYS[kind]);
+  for (const k of config) {
+    if (keys.includes(k) || raw[k] === undefined) continue;
+    const a = kind.startsWith("element") ? "an" : "a";
+    throw new TypesailError(
+      `${where}: "${k}" isn't ${a} ${kind} key; ${WHY[`${kind}.${k}`] ?? `${a} ${kind} takes ${keys.join(", ")}`}`,
+    );
+  }
   if (config.length && css.length) {
     throw new TypesailError(
       `${where}: mixes config keys (${config.join(", ")}) with CSS (${css.join(", ")}); move the CSS into \`style\``,
@@ -90,7 +171,7 @@ export function nodeForm(raw: unknown, keys: Set<string>, where: string): RawNod
 }
 
 /** Checks a style block's keys and drops undefined values. */
-function block(raw: unknown, where: string): Block {
+export function block(raw: unknown, where: string): Block {
   if (raw === undefined) return {};
   if (!isBlock(raw)) throw new TypesailError(`${where}: style must be an object`);
   const out: Block = {};
@@ -124,7 +205,19 @@ export function mergeBlock(a: Block, b: Block): Block {
 
 export function mergePart(a: PartV | undefined, b: PartV): PartV {
   if (!a) return b;
-  return { face: b.face !== undefined ? b.face : a.face, style: mergeBlock(a.style, b.style) };
+  return {
+    face: b.face !== undefined ? b.face : a.face,
+    style: mergeBlock(a.style, b.style),
+    from: { ...a.from, ...b.from },
+  };
+}
+
+/** `source` as where a face and every entry of a style block came from. */
+function fromNode(source: string, face: unknown, style: Block): From {
+  const out: From = {};
+  if (face !== undefined) out["face"] = source;
+  for (const e of flatten(style)) out[entryKey(e)] = source;
+  return out;
 }
 
 function mergeParts(a: Record<string, PartV>, b: Record<string, PartV>): Record<string, PartV> {
@@ -141,10 +234,20 @@ export function mergeLayer(a: Layer, b: Layer): Layer {
     style: mergeBlock(a.style, b.style),
     elements: mergeParts(a.elements, b.elements),
     mods: mergeParts(a.mods, b.mods),
+    from: { ...a.from, ...b.from },
+    fluidFrom: b.fluid !== undefined ? b.fluidFrom : a.fluidFrom,
+    facesFrom: { ...a.facesFrom, ...b.facesFrom },
   };
 }
 
-export const emptyLayer = (): Layer => ({ faces: {}, style: {}, elements: {}, mods: {} });
+export const emptyLayer = (): Layer => ({
+  faces: {},
+  style: {},
+  elements: {},
+  mods: {},
+  from: {},
+  facesFrom: {},
+});
 
 /** Applies snippets (`extends`) to layers and parts, caching each snippet once. */
 export class Snippets {
@@ -159,9 +262,14 @@ export class Snippets {
     if (cached) return cached;
     const raw = this.raw[name];
     if (raw === undefined) throw new TypesailError(`${where}: unknown snippet "${name}"`);
-    const layer = this.layer(raw, `snippets.${name}`, [...stack, name]);
+    const layer = this.layer(raw, "snippet", `snippets.${name}`, [...stack, name]);
     this.cache.set(name, layer);
     return layer;
+  }
+
+  /** Parses every snippet, so a mistake in one nobody extends still fails. */
+  checkAll() {
+    for (const name of Object.keys(this.raw)) this.get(name, [], "snippets");
   }
 
   private extendsOf(node: RawNode, where: string): string[] {
@@ -173,42 +281,51 @@ export class Snippets {
   }
 
   /** A layer node, with its snippets merged in before its own fields. */
-  layer(raw: unknown, where: string, stack: string[] = []): Layer {
-    const node = nodeForm(raw, LAYER_KEYS, where);
+  layer(raw: unknown, kind: NodeKind, where: string, stack: string[] = []): Layer {
+    const node = nodeForm(raw, kind, where);
     let acc = emptyLayer();
     for (const name of this.extendsOf(node, where)) {
       acc = mergeLayer(acc, this.get(name, stack, where));
     }
-    const parts = (v: unknown, kind: string) => {
+    const parts = (v: unknown, key: "elements" | "mods") => {
       const out: Record<string, PartV> = {};
       if (v === undefined) return out;
-      if (!isBlock(v)) throw new TypesailError(`${where}.${kind} must be an object`);
+      if (!isBlock(v)) throw new TypesailError(`${where}.${key} must be an object`);
       for (const [k, p] of Object.entries(v)) {
-        if (p !== undefined) out[k] = this.part(p, `${where}.${kind}.${k}`, stack);
+        if (p === undefined) continue;
+        const pk = key === "elements" ? "element override" : "mod override";
+        out[k] = this.part(p, pk, `${where}.${key}.${k}`, stack, where);
       }
       return out;
     };
+    const style = block(node.style, `${where}.style`);
+    const faces = (node.faces as Faces | undefined) ?? {};
     return mergeLayer(acc, {
       face: node.face as WeightName | undefined,
-      faces: (node.faces as Faces | undefined) ?? {},
+      faces,
       fluid: node.fluid as string | undefined,
-      style: block(node.style, `${where}.style`),
+      style,
       elements: parts(node.elements, "elements"),
       mods: parts(node.mods, "mods"),
+      from: fromNode(where, node.face, style),
+      fluidFrom: where,
+      facesFrom: Object.fromEntries(Object.keys(faces).map((w) => [w, where])),
     });
   }
 
-  /** An element or mod version. Its snippets may only carry `face` and `style`. */
-  part(raw: unknown, where: string, stack: string[] = [], place: PartPlace = "layer"): PartV {
-    const node = nodeForm(raw, PART_KEYS, where);
-    if (place !== "elements" && (node.tags !== undefined || node.mod !== undefined)) {
-      throw new TypesailError(
-        place === "mods"
-          ? `${where}: mods only make a class, so they take no tags or mod; move it to elements to style tags`
-          : `${where}: tags and mod are set on the top-level element only`,
-      );
-    }
-    let acc: PartV = { style: {} };
+  /**
+   * An element or mod version. Its snippets may only carry `face` and `style`. `source`
+   * is the use, size, weight, snippet or preset it sits in, or `where` at the top level.
+   */
+  part(
+    raw: unknown,
+    kind: PartNodeKind,
+    where: string,
+    stack: string[] = [],
+    source = where,
+  ): PartV {
+    const node = nodeForm(raw, kind, where);
+    let acc: PartV = { style: {}, from: {} };
     for (const name of this.extendsOf(node, where)) {
       const s = this.get(name, stack, where);
       if (Object.keys(s.elements).length || Object.keys(s.mods).length) {
@@ -216,13 +333,18 @@ export class Snippets {
           `${where}: snippet "${name}" carries elements or mods, so it can't style an element or mod`,
         );
       }
-      acc = mergePart(acc, { face: s.face, style: s.style });
+      acc = mergePart(acc, { face: s.face, style: s.style, from: s.from });
     }
+    const style = block(node.style, `${where}.style`);
     const own = mergePart(acc, {
       face: node.face as WeightName | Keep | undefined,
-      style: block(node.style, `${where}.style`),
+      style,
+      from: fromNode(source, node.face, style),
     });
-    return place === "elements" ? { ...own, tags: node.tags, mod: node.mod } : own;
+    if (own.face === undefined && !flatten(own.style).length) {
+      throw new TypesailError(`${where}: sets nothing; give it properties or remove it`);
+    }
+    return kind === "element" ? { ...own, tags: node.tags, mod: node.mod } : own;
   }
 }
 
