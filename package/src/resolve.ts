@@ -64,7 +64,10 @@ export const TYPE_PROPS = [
   "text-transform",
 ];
 
-/** Names that would collide with typesail's own variables (`--type-base`, `--type-m-*`, `--type-x-*`). */
+/**
+ * Names that would collide with typesail's own variables: `--type-base`, Tailwind's
+ * `--type-m-*` and `--type-x-*`, Panda's `--type-base-*`.
+ */
 const RESERVED_PARTS = new Set<string>(["base", "m", "x"]);
 
 /** Every top-level key. `satisfies` keeps the list in step with TypesailConfig. */
@@ -123,6 +126,39 @@ const TAILWIND_NAMESPACES = new Set([
   "animate",
 ]);
 
+/**
+ * Panda's token variable namespaces (`--fonts-*`, `--font-sizes-*` …), one per token
+ * category. Variables under them would replace token values.
+ */
+const PANDA_NAMESPACES = new Set([
+  "colors",
+  "gradients",
+  "sizes",
+  "spacing",
+  "fonts",
+  "font-sizes",
+  "font-weights",
+  "letter-spacings",
+  "line-heights",
+  "radii",
+  "borders",
+  "border-widths",
+  "durations",
+  "easings",
+  "animations",
+  "blurs",
+  "shadows",
+  "assets",
+  "z-index",
+  "opacity",
+  "aspect-ratios",
+  "cursor",
+  "breakpoints",
+]);
+
+/** Which CSS framework the output is for. */
+export type Target = "tailwind" | "panda";
+
 /** The configurable prefixes, and helpers built on them. */
 export interface Names {
   type: string;
@@ -133,7 +169,7 @@ export interface Names {
   v: (rest: string) => string;
 }
 
-export function names(cfg: TypesailConfig): Names {
+export function names(cfg: TypesailConfig, target: Target = "tailwind"): Names {
   const type = cfg.prefix?.type ?? "type";
   const mod = cfg.prefix?.mod ?? "mod";
   const rich = cfg.prefix?.rich ?? "rich";
@@ -147,9 +183,11 @@ export function names(cfg: TypesailConfig): Names {
   if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(vars)) {
     throw new TypesailError(`prefix.var "${vars}" must be kebab-case`);
   }
-  if (TAILWIND_NAMESPACES.has(vars)) {
+  if ((target === "panda" ? PANDA_NAMESPACES : TAILWIND_NAMESPACES).has(vars)) {
+    const where = target === "panda" ? "Panda's" : "Tailwind's";
+    const what = target === "panda" ? "token" : "theme";
     throw new TypesailError(
-      `prefix.${key} "${vars}" puts variables like --${vars}-base in Tailwind's --${vars}-* theme namespace, where they'd replace theme values; set prefix.var to something else`,
+      `prefix.${key} "${vars}" puts variables like --${vars}-base in ${where} --${vars}-* ${what} namespace, where they'd replace ${what} values; set prefix.var to something else`,
     );
   }
   return {
@@ -278,6 +316,7 @@ export interface ResolvedPreset {
 
 export interface Model {
   cfg: TypesailConfig;
+  target: Target;
   n: Names;
   styles: ResolvedStyle[];
   defaultStyle: ResolvedStyle;
@@ -344,7 +383,10 @@ class Resolver {
   /** The top-level strong face, which `<strong>` auto-raises from; unset without `face`. */
   rootStrong: WeightName | undefined;
 
-  constructor(public cfg: TypesailConfig) {
+  constructor(
+    public cfg: TypesailConfig,
+    target: Target,
+  ) {
     // Plain JavaScript configs skip type checking; a misspelled or old key would
     // otherwise generate nothing without a word.
     for (const k of Object.keys(cfg)) {
@@ -354,11 +396,12 @@ class Resolver {
         );
       }
     }
-    this.n = names(cfg);
+    this.n = names(cfg, target);
     for (const [name, r] of Object.entries(cfg.fluid ?? {})) checkRange(r, `fluid.${name}:`);
     this.snippets = new Snippets(cfg.snippets as Record<string, unknown> | undefined);
     this.snippets.checkAll();
-    this.checkThemeReset();
+    // `tailwind` configures the Tailwind target only.
+    if (target === "tailwind") this.checkThemeReset();
     this.root = this.rootLayer();
     const strong = this.parts.get("strong");
     if (strong?.hasFace) {
@@ -381,9 +424,13 @@ class Resolver {
       for (const [name, raw] of Object.entries(group)) {
         if (raw === undefined) continue;
         const where = `${key}.${name}`;
-        if (!/^[a-z][a-z0-9-]*$/.test(name) || RESERVED_PARTS.has(name) || /^[mx]-/.test(name)) {
+        if (
+          !/^[a-z][a-z0-9-]*$/.test(name) ||
+          RESERVED_PARTS.has(name) ||
+          /^(base|m|x)-/.test(name)
+        ) {
           throw new TypesailError(
-            `${where}: names are kebab-case, can't be base, m or x, and can't start with m- or x-`,
+            `${where}: names are kebab-case, can't be base, m or x, and can't start with base-, m- or x-`,
           );
         }
         const other = this.parts.get(name);
@@ -737,8 +784,8 @@ function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   return { face: f, from };
 }
 
-export function resolveConfig(cfg: TypesailConfig): Model {
-  const r = new Resolver(cfg);
+export function resolveConfig(cfg: TypesailConfig, target: Target = "tailwind"): Model {
+  const r = new Resolver(cfg, target);
   const n = r.n;
   const styles: ResolvedStyle[] = [];
   const layersOf = new Map<
@@ -812,6 +859,13 @@ export function resolveConfig(cfg: TypesailConfig): Model {
   const defaultRef = cfg.default ?? "body-300";
   find(defaultRef, "default");
   const defaultStyle = styles.find((s) => s.className === n.cls(defaultRef))!;
+
+  if (typeof cfg.scoping === "object") {
+    const depth = cfg.scoping.depth ?? 1;
+    if (!Number.isInteger(depth) || depth < 0) {
+      throw new TypesailError(`scoping.depth must be a whole number ≥ 0, got ${depth}`);
+    }
+  }
 
   // Rich presets: the base style with the preset's fields on top.
   const presets: ResolvedPreset[] = [];
@@ -954,6 +1008,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
 
   return {
     cfg,
+    target,
     n,
     styles,
     defaultStyle,

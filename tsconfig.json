@@ -17,7 +17,10 @@
     "sourceMap": true,
     "outDir": "dist",
     "rootDir": ".",
-    "types": ["node"]
+    "types": ["node"],
+    // @pandacss/types 2.6 doesn't type-check on its own (a missing pkg-types import,
+    // duplicate re-exports).
+    "skipLibCheck": true
   },
   "include": ["package/src/**/*", "package/tests/**/*", "example/**/*"]
 }

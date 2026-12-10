@@ -1,8 +1,9 @@
 {
   "name": "@klinking/typesail",
   "version": "0.0.0",
-  "description": "A shared typography system for Tailwind CSS v4: per-context <strong>/<em>, type-* utilities, rich text and a lint",
+  "description": "A shared typography system for Tailwind CSS v4 and Panda CSS: per-context <strong>/<em>, type-* utilities, rich text and a lint",
   "keywords": [
+    "pandacss",
     "prose",
     "tailwind-plugin",
     "tailwindcss",
@@ -30,6 +31,10 @@
     "./lint": {
       "types": "./dist/lint.d.mts",
       "import": "./dist/lint.mjs"
+    },
+    "./panda": {
+      "types": "./dist/panda.d.mts",
+      "import": "./dist/panda.mjs"
     }
   },
   "scripts": {
@@ -41,6 +46,8 @@
     "csstype": "catalog:"
   },
   "devDependencies": {
+    "@pandacss/dev": "catalog:",
+    "@pandacss/preset-base": "catalog:",
     "@playwright/test": "catalog:",
     "@tailwindcss/cli": "catalog:",
     "@types/node": "catalog:",
@@ -56,15 +63,22 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "@pandacss/dev": ">=2.6.0",
     "eslint": ">=9.0.0",
     "oxlint": ">=1.55.0",
     "tailwindcss": ">=4.0.0"
   },
   "peerDependenciesMeta": {
+    "@pandacss/dev": {
+      "optional": true
+    },
     "eslint": {
       "optional": true
     },
     "oxlint": {
+      "optional": true
+    },
+    "tailwindcss": {
       "optional": true
     }
   },

@@ -17,6 +17,7 @@ import {
 import { MANIFEST_FORMAT, type Manifest } from "./manifest";
 import { PROP_GROUPS } from "./merge-groups";
 import type { TailwindClasses } from "./tailwind";
+import { elementRules, richRules, rootDecls, styleBlock, type Block, type Decls } from "./rules";
 
 export { TypesailError, names, resolveConfig };
 export type { Model };
@@ -34,57 +35,22 @@ const THEME_NAMESPACES = {
 
 const modClass = (n: Names, mod: string) => `${n.cls(n.mod)}-${mod}`;
 
-/** A style's declarations: its own (shared ones through `--type-m-*`) and every per-style variable. */
-function styleLines(m: Model, r: Resolved): { top: string[]; nested: Map<string, string[]> } {
+/** Variables to register as non-inheriting: the active size, the mod readers and each mod's values. */
+function registeredVars(m: Model): string[] {
   const v = m.n.v;
-  const top = [`${v("base")}: ${r.size};`];
-  const nested = new Map<string, string[]>();
-  for (const d of r.own) {
-    if (d.sel) {
-      const list = nested.get(d.sel) ?? [];
-      list.push(`${d.prop}: ${d.value};`);
-      nested.set(d.sel, list);
-    } else if (m.shared.includes(d.prop)) {
-      top.push(`${d.prop}: var(${v(`m-${d.prop}`)}, ${d.value});`);
-    } else {
-      top.push(`${d.prop}: ${d.value};`);
-    }
-  }
-  for (const key of m.perStyle) top.push(`${v(key)}: ${r.context.get(key)};`);
-  return { top, nested };
+  return [
+    v("base"),
+    ...m.shared.map((p) => v(`m-${p}`)),
+    ...m.mods.flatMap((mod) => m.parts.get(mod)!.vars.map((pv) => v(`x-${mod}-${pv.slug}`))),
+  ];
 }
 
-/** A rule at an indent: its declarations, then nested `&…` blocks. */
-function writeRule(
-  sel: string,
-  top: string[],
-  nested: Map<string, string[]>,
-  indent: string,
-): string[] {
-  const out = [`${indent}${sel} {`, ...top.map((l) => `${indent}  ${l}`)];
-  for (const [s, lines] of nested) {
-    out.push(`${indent}  &${s} {`, ...lines.map((l) => `${indent}    ${l}`), `${indent}  }`);
-  }
-  out.push(`${indent}}`);
-  return out;
-}
-
-/** A full rule for a style, at an indent, with nested blocks. */
-function styleRule(m: Model, sel: string, r: Resolved, indent: string): string[] {
-  const { top, nested } = styleLines(m, r);
-  return writeRule(sel, top, nested, indent);
-}
-
-/** A rule from plain declarations, nested ones grouped by their selector. */
-function declRule(sel: string, decls: Decl[], indent: string): string[] {
-  const top: string[] = [];
-  const nested = new Map<string, string[]>();
-  for (const d of decls) {
-    const line = `${d.prop}: ${d.value};`;
-    if (d.sel) nested.set(d.sel, [...(nested.get(d.sel) ?? []), line]);
-    else top.push(line);
-  }
-  return writeRule(sel, top, nested, indent);
+/** What a mod class sets: its non-inheriting `--type-x-<mod>-*` variables, from the context's values. */
+function modDecls(m: Model, mod: string): Decls {
+  const v = m.n.v;
+  return m.parts
+    .get(mod)!
+    .vars.map((pv) => [v(`x-${mod}-${pv.slug}`), `var(${v(`${mod}-${pv.slug}`)})`]);
 }
 
 /** `var(--type-x-<last>-…, var(… var(--type-x-<first>-…)))` over the mods setting it. */
@@ -106,6 +72,54 @@ function modChain(m: Model, prop: string, sel: string, fallback?: string): strin
 }
 
 /**
+ * The mod reader: for each property the given mods set, which mod wins (declared later
+ * wins), applied to the element. Shared type properties go through `--type-m-*`, so a
+ * style class on the same element reads the mod's value. A property no applied mod sets
+ * falls back with `revert-layer` to the layer below the reader.
+ *
+ * Grouped by nesting suffix; `""` is the element itself.
+ */
+function readerBlocks(m: Model, mods: string[] = m.mods): [suffix: string, Decls][] {
+  const v = m.n.v;
+  const bySel = new Map<string, Set<string>>();
+  for (const mod of mods) {
+    for (const pv of m.parts.get(mod)!.vars) {
+      const set = bySel.get(pv.sel) ?? new Set();
+      set.add(pv.prop);
+      bySel.set(pv.sel, set);
+    }
+  }
+  const out: [string, Decls][] = [];
+  for (const [s, props] of bySel) {
+    const decls: Decls = [];
+    for (const p of [...props].sort()) {
+      if (!s && m.shared.includes(p)) {
+        decls.push([v(`m-${p}`), modChain(m, p, s)!], [p, `var(${v(`m-${p}`)}, revert-layer)`]);
+      } else {
+        decls.push([p, modChain(m, p, s, "revert-layer")!]);
+      }
+    }
+    out.push([s, decls]);
+  }
+  return out;
+}
+
+const lines = (decls: Decls, indent: string) => decls.map(([p, v]) => `${indent}${p}: ${v};`);
+
+/** A rule as text, at an indent, with its nested blocks. */
+function ruleText(sel: string, block: Block, indent: string): string[] {
+  const out = [`${indent}${sel} {`, ...lines(block.decls, `${indent}  `)];
+  for (const [s, decls] of block.nested) {
+    out.push(`${indent}  &${s} {`, ...lines(decls, `${indent}    `), `${indent}  }`);
+  }
+  out.push(`${indent}}`);
+  return out;
+}
+
+const styleRule = (m: Model, sel: string, r: Resolved, indent: string) =>
+  ruleText(sel, styleBlock(m, r), indent);
+
+/**
  * The value-independent part: variable registrations, element rules, mod
  * utilities and the reader rule that applies mods.
  *
@@ -117,13 +131,9 @@ function modChain(m: Model, prop: string, sel: string, fallback?: string): strin
  */
 function systemCss(m: Model): string[] {
   const { n } = m;
-  const v = n.v;
   const out: string[] = [];
-  const reg = (name: string) => `@property ${name} { syntax: "*"; inherits: false; }`;
-  out.push(reg(v("base")));
-  for (const p of m.shared) out.push(reg(v(`m-${p}`)));
-  for (const mod of m.mods) {
-    for (const pv of m.parts.get(mod)!.vars) out.push(reg(v(`x-${mod}-${pv.slug}`)));
+  for (const name of registeredVars(m)) {
+    out.push(`@property ${name} { syntax: "*"; inherits: false; }`);
   }
   out.push("");
 
@@ -133,130 +143,49 @@ function systemCss(m: Model): string[] {
   }
 
   out.push("@layer base {");
-  if (m.rootVars.size) {
-    out.push("  :root {", ...[...m.rootVars].map(([k, val]) => `    ${v(k)}: ${val};`), "  }", "");
-  }
+  const root = rootDecls(m);
+  if (root.length) out.push("  :root {", ...lines(root, "    "), "  }", "");
   out.push(...styleRule(m, "html", m.defaultStyle, "  "), "");
-  for (const info of m.parts.values()) {
-    if (info.kind !== "element") continue;
-    const bySel = new Map<string, string[]>();
-    for (const pv of info.vars) {
-      const list = bySel.get(pv.sel) ?? [];
-      list.push(`${pv.prop}: var(${v(`${info.name}-${pv.slug}`)}, revert-layer);`);
-      bySel.set(pv.sel, list);
-    }
-    for (const [sel, lines] of bySel) {
-      out.push(
-        `  ${info.tags.map((s) => s + sel).join(",\n  ")} {`,
-        ...lines.map((l) => `    ${l}`),
-        "  }",
-        "",
-      );
-    }
+  for (const { selectors, decls } of elementRules(m)) {
+    out.push(`  ${selectors.join(",\n  ")} {`, ...lines(decls, "    "), "  }", "");
   }
   out.push("}", "");
 
   for (const mod of m.mods) {
-    const info = m.parts.get(mod)!;
-    out.push(
-      `@utility ${modClass(n, mod)} {`,
-      ...info.vars.map((pv) => `  ${v(`x-${mod}-${pv.slug}`)}: var(${v(`${mod}-${pv.slug}`)});`),
-      "}",
-      "",
-    );
+    out.push(`@utility ${modClass(n, mod)} {`, ...lines(modDecls(m, mod), "  "), "}", "");
   }
   return out;
 }
 
 /** The reader rule, inside `@layer components`. */
 function readerCss(m: Model): string[] {
-  const { n } = m;
-  const v = n.v;
-  const sel = `:where([class*="${n.cls(n.mod)}-"])`;
-  const bySel = new Map<string, Set<string>>();
-  for (const mod of m.mods) {
-    for (const pv of m.parts.get(mod)!.vars) {
-      const set = bySel.get(pv.sel) ?? new Set();
-      set.add(pv.prop);
-      bySel.set(pv.sel, set);
-    }
-  }
-  const out: string[] = [];
-  for (const [s, props] of bySel) {
-    const lines: string[] = [];
-    for (const p of [...props].sort()) {
-      if (!s && m.shared.includes(p)) {
-        lines.push(
-          `${v(`m-${p}`)}: ${modChain(m, p, s)!};`,
-          `${p}: var(${v(`m-${p}`)}, revert-layer);`,
-        );
-      } else {
-        lines.push(`${p}: ${modChain(m, p, s, "revert-layer")!};`);
-      }
-    }
-    out.push(`  ${sel}${s} {`, ...lines.map((l) => `    ${l}`), "  }", "");
-  }
-  return out;
+  const sel = `:where([class*="${m.n.cls(m.n.mod)}-"])`;
+  return readerBlocks(m).flatMap(([s, decls]) => [
+    `  ${sel}${s} {`,
+    ...lines(decls, "    "),
+    "  }",
+    "",
+  ]);
 }
 
 /**
- * A rich-text preset ("prose" in Tailwind's typography plugin), in the components
- * layer, so any type-* utility on the element, on a styled child, or through a
- * `[&_h1]:` variant wins. `scoping` decides how it stops at boundaries.
+ * A rich-text preset, in the components layer, so any type-* utility on the element,
+ * on a styled child, or through a `[&_h1]:` variant wins.
  */
 function richCss(m: Model, p: ResolvedPreset): string[] {
-  const { n, cfg } = m;
-  // [child selector, declarations]; selectors are relative to the preset element.
-  // Block spacing, then the preset's own blocks: typesail writes no block values itself.
-  const rules: [string, Decl[]][] = [
-    [
-      ":where(p, ul, ol, blockquote, pre, table, figure, hr, h1, h2, h3, h4, h5, h6) + :where(*)",
-      [{ sel: "", prop: "margin-top", value: p.blockSpacing }],
-    ],
-    ...p.blocks.map(([sel, decls]): [string, Decl[]] => [`:where(${sel})`, decls]),
-  ];
-  const headingRules: [string, Resolved][] = p.headings.map(([h, r]) => [`:where(${h})`, r]);
-
-  const self = `.${p.className}`;
-  const boundary = `.${n.cls(n.rich)}-none`;
-  const scoping = typeof cfg.scoping === "object" ? cfg.scoping.mode : (cfg.scoping ?? "compat");
-  const depth = typeof cfg.scoping === "object" ? (cfg.scoping.depth ?? 1) : 1;
-  if (!Number.isInteger(depth) || depth < 0) {
-    throw new TypesailError(`scoping.depth must be a whole number ≥ 0, got ${depth}`);
-  }
-  // Where this preset stops: the boundary, and any other preset nested inside it.
-  const others = [boundary, ...m.presets.filter((o) => o !== p).map((o) => `.${o.className}`)].join(
-    ", ",
+  const { n } = m;
+  const { scope, rules } = richRules(m, p, (o) =>
+    o === "none" ? `.${n.cls(n.rich)}-none` : `.${o.className}`,
   );
-  if (scoping === "native") {
+  if (scope) {
     return [
-      `  @scope (${self}) to (${others}) {`,
-      ...styleRule(m, ":scope", p.container, "    "),
-      ...rules.flatMap(([sel, decls]) => declRule(sel, decls, "    ")),
-      ...headingRules.flatMap(([sel, r]) => styleRule(m, sel, r, "    ")),
+      `  @scope (${scope.root}) to (${scope.limit}) {`,
+      ...rules.flatMap((r) => ruleText(r.selectors.join(",\n    "), r.block, "    ")),
       "  }",
       "",
     ];
   }
-
-  const out = [...styleRule(m, self, p.container, "  ")];
-  const selectorFor = (sel: string) => {
-    if (scoping === "off") return `${self} ${sel}`;
-    // Apply when the nearest rich ancestor (preset or boundary) is this preset. Read
-    // the chain of rich ancestors from the root: it must end in this preset. Selector j
-    // matches chains that switch away from this preset and back exactly j times, so
-    // j = 0…depth is exact to that depth, and deeper chains fall through unstyled.
-    // Like @scope's limit, a boundary or nested preset is itself outside the preset.
-    const o = `:is(${others})`;
-    return Array.from({ length: depth + 1 }, (_, j) => {
-      const chain = [self, ...Array.from({ length: j }, () => `${o} ${self}`)].join(" ");
-      return `:where(${chain}) ${sel}:not(:where(${chain} ${o}, ${chain} ${o} *))`;
-    }).join(",\n  ");
-  };
-  for (const [sel, decls] of rules) out.push(...declRule(selectorFor(sel), decls, "  "));
-  for (const [sel, r] of headingRules) out.push(...styleRule(m, selectorFor(sel), r, "  "));
-  out.push("");
-  return out;
+  return [...rules.flatMap((r) => ruleText(r.selectors.join(",\n  "), r.block, "  ")), ""];
 }
 
 export function generateCss(cfg: TypesailConfig, m = resolveConfig(cfg)): string {
@@ -331,7 +260,11 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
   lines.push(
     "## Elements and mods",
     "",
-    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods.`,
+    `Elements style their tags in each context. Mods apply a context's look without a tag, and adjust whichever style is active: ${m.mods.map((x) => `\`${mod}-${x}\``).join(", ") || "none"}. ${
+      m.target === "panda"
+        ? "Styles and mods are plain properties to Panda: whatever comes later in a `css()` call wins, so a mod goes after the style it adjusts."
+        : "Where two set the same property, the one declared later wins. Plain Tailwind utilities beat mods."
+    }`,
     "",
     "Global values, from the top-level `elements` and `mods`. Each use below lists where it differs. `keep` leaves a property to the browser or the surrounding text." +
       (m.defaultStyle.strong
@@ -374,7 +307,9 @@ export function generateMarkdown(cfg: TypesailConfig, m = resolveConfig(cfg)): s
     lines.push(
       "## Rich text",
       "",
-      `Rich-text presets style rendered markdown or HTML: what Tailwind's typography plugin calls "prose". Each sets a base style and styles the elements inside it. Any \`${n.type}-*\` class wins over a preset, whether it's on the container, on a child, or applied through a \`[&_h1]:\` variant.` +
+      `Rich-text presets style rendered markdown or HTML: what Tailwind's typography plugin calls "prose". Each sets a base style and styles the elements inside it. Any \`${n.type}-*\` class wins over a preset, whether it's on the container, on a child, or applied through ${
+        m.target === "panda" ? "a nested selector" : "a `[&_h1]:` variant"
+      }.` +
         (cfg.scoping === "off"
           ? ""
           : ` Presets stop at a \`${n.cls(n.rich)}-none\` boundary and at other presets nested inside them.`),

@@ -970,7 +970,8 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
     /mods\.mark: "mark" is already in elements; a name goes in one of them/,
   );
   assert.throws(fails({ mods: { m: { color: "red" } } }), /can't be base, m or x/);
-  assert.throws(fails({ mods: { "x-y": { color: "red" } } }), /can't start with m- or x-/);
+  assert.throws(fails({ mods: { "x-y": { color: "red" } } }), /can't start with base-, m- or x-/);
+  assert.throws(fails({ mods: { "base-y": { color: "red" } } }), /can't start with base-/);
   assert.throws(
     fails(
       { mods: { strong: { face: "bold" } } },

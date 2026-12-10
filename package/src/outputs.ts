@@ -11,13 +11,27 @@ import {
   TypesailError,
   type Model,
 } from "./generate";
+import type { Target } from "./resolve";
 import { classifyTailwind } from "./tailwind";
 
+/**
+ * The files `typesail generate` writes. A Panda project builds its CSS from the preset
+ * when Panda loads its config, so only the docs are written for it.
+ */
 export async function buildOutputs(
   cfg: TypesailConfig,
   configPath: string,
   out: string,
+  target: Target = "tailwind",
 ): Promise<{ files: Record<string, string>; model: Model; warnings: string[] }> {
+  if (target === "panda") {
+    const model = resolveConfig(cfg, "panda");
+    return {
+      files: { "typography.md": generateMarkdown(cfg, model) },
+      model,
+      warnings: [...model.warnings],
+    };
+  }
   const model = resolveConfig(cfg);
   const css = generateCss(cfg, model);
   const twCss: unknown = cfg.tailwind?.css;
