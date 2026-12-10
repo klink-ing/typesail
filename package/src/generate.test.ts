@@ -344,6 +344,42 @@ test("prefixes are configurable everywhere, and the mod/rich words are reserved"
   assert.throws(() => resolveConfig(cfg({ rich: body() })), /reserved by prefix.rich/);
 });
 
+test("prefix.var can't be any of Tailwind v4's theme namespaces", () => {
+  // The "Theme variable namespaces" table in tailwindcss.com/docs/theme, plus text-shadow,
+  // which the default theme has had since 4.1.
+  const namespaces = [
+    "color",
+    "font",
+    "text",
+    "font-weight",
+    "tracking",
+    "leading",
+    "tab-size",
+    "breakpoint",
+    "container",
+    "spacing",
+    "radius",
+    "shadow",
+    "inset-shadow",
+    "drop-shadow",
+    "text-shadow",
+    "blur",
+    "perspective",
+    "zoom",
+    "aspect",
+    "ease",
+    "animate",
+  ];
+  for (const ns of namespaces) {
+    assert.throws(
+      () => resolveConfig(cfg({ body: body() }, { prefix: { var: ns } })),
+      new RegExp(
+        `prefix\\.var "${ns}" puts variables like --${ns}-base in Tailwind's --${ns}-\\* theme namespace`,
+      ),
+    );
+  }
+});
+
 test("scoping: compat excludes boundaries and other presets, native uses @scope, off does neither", () => {
   const uses = { body: body(), title: body() };
   const rich = { prose: { headings: { h1: "title-300" as const } }, chat: {} };
@@ -581,6 +617,89 @@ test("a node that sets nothing and a use without sizes fail", () => {
   );
 });
 
+test("the config types reject the keys generate rejects", () => {
+  const sized = { style: { fontFamily: "sans" }, sizes: { 300: { fontSize: "1rem" } } };
+  const configs = [
+    () =>
+      defineConfig({
+        uses: { body: sized },
+        // @ts-expect-error a rich preset's weight comes from its base style
+        rich: { chat: { face: "bold" } },
+      }),
+    () =>
+      defineConfig({
+        uses: {
+          body: {
+            ...sized,
+            offers: ["bold"],
+            // @ts-expect-error a weight's face is its name
+            sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { face: "bold" } } } },
+          },
+        },
+      }),
+    () =>
+      defineConfig({
+        uses: { body: sized },
+        // @ts-expect-error a snippet has a layer's keys
+        snippets: { s: { sizes: {} } },
+      }),
+    () =>
+      defineConfig({
+        // @ts-expect-error a size takes no offers
+        uses: { body: { ...sized, sizes: { 300: { offers: [], style: { fontSize: "1rem" } } } } },
+      }),
+    // @ts-expect-error a use takes no plain
+    () => defineConfig({ uses: { body: { ...sized, plain: true } } }),
+  ];
+  for (const c of configs) assert.throws(() => resolveConfig(c()), /isn't an? [a-z ]+ key/);
+});
+
+test("an element or mod override that sets nothing fails at every layer", () => {
+  const top = {
+    elements: { code: { color: "red" } },
+    mods: { caps: { textTransform: "uppercase" } },
+  };
+  const fails =
+    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    () =>
+      resolveConfig(cfg(uses as never, { ...top, ...rest } as never));
+  assert.throws(
+    fails({ body: body({ elements: { code: {} } }) }),
+    /uses\.body\.elements\.code: sets nothing; give it properties or remove it/,
+  );
+  assert.throws(
+    fails({ body: body({ sizes: { 300: { style: { fontSize: "1rem" }, mods: { caps: {} } } } }) }),
+    /uses\.body\.sizes\.300\.mods\.caps: sets nothing/,
+  );
+  assert.throws(
+    fails({
+      body: body({
+        offers: ["bold"],
+        sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { mods: { caps: {} } } } } },
+      }),
+    }),
+    /uses\.body\.sizes\.300\.weights\.bold\.mods\.caps: sets nothing/,
+  );
+  assert.throws(
+    fails({ body: body() }, { snippets: { s: { elements: { code: { style: {} } } } } }),
+    /snippets\.s\.elements\.code: sets nothing/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { elements: { code: { "&:hover": {} } } } } }),
+    /rich\.chat\.elements\.code: sets nothing/,
+  );
+  // Values that come from a snippet count.
+  resolveConfig(
+    cfg(
+      { body: body({ elements: { code: { extends: ["red"] } } }) },
+      {
+        ...top,
+        snippets: { red: { color: "darkred" } },
+      },
+    ),
+  );
+});
+
 test("only listed elements and mods exist; tags pick elements, mod: false drops the class", () => {
   const none = generateCss(cfg({ body: body() }));
   assert.notMatch(none, /@utility type-mod-/);
@@ -623,7 +742,7 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
   );
   assert.throws(
     fails({ mods: { caps: { tags: ["abbr"], style: { color: "red" } } as never } }),
-    /mods\.caps: mods only make a class, so they take no tags or mod/,
+    /mods\.caps: "tags" isn't a mod key; mods only make a class, so they take no tags or mod/,
   );
   assert.throws(
     fails(
@@ -653,11 +772,11 @@ test("only listed elements and mods exist; tags pick elements, mod: false drops 
 
 test("unknown elements and mods fail with the config path", () => {
   assert.throws(
-    () => resolveConfig(cfg({ body: body({ elements: { nope: {} } as never }) })),
+    () => resolveConfig(cfg({ body: body({ elements: { nope: { color: "red" } } as never }) })),
     /body-300: unknown element "nope"/,
   );
   assert.throws(
-    () => resolveConfig(cfg({ body: body({ mods: { caps: {} } }) })),
+    () => resolveConfig(cfg({ body: body({ mods: { caps: { color: "red" } } }) })),
     /body-300: unknown mod "caps"; declare it in the top-level mods/,
   );
   assert.ok(new TypesailError("x") instanceof Error);
@@ -764,4 +883,96 @@ test("typography.md shows values as configured, and the snippet an element exten
     "- `small` font-size `calc(var(--type-base, 1em) * 0.7)`, set by `snippets.tiny`",
     "- `type-mod-quiet` color `keep`, set by `uses.body`",
   ]);
+});
+
+test("fluid ranges are checked where they're defined, even when no size uses them", () => {
+  const ranged = (fluid: NonNullable<TypesailConfig["fluid"]>) => () =>
+    resolveConfig(cfg({ body: body() }, { fluid }));
+  assert.throws(ranged({ hero: { from: 60, to: 20 } }), /fluid\.hero: from 60 must be below to 20/);
+  assert.throws(ranged({ hero: { from: 40, to: 40 } }), /fluid\.hero: from 40 must be below to 40/);
+  assert.throws(
+    ranged({ hero: { from: 20, to: 60, unit: "px" as never } }),
+    /fluid\.hero: unit "px" must be vw or cqi/,
+  );
+  // A one-off range is defined in fluid(), so it's checked there.
+  assert.throws(
+    () =>
+      resolveConfig(
+        cfg({
+          body: {
+            style: { fontFamily: "sans" },
+            sizes: { 300: { fontSize: fluid(1, 2, { from: 20, to: 60, unit: "vh" as never }) } },
+          },
+        }),
+      ),
+    /body-300\.fontSize: fluid range unit "vh" must be vw or cqi/,
+  );
+});
+
+test("each node kind takes only its own instruction keys", () => {
+  const fails =
+    (uses: Record<string, unknown>, rest: Record<string, unknown> = {}) =>
+    () =>
+      resolveConfig(cfg(uses as never, rest as never));
+  const snippet = (s: Record<string, unknown>) =>
+    fails({ body: body({ extends: ["s"] }) }, { snippets: { s } });
+  assert.throws(
+    snippet({ sizes: { 300: { fontSize: "1rem" } } }),
+    /snippets\.s: "sizes" isn't a snippet key; a snippet takes extends, face, faces, fluid, elements, mods, style/,
+  );
+  assert.throws(snippet({ offers: ["bold"] }), /snippets\.s: "offers" isn't a snippet key/);
+  assert.throws(snippet({ purpose: "x" }), /snippets\.s: "purpose" isn't a snippet key/);
+  assert.throws(snippet({ headings: false }), /snippets\.s: "headings" isn't a snippet key/);
+  // A snippet nobody extends is checked too.
+  assert.throws(
+    fails({ body: body() }, { snippets: { unused: { sizes: {} } } }),
+    /snippets\.unused: "sizes" isn't a snippet key/,
+  );
+  assert.throws(
+    fails({
+      body: body({ sizes: { 300: { offers: ["bold"], style: { fontSize: "1rem" } } } } as never),
+    }),
+    /uses\.body\.sizes\.300: "offers" isn't a size key; a size takes extends, face, faces, fluid, elements, mods, style, weights/,
+  );
+  assert.throws(
+    fails({ body: body({ plain: true } as never) }),
+    /uses\.body: "plain" isn't a use key; a use takes .*, purpose, offers, sizes/,
+  );
+  assert.throws(
+    fails({
+      body: body({
+        offers: ["bold"],
+        sizes: { 300: { style: { fontSize: "1rem" }, weights: { bold: { face: "bold" } } } },
+      } as never),
+    }),
+    /uses\.body\.sizes\.300\.weights\.bold: "face" isn't a weight key; a weight's face is its name/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { face: "bold" } } }),
+    /rich\.chat: "face" isn't a rich preset key; a preset's weight comes from its base style/,
+  );
+  assert.throws(
+    fails({ body: body() }, { rich: { chat: { offers: ["bold"] } } }),
+    /rich\.chat: "offers" isn't a rich preset key; a rich preset takes extends, faces, fluid, elements, mods, style, base, headings, blockSpacing, plain, blocks/,
+  );
+  // blocks belong to rich presets only.
+  const blocks = { ul: { listStyleType: "disc" } };
+  assert.throws(snippet({ blocks }), /snippets\.s: "blocks" isn't a snippet key/);
+  assert.throws(fails({ body: body({ blocks } as never) }), /uses\.body: "blocks" isn't a use key/);
+  assert.throws(
+    fails({ body: body({ sizes: { 300: { blocks, style: { fontSize: "1rem" } } } } as never) }),
+    /uses\.body\.sizes\.300: "blocks" isn't a size key/,
+  );
+  // Element and mod values take only extends, face and style.
+  assert.throws(
+    fails(
+      { body: body({ elements: { code: { fluid: "card", style: { color: "red" } } } } as never) },
+      { elements: { code: { color: "blue" } } },
+    ),
+    /uses\.body\.elements\.code: "fluid" isn't an element override key; an element override takes extends, face, style/,
+  );
+  assert.throws(
+    fails({ body: body() }, { mods: { caps: { faces: {}, style: { color: "red" } } } }),
+    /mods\.caps: "faces" isn't a mod key/,
+  );
 });
