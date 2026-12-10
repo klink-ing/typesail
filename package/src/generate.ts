@@ -1,4 +1,4 @@
-import { base, fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
+import { fluidArgs, isFluid, keep, type TypesailConfig } from "./config";
 import { entryKey, kebab } from "./nodes";
 import {
   BUILTIN_TAGS,
@@ -6,6 +6,7 @@ import {
   TypesailError,
   names,
   resolveConfig,
+  withBaseVar,
   type Decl,
   type Model,
   type Names,
@@ -284,7 +285,7 @@ function shownValue(n: Names, pv: PartValue): string {
     const { min, max, range } = fluidArgs(v);
     return `fluid(${[min, max, ...(range === undefined ? [] : [JSON.stringify(range)])].join(", ")})`;
   }
-  return String(v).replaceAll(base, `var(${n.v("base")}, 1em)`);
+  return withBaseVar(n, String(v));
 }
 
 /** A face's weight, and its family and variation when it sets them. */

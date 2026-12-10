@@ -5,6 +5,7 @@
  */
 import {
   WEIGHTS,
+  base,
   fluidArgs,
   isFluid,
   keep,
@@ -314,7 +315,9 @@ function resolveFace(name: WeightName, faces: Faces): ResolvedFace {
 const sameFace = (a: ResolvedFace, b: ResolvedFace) =>
   a.weight === b.weight && a.family === b.family && a.variation === b.variation;
 
-const BASE_TOKEN = "var(--typesail-base)";
+/** CSS text with each `base` written as the nearest style's size variable. */
+export const withBaseVar = (n: Names, text: string) =>
+  text.replaceAll(base, `var(${n.v("base")}, 1em)`);
 
 /** Keywords a custom property captures for itself, so they can't reach the real property. */
 const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
@@ -550,7 +553,7 @@ class Resolver {
     if (v === keep) return "initial";
     if (isFluid(v)) return this.fluidSize(v, fluidRange, where);
     if (typeof v === "number") return String(v);
-    return (v as string).replaceAll(BASE_TOKEN, `var(${this.n.v("base")}, 1em)`);
+    return withBaseVar(this.n, v as string);
   }
 
   /**
@@ -604,7 +607,7 @@ class Resolver {
     if (family === undefined) throw new TypesailError(`${where}: no fontFamily`);
     const sizeVal = top.get("fontSize");
     if (sizeVal === undefined) throw new TypesailError(`${where}: no fontSize`);
-    if (typeof sizeVal === "string" && sizeVal.includes(BASE_TOKEN)) {
+    if (typeof sizeVal === "string" && sizeVal.includes(base)) {
       throw new TypesailError(
         `${where}: \`base\` and \`scale()\` are the style's own size, so a style can't size itself with them`,
       );
