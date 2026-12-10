@@ -35,7 +35,7 @@ export async function buildOutputs(
   const warnings = [...model.warnings];
   if (!importsTypesail) {
     warnings.push(
-      `tailwind.css doesn't import ${path.relative(path.dirname(entry!), path.join(out, "typography.css"))}, so the type-* classes don't exist there`,
+      `tailwind.css doesn't import ${path.relative(path.dirname(entry!), path.join(out, "typography.css"))}, so the ${model.n.type}-* classes don't exist there`,
     );
   }
   return {
