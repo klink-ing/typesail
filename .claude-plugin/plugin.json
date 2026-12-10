@@ -1,6 +1,6 @@
 {
   "name": "typesail",
-  "description": "Set up typesail in a Tailwind CSS v4 project, upgrade it, audit a project's type against it, or add a role to its config",
+  "description": "Skills for typesail in a Tailwind CSS v4 project: typesail-init sets it up, typesail-sync upgrades it, typesail-audit checks the project's type against it, and typesail-add-role adds a role to its config",
   "author": { "name": "klink-ing", "url": "https://github.com/klink-ing" },
   "homepage": "https://github.com/klink-ing/typesail",
   "repository": "https://github.com/klink-ing/typesail",

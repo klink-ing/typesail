@@ -1,10 +1,64 @@
-# typography init
+---
+name: typesail-init
+description: Set up typesail (@klinking/typesail), the typography system for Tailwind v4, in a project that doesn't have it yet: install it, write typography.config.ts with a legacy map drafted from the project's own type classes, and wire up the CSS import, the generate script, the CI check and the lint. Use when the user wants to add typesail to a project.
+---
+
+# typesail-init
+
+<!-- shared:intro -->
+
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+
+<!-- /shared:intro -->
 
 Set typesail up in a Tailwind v4 project in one pass: install it, write `typography.config.ts` with a `legacy` map drafted from the project's own type classes, wire up the CSS import, the generate script, the CI check and the lint, and generate. Markup stays as it is: moving pages onto the new classes comes later, with the lint as the to-do list.
 
+<!-- shared:readme -->
+
+## The README is the reference
+
+[typesail's README](https://github.com/klink-ing/typesail#readme) holds every rule of the system: what each config key means and accepts, the CSS import order, the CLI's flags and the generated files, and the lint's setup and rules. Each step in this skill links the sections it depends on: read them before acting on the step. Where this skill and the README seem to disagree, follow the README.
+
+When the installed package holds its own copy, `node_modules/@klinking/typesail/README.md`, read that one: it matches the project's version, and its headings, and so the links' anchors, are the same.
+
+The **example config** for a version is `https://raw.githubusercontent.com/klink-ing/typesail/v<version>/example/typography.config.ts`. It uses every option, with comments.
+
+<!-- /shared:readme -->
+
+<!-- shared:survey -->
+
+## Survey
+
+Each typesail skill starts by finding the items it names from this list, and notes each for its later steps:
+
+- **Package manager**: the one whose lockfile is in the repo. Run typesail and the project's scripts through it: `pnpm typesail …`, `npx typesail …`, `yarn typesail …` or `bunx typesail …`.
+- **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
+- **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
+- **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
+- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
+- **CI**: the workflow job that runs the project's checks.
+
+A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-init` carries on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-init` stops and offers `typesail-sync`, `typesail-audit` and `typesail-add-role`.
+
+<!-- /shared:survey -->
+
+<!-- shared:generate -->
+
+## Generate
+
+The typesail skills that change the config or the package end their edits here:
+
+1. Run the generate script. Fix each error it reports ([Errors and warnings](https://github.com/klink-ing/typesail#errors-and-warnings)) and run it again. Fix each warning, or note why it stays, for the report.
+2. Run the check command.
+
+Done when generate exits 0 and the check passes.
+
+<!-- /shared:generate -->
+
 ## 1. Survey and install
 
-[Survey](SKILL.md#survey) the package manager, config, Tailwind entry, linter and CI, and also:
+[Survey](#survey) the package manager, config, Tailwind entry, linter and CI, and also:
 
 - **tailwind-merge**: whether the project merges classes (`twMerge`, `extendTailwindMerge`).
 
@@ -45,7 +99,7 @@ Done when the user has approved the map, with their changes applied.
 
 ## 5. Write the config
 
-Start from the [example config](SKILL.md#the-readme-is-the-reference) at the pinned version, saved as `typography.config.ts` in the project's root. Its comments explain each option, and its values are the starting values. Make it the project's:
+Start from the [example config](#the-readme-is-the-reference) at the pinned version, saved as `typography.config.ts` in the project's root. Its comments explain each option, and its values are the starting values. Make it the project's:
 
 - Import from `@klinking/typesail`.
 - `roles`: the plan from step 3, with the project's fonts.
@@ -73,7 +127,7 @@ Done when each item is in place.
 
 ## 7. Generate and verify
 
-1. [Generate](SKILL.md#generate).
+1. [Generate](#generate).
 2. Check that every typesail class a legacy replacement names is in the generated `typography.classes.json`: generate leaves that unchecked.
 3. Run the lint script. It runs without a config error, and its typesail reports are the migration's starting count.
 4. Build the project.
@@ -84,7 +138,7 @@ Done when generate exits 0, the check passes, every replacement's classes exist,
 
 Tell the user:
 
-- the files `init` wrote or changed, and the typesail version pinned;
+- the files `typesail-init` wrote or changed, and the typesail version pinned;
 - the legacy map as approved;
 - the lint's typesail reports, counted by rule and by file: the migration's to-do list;
 - dead CSS from step 2;

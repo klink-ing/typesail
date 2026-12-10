@@ -26,7 +26,7 @@ The `typesail` command needs Node 24 or later.
 - [tailwind-merge](#tailwind-merge)
 - [Lint](#lint)
 - [CSS variables](#css-variables)
-- [Agent skill](#agent-skill)
+- [Agent skills](#agent-skills)
 
 ## Quick start
 
@@ -670,16 +670,16 @@ Where the rules sit:
 - The **mod reader rule**, `:where([class*="type-mod-"])`, sits in `@layer components`. On an element with a mod class, it picks the winning mod for each property, sets `--type-m-<prop>` for the style class to read, and sets the property itself for elements without a style class.
 - Rich presets sit in `@layer components` too.
 
-## Agent skill
+## Agent skills
 
-The [`typography` skill](https://github.com/klink-ing/typesail/tree/main/skills/typography) lets a coding agent set typesail up and keep it current, with this README as its reference. It has four modes:
+typesail's [skills](https://github.com/klink-ing/typesail/tree/main/skills) let a coding agent set typesail up and keep it current, with this README as their reference. There's one for each job:
 
-- **`init`** sets typesail up in a Tailwind v4 project: it installs the package, writes the config with a `legacy` map drafted from the project's own type classes, and wires up the CSS import, the generate script, the CI check and the lint.
-- **`sync`** moves a project to a newer typesail and makes the changes the release notes call for.
-- **`audit`** reports how far a project is from typesail's rules, and changes nothing.
-- **`add-role`** adds a role to the config, with a name and steps that fit the project's other roles.
+- **`typesail-init`** sets typesail up in a Tailwind v4 project: it installs the package, writes the config with a `legacy` map drafted from the project's own type classes, and wires up the CSS import, the generate script, the CI check and the lint.
+- **`typesail-sync`** moves a project to a newer typesail and makes the changes the release notes call for.
+- **`typesail-audit`** reports how far a project is from typesail's rules, and changes nothing.
+- **`typesail-add-role`** adds a role to the config, with a name and steps that fit the project's other roles.
 
-In Claude Code, add this repo as a plugin marketplace with `/plugin marketplace add klink-ing/typesail`, install the plugin with `/plugin install typesail@typesail`, and run a mode with `/typesail:typography init`. For another agent, copy `skills/typography/` into its skills folder.
+In Claude Code, add this repo as a plugin marketplace with `/plugin marketplace add klink-ing/typesail`, install the plugin with `/plugin install typesail@typesail`, and run a skill with `/typesail:typesail-init`. For another agent, copy the skills you want from `skills/` into its skills folder: each one works on its own.
 
 ## License
 
