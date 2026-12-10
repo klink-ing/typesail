@@ -43,8 +43,11 @@ export interface PartV {
   mod?: unknown;
 }
 
-/** A part is an element or mod at the top level, or an override of one in another layer. */
-export type PartKind = "element" | "mod" | "element override" | "mod override";
+/**
+ * The node kinds of a part: an element or mod at the top level, or an override of one in
+ * another layer. (resolve.ts's `PartKind` is only where a part is declared.)
+ */
+export type PartNodeKind = "element" | "mod" | "element override" | "mod override";
 
 /** A resolved layer: a use, size, weight, snippet or rich preset, with snippets applied. */
 export interface Layer {
@@ -284,14 +287,14 @@ export class Snippets {
     for (const name of this.extendsOf(node, where)) {
       acc = mergeLayer(acc, this.get(name, stack, where));
     }
-    const parts = (v: unknown, kind: string) => {
+    const parts = (v: unknown, key: "elements" | "mods") => {
       const out: Record<string, PartV> = {};
       if (v === undefined) return out;
-      if (!isBlock(v)) throw new TypesailError(`${where}.${kind} must be an object`);
+      if (!isBlock(v)) throw new TypesailError(`${where}.${key} must be an object`);
       for (const [k, p] of Object.entries(v)) {
         if (p === undefined) continue;
-        const pk = kind === "elements" ? "element override" : "mod override";
-        out[k] = this.part(p, pk, `${where}.${kind}.${k}`, stack, where);
+        const pk = key === "elements" ? "element override" : "mod override";
+        out[k] = this.part(p, pk, `${where}.${key}.${k}`, stack, where);
       }
       return out;
     };
@@ -314,7 +317,13 @@ export class Snippets {
    * An element or mod version. Its snippets may only carry `face` and `style`. `source`
    * is the use, size, weight, snippet or preset it sits in, or `where` at the top level.
    */
-  part(raw: unknown, kind: PartKind, where: string, stack: string[] = [], source = where): PartV {
+  part(
+    raw: unknown,
+    kind: PartNodeKind,
+    where: string,
+    stack: string[] = [],
+    source = where,
+  ): PartV {
     const node = nodeForm(raw, kind, where);
     let acc: PartV = { style: {}, from: {} };
     for (const name of this.extendsOf(node, where)) {
