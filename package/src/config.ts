@@ -137,7 +137,10 @@ export type ElementValues = { [K in ElementName]?: Part } & Record<string, Part>
 /** Class-only mods, or per-context values for them. Built-in names work here too. */
 export type ModsConfig = { [K in ElementName]?: Part } & Record<string, Part>;
 
-/** The keys every layer shares: uses, sizes, weights, snippets and rich presets. */
+/**
+ * The keys every layer shares: uses, sizes, weights, snippets and rich presets. Weights
+ * and rich presets take no `face`.
+ */
 export interface LayerKeys {
   /** Snippets to merge in, left to right, before this layer's own fields. */
   extends?: string[];
@@ -152,9 +155,12 @@ export interface LayerKeys {
   style?: StyleBlock;
 }
 
+/** A weight's face is its name, so a weight takes a layer's other keys. */
+export type WeightKeys = Omit<LayerKeys, "face">;
+
 export interface SizeKeys extends LayerKeys {
   /** Per-weight overrides for this size, e.g. tighter tracking when bold. */
-  weights?: Partial<Record<WeightName, Node<LayerKeys>>>;
+  weights?: Partial<Record<WeightName, Node<WeightKeys>>>;
 }
 
 export type UseConfig = LayerKeys &
@@ -168,7 +174,8 @@ export type UseConfig = LayerKeys &
 
 export type StyleRef = `${string}-${number}` | `${string}-${number}-${WeightName}`;
 
-export interface RichKeys extends LayerKeys {
+/** A preset's weight comes from its `base` style, so a preset takes no `face`. */
+export interface RichKeys extends Omit<LayerKeys, "face"> {
   /** Base style. Defaults to the page default. */
   base?: StyleRef;
   /** Style refs for h1–h6, or `false` when templates class them. */
