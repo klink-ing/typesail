@@ -1,10 +1,14 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { assert, beforeEach, test } from "vitest";
+import { assert, beforeEach, test, vi } from "vitest";
 import { defineConfig, type TypesailConfig } from "./config";
 import { generateCss, TypesailError } from "./generate";
 import { buildOutputs, staleFiles } from "./outputs";
 import { classifyTailwind } from "./tailwind";
+
+// Every test here loads Tailwind's design system, up to four times, which can take
+// longer than the default 5s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 // Under the package, so the package's own tailwindcss is found walking up.
 const dir = path.resolve(import.meta.dirname, "../tests/.tmp/unit-tailwind");
