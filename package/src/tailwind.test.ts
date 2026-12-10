@@ -3,7 +3,7 @@ import path from "node:path";
 import { assert, beforeEach, test, vi } from "vitest";
 import { defineConfig, type TypesailConfig } from "./config";
 import { generateCss, TypesailError } from "./generate";
-import { buildOutputs, staleFiles } from "./outputs";
+import { buildOutputs, staleFiles, writeOutputs } from "./outputs";
 import { classifyTailwind } from "./tailwind";
 
 // Every test here loads Tailwind's design system, up to four times, which can take
@@ -92,6 +92,14 @@ test("generate --check finds missing and changed outputs", async () => {
   assert.deepEqual((await buildOutputs(cfg, configPath, dir)).files, files);
   writeFileSync(path.join(dir, "typography.md"), "edited");
   assert.deepEqual(staleFiles(files, dir), ["typography.md"]);
+});
+
+test("generate writes into an --out directory that doesn't exist yet", async () => {
+  const out = path.join(dir, "src/styles");
+  const configPath = path.join(dir, "typography.config.ts");
+  const { files } = await buildOutputs(config(), configPath, out);
+  writeOutputs(files, out);
+  assert.deepEqual(staleFiles(files, out), []);
 });
 
 test("tailwind.css must exist, and an entry without typesail's CSS gets a warning", async () => {

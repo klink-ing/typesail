@@ -506,7 +506,7 @@ A string is a replacement and `{ message }` an explanation; [`legacy-class`](#ru
 typesail generate [--config <file>] [--out <directory>] [--check]
 ```
 
-`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It writes four files:
+`--config` defaults to `typography.config.ts` in the current directory, and `--out` to the config's directory. It creates the `--out` directory if it doesn't exist, and writes four files:
 
 - `typography.css`: the CSS. Import it after `tailwindcss`.
 - `typography.md`: a reference to read. It lists the top-level element and mod values first. Then, for each use, it lists the classes with their size, leading, tracking, face and `<strong>` weight, and the element and mod values that differ from the top-level ones, each with the node or snippet that set it (`uses.title.sizes.400`, `snippets.display`). The rich presets come last.

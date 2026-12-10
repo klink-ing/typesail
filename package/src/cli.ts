@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { TypesailError } from "./generate";
-import { buildOutputs, staleFiles } from "./outputs";
+import { buildOutputs, staleFiles, writeOutputs } from "./outputs";
 
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (name: string, dflt: string) => {
@@ -32,7 +31,7 @@ try {
     }
     console.log("typesail: generated files are up to date");
   } else {
-    for (const [name, body] of Object.entries(files)) writeFileSync(path.join(out, name), body);
+    writeOutputs(files, out);
     console.log(`typesail: ${model.styles.length} styles → ${Object.keys(files).join(", ")}`);
   }
 } catch (e) {
