@@ -483,7 +483,7 @@ tailwind: {
 | `fontWeight` | `--font-weight-*` | `font-bold`          |
 | `font`       | `--font-*`        | `font-sans`          |
 
-It writes `@theme { --text-*: initial; … }` into `typography.css`. It can't remove utilities that don't come from the theme: arbitrary values (`text-[13px]`), numbered leading such as `leading-6`, `leading-none`, `italic`, and text-transform utilities such as `uppercase`. The lint flags those.
+It writes `@theme { --text-*: initial; … }` into `typography.css`. It can't remove utilities that don't come from the theme: arbitrary values (`text-[13px]`), numbered leading such as `leading-6`, `leading-none`, `italic`, text-transform utilities such as `uppercase`, and the decoration utilities (`underline`, `decoration-*`, `underline-offset-*`). The [lint](#rules) flags those, the decoration utilities only when an element or mod sets a decoration property.
 
 The reset needs the import order from the [quick start](#quick-start), so that theme values you define after it survive for Tailwind's utilities. typesail checks the config's values without reading your `@theme`, so one that refers to a variable in a reset namespace is an error, such as the quick start's `var(--font-sans)` with `font` in `reset`, even if your own `@theme` defines that variable again. Define the value in `:root` under another name, such as `--sans`, and refer to that.
 
