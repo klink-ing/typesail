@@ -9,3 +9,7 @@ dist/
 test-results/
 playwright-report/
 package/tests/.tmp/
+
+# Copied from the repo root when the package is packed
+package/README.md
+package/LICENSE
