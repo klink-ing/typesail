@@ -124,9 +124,6 @@ const plugin = `export default function ({ addComponents }) {
 }
 `;
 
-let tmp: string;
-let root: string;
-let before: string;
 interface Site {
   file: string;
   line: number;
@@ -161,9 +158,6 @@ interface Tally {
   combinations: Combination[];
   unread: { what: string }[];
 }
-let tally: Tally;
-let draft: string;
-
 /** sha256 of every file in the project, node_modules aside. */
 function hash(dir: string): string {
   const h = createHash("sha256");
@@ -187,37 +181,103 @@ const run = (script: string, ...args: string[]) =>
     maxBuffer: 1 << 26,
   });
 
-beforeAll(() => {
-  tmp = mkdtempSync(path.join(tmpdir(), "typesail-migrate-"));
-  root = path.join(tmp, "app");
-  for (const [f, body] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
-    writeFileSync(path.join(root, f), body);
+interface Fixture {
+  /** The project, `<dir>/app`. */
+  root: string;
+  /** The hash of the project before the scripts ran. */
+  untouched: string;
+  /** The tally's path, for more runs of draft.mjs and system.mjs. */
+  tallyPath: string;
+  tally: Tally;
+  draft: string;
+}
+const fixtureDirs: string[] = [];
+afterAll(() => {
+  for (const d of fixtureDirs) rmSync(d, { recursive: true, force: true });
+});
+
+/**
+ * Write a project to a temporary folder, as `<dir>/app` with `files` in it and `outside` beside it
+ * (`<dir>/plugin/…`), and run inventory, tally and draft on it as the skill does. Its node_modules is
+ * this package's, or on Tailwind v3 holds only the workspace's tailwindcss-v3 as tailwindcss.
+ */
+function fixtureProject(
+  files: Record<string, string>,
+  { outside = {}, tailwind = 4 }: { outside?: Record<string, string>; tailwind?: 3 | 4 } = {},
+): Fixture {
+  const dir = mkdtempSync(path.join(tmpdir(), "typesail-migrate-"));
+  fixtureDirs.push(dir);
+  const root = path.join(dir, "app");
+  for (const [f, body] of [
+    ...Object.entries(files).map(([f, b]) => [path.join(root, f), b] as const),
+    ...Object.entries(outside).map(([f, b]) => [path.join(dir, f), b] as const),
+  ]) {
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, body);
   }
-  mkdirSync(path.join(tmp, "plugin"));
-  writeFileSync(path.join(tmp, "plugin/prose.mjs"), plugin);
-  symlinkSync(path.join(pkg, "node_modules"), path.join(root, "node_modules"));
-  before = hash(root);
-  const inventory = run("inventory.mjs", root, path.join(root, "src/app.css"));
-  writeFileSync(path.join(tmp, "inventory.jsonl"), inventory);
-  const tallied = run("tally.mjs", path.join(tmp, "inventory.jsonl"));
-  writeFileSync(path.join(tmp, "tally.json"), tallied);
-  tally = JSON.parse(tallied);
-  draft = run("draft.mjs", path.join(tmp, "tally.json"));
-}, 60_000);
+  if (tailwind === 3) {
+    mkdirSync(path.join(root, "node_modules"));
+    symlinkSync(
+      path.join(pkg, "../node_modules/tailwindcss-v3"),
+      path.join(root, "node_modules/tailwindcss"),
+    );
+  } else symlinkSync(path.join(pkg, "node_modules"), path.join(root, "node_modules"));
+  const untouched = hash(root);
+  writeFileSync(
+    path.join(dir, "inventory.jsonl"),
+    run("inventory.mjs", root, path.join(root, "src/app.css")),
+  );
+  const tallyPath = path.join(dir, "tally.json");
+  writeFileSync(tallyPath, run("tally.mjs", path.join(dir, "inventory.jsonl")));
+  return {
+    root,
+    untouched,
+    tallyPath,
+    tally: JSON.parse(readFileSync(tallyPath, "utf8")),
+    draft: run("draft.mjs", tallyPath),
+  };
+}
 
-afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-
-const combo = (classes: string) => {
+/** The combination of `classes` in a tally. */
+const comboIn = (t: Tally, classes: string) => {
   const key = classes.split(" ").sort().join(" ");
-  const c = tally.combinations.find((c) => c.key === key);
+  const c = t.combinations.find((c) => c.key === key);
   assert.isDefined(c, `no combination ${classes}`);
   return c!;
 };
-const base = (classes: string) => combo(classes).resolved["base"]!;
+/** Its values with no variant. */
+const baseIn = (t: Tally, classes: string) => comboIn(t, classes).resolved["base"]!;
+
+/** The text under a heading, up to the next heading at its level or above. */
+const sectionOf = (md: string, heading: string) => {
+  const level = heading.indexOf(" ");
+  const body = md.split(`\n${heading}\n`)[1];
+  assert.isDefined(body, `no ${heading}`);
+  return body!.split(new RegExp(`\\n#{1,${level}} `))[0]!;
+};
+/** The tables in a piece of Markdown, each as its rows of cells, header and rule left out. */
+const tablesIn = (md: string) =>
+  md
+    .split(/\n(?!\|)/)
+    .map((block) => block.split("\n").filter((l) => l.startsWith("| ")))
+    .filter((lines) => lines.length > 1)
+    .map((lines) => lines.slice(2).map((l) => l.slice(2, -2).split(" | ")));
+/** The rows of the first table under a heading. */
+const rowsUnder = (md: string, heading: string) => tablesIn(sectionOf(md, heading))[0] ?? [];
+
+let main: Fixture;
+let tally: Tally;
+let draft: string;
+beforeAll(() => {
+  main = fixtureProject(files, { outside: { "plugin/prose.mjs": plugin } });
+  ({ tally, draft } = main);
+}, 60_000);
+
+const combo = (classes: string) => comboIn(tally, classes);
+const base = (classes: string) => baseIn(tally, classes);
 
 test("the scripts write nothing in the project", () => {
-  assert.strictEqual(hash(root), before);
+  assert.strictEqual(hash(main.root), main.untouched);
 });
 
 test("values resolve through the project's own theme", () => {
@@ -301,12 +361,7 @@ test("the theme lists what the project sets and what the markup uses", () => {
 });
 
 test("the draft pairs near-duplicates, keeps the more-used side, and leaves each decision to the user", () => {
-  const rows = draft
-    .split("## Merges")[1]!
-    .split("## Outliers")[0]!
-    .split("\n")
-    .filter((l) => /^\| M\d+ /.test(l))
-    .map((l) => l.split(" | ").map((c) => c.replace(/^\| /, "").replace(/ \|$/, "")));
+  const rows = rowsUnder(draft, "## Merges");
   const pair = (property: string, a: string, b: string) =>
     rows.find(
       (r) => r[1]!.startsWith(property) && [r[2], r[3]].includes(a) && [r[2], r[3]].includes(b),
@@ -402,10 +457,11 @@ test("the draft maps every combination, and drafts a legacy entry for each class
 });
 
 test("Styles by size gives each row an id, for the Takes in of the step that takes it in", () => {
-  const styles = draft.split("\n### Styles by size\n")[1]!.split("\n### ")[0]!;
-  const rows = styles.split("\n").filter((l) => l.startsWith("| "));
-  assert.match(rows[0]!, /^\| # \| Size \| Leading \| Tracking \| Family \|/);
-  const ids = rows.slice(2).map((l) => l.slice(2).split(" | ")[0]);
+  assert.match(
+    sectionOf(draft, "### Styles by size"),
+    /\n\| # \| Size \| Leading \| Tracking \| Family \|/,
+  );
+  const ids = rowsUnder(draft, "### Styles by size").map((r) => r[0]);
   assert.isAbove(ids.length, 5);
   assert.deepEqual(
     ids,
@@ -414,13 +470,11 @@ test("Styles by size gives each row an id, for the Takes in of the step that tak
 });
 
 test("an option site and a prop string leave their render marks for the agent to fill", () => {
-  const mapping = draft.split("## Mapping")[1]!.split("## Legacy map")[0]!;
+  const mapping = sectionOf(draft, "## Mapping");
   const sitesOf = (classes: string) =>
-    mapping
-      .split("\n")
-      .find((l) => l.startsWith(`| \`${combo(classes).classes.join(" ")}\` |`))!
-      .slice(2, -2)
-      .split(" | ")[5]!;
+    rowsUnder(draft, "## Mapping").find(
+      (r) => r[0] === `\`${combo(classes).classes.join(" ")}\``,
+    )![5]!;
   // Which options render, and the tag each renders in, depend on the callers: the agent reads them.
   assert.match(
     sitesOf("font-medium text-sm"),
@@ -446,18 +500,8 @@ test("each Not read line leaves where its classes come from for the agent to fil
   assert.deepEqual(notRead, ["- src/App.tsx:38 `<aside>` Note: `textSize`, not read. From: ?"]);
 });
 
-/** The rows of the markdown table under `heading` (cells split, header and rule left out). */
-const rowsUnder = (heading: string) =>
-  draft
-    .split(`\n${heading}\n`)[1]!
-    .split(/\n## /)[0]!
-    .split("\n")
-    .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
-    .slice(1)
-    .map((l) => l.slice(2, -2).split(" | "));
-
 test("a responsive pair used at two sites is drafted as a fluid size over the breakpoint's range", () => {
-  const rows = rowsUnder("## Fluid sizes");
+  const rows = rowsUnder(draft, "## Fluid sizes");
   const pair = (text: string) => rows.find((r) => r[1] === text);
   // The theme's md is 48rem. 30px is 1.875rem and 48px is 3rem.
   assert.deepEqual(pair("30px → 48px at md (48rem)")?.slice(2), [
@@ -515,7 +559,7 @@ test("fluid sizes that share a range share a name: the most-used is default, oth
 });
 
 test("treatments other than size that recur are listed for mods, without inline tags, containers or <body>", () => {
-  const rows = rowsUnder("## Mods");
+  const rows = rowsUnder(draft, "## Mods");
   const row = (treatment: string) => rows.find((r) => r[1] === treatment);
   // uppercase: the eyebrow's @apply, both badge options and the two h2s.
   const caps = row("`uppercase`")!;
@@ -541,7 +585,7 @@ test("treatments other than size that recur are listed for mods, without inline 
 });
 
 test("each element whose tags the markup uses lists how the project styles those tags now", () => {
-  const rows = rowsUnder("## Elements");
+  const rows = rowsUnder(draft, "## Elements");
   const row = (name: string) => rows.find((r) => r[0] === `\`${name}\``)?.slice(1);
   assert.deepEqual(row("strong"), ["`b`, `strong`", "1", "`font-semibold` (1)", "?"]);
   // A tag with no class looks as the browser and Tailwind's preflight leave it.
@@ -561,7 +605,7 @@ test("each element whose tags the markup uses lists how the project styles those
 });
 
 test("classes on inline tags that set no type property get a Mapping row, so they can map to the element", () => {
-  const mapping = rowsUnder("## Mapping");
+  const mapping = rowsUnder(draft, "## Mapping");
   const link = mapping.find((r) => r[0] === "`text-blue-600 underline`");
   assert.deepEqual(link?.slice(1, 5), [
     "no type property: color, text-decoration-line",
@@ -576,19 +620,14 @@ test("classes on inline tags that set no type property get a Mapping row, so the
 
 /** The `### ` subsections of a `## ` section: [title, body]. */
 const subsectionsUnder = (heading: string) =>
-  draft
-    .split(`\n${heading}\n`)[1]!
-    .split(/\n## /)[0]!
+  sectionOf(draft, heading)
     .split(/\n(?=### )/)
     .filter((s) => s.startsWith("### "))
     .map((s) => [s.split("\n")[0]!.slice(4), s] as const);
+/** A rich preset's parts: part → [now, proposal]. */
 const partsOf = (body: string) =>
   Object.fromEntries(
-    body
-      .split("\n")
-      .filter((l) => l.startsWith("| ") && !/^\| (Part|---) /.test(l))
-      .map((l) => l.slice(2, -2).split(" | "))
-      .map(([part, now, proposal]) => [part!.replace(/`/g, ""), [now, proposal]]),
+    tablesIn(body)[0]!.map(([part, now, proposal]) => [part!.replace(/`/g, ""), [now, proposal]]),
   );
 
 test("each area that renders rich text is a preset to draft, with its parts as they render now", () => {
@@ -739,32 +778,16 @@ export function Button({ tone }: { tone?: "primary" | "ghost" }) {
 };
 
 describe("a project with a type system of its own", () => {
-  let sysTmp: string;
-  let sysTally: string;
   let report: string;
   let sysDraft: string;
   let plainDraft: string;
 
   beforeAll(() => {
-    sysTmp = mkdtempSync(path.join(tmpdir(), "typesail-migrate-system-"));
-    const app = path.join(sysTmp, "app");
-    for (const [f, body] of Object.entries(systemFiles)) {
-      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
-      writeFileSync(path.join(app, f), body);
-    }
-    symlinkSync(path.join(pkg, "node_modules"), path.join(app, "node_modules"));
-    writeFileSync(
-      path.join(sysTmp, "inventory.jsonl"),
-      run("inventory.mjs", app, path.join(app, "src/app.css")),
-    );
-    sysTally = path.join(sysTmp, "tally.json");
-    writeFileSync(sysTally, run("tally.mjs", path.join(sysTmp, "inventory.jsonl")));
-    report = run("system.mjs", sysTally);
-    sysDraft = run("draft.mjs", sysTally, "--system", "scale,Text");
-    plainDraft = run("draft.mjs", sysTally);
+    const sys = fixtureProject(systemFiles);
+    report = run("system.mjs", sys.tallyPath);
+    sysDraft = run("draft.mjs", sys.tallyPath, "--system", "scale,Text");
+    plainDraft = sys.draft;
   }, 60_000);
-
-  afterAll(() => rmSync(sysTmp, { recursive: true, force: true }));
 
   test("system.mjs finds the scale the theme names itself, and the text component on it", () => {
     for (const cls of [
@@ -793,18 +816,9 @@ describe("a project with a type system of its own", () => {
     assert.match(report, /^- `text-sm text-gray-500` \(4\)/m);
   });
 
-  /** A table's rows in one section of a draft, as cells. */
-  const rows = (md: string, from: string, to: string, first = /^\| /) =>
-    md
-      .split(from)[1]!
-      .split(to)[0]!
-      .split("\n")
-      .filter((l) => first.test(l) && !/^\| (---|#|Defined style|Combination|Class|Value) /.test(l))
-      .map((l) => l.slice(2, -2).split(" | "));
-
   test("with --system, each defined style gets one role and step, under its own name where the rules allow", () => {
     const system = Object.fromEntries(
-      rows(sysDraft, "## System", "### Drift").map((r) => [r[0], r.slice(4)]),
+      rowsUnder(sysDraft, "## System").map((r) => [r[0], r.slice(4)]),
     );
     assert.deepEqual(Object.keys(system), [
       "`text-heading-1`",
@@ -884,7 +898,7 @@ describe("a project with a type system of its own", () => {
   });
 
   test("with --system, only a value near a defined one is a merge candidate, and the defined value is kept", () => {
-    const merges = rows(sysDraft, "## Merges", "## Outliers", /^\| M\d+ /);
+    const merges = rowsUnder(sysDraft, "## Merges");
     const pair = (property: string, a: string, b: string) =>
       merges.find((r) => r[1]!.startsWith(property) && r[2] === a && r[3] === b);
     // 14px is used more than the caption's 13px, and still merges into it; it's as near 15px, which fewer use.
@@ -911,7 +925,7 @@ describe("a project with a type system of its own", () => {
 
   test("with --system, the drift is listed with the merges and outliers that take it, and the scale gets legacy entries", () => {
     const drift = Object.fromEntries(
-      rows(sysDraft, "### Drift", "## Roles").map((r) => [r[0], [r[2], r[3]]]),
+      rowsUnder(sysDraft, "### Drift").map((r) => [r[0], [r[2], r[3]]]),
     );
     assert.deepEqual(drift, {
       "`text-sm text-gray-500`": ["4", "M1, M4"],
@@ -996,80 +1010,47 @@ export default {
   });
 }
 `;
-  let dir: string;
-  let app: string;
-  let untouched: string;
+  let v3Project: Fixture;
   let t3: Tally;
   let draft3: string;
 
   beforeAll(() => {
-    dir = mkdtempSync(path.join(tmpdir(), "typesail-migrate-v3-"));
-    app = path.join(dir, "app");
-    for (const [f, body] of Object.entries(v3)) {
-      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
-      writeFileSync(path.join(app, f), body);
-    }
-    mkdirSync(path.join(dir, "plugin"));
-    writeFileSync(path.join(dir, "plugin/prose.js"), v3Plugin);
-    // Only Tailwind is v3: the project's node_modules holds the workspace's tailwindcss-v3 as tailwindcss.
-    mkdirSync(path.join(app, "node_modules"));
-    symlinkSync(
-      path.join(pkg, "../node_modules/tailwindcss-v3"),
-      path.join(app, "node_modules/tailwindcss"),
-    );
-    untouched = hash(app);
-    writeFileSync(
-      path.join(dir, "inventory.jsonl"),
-      run("inventory.mjs", app, path.join(app, "src/app.css")),
-    );
-    const tallied = run("tally.mjs", path.join(dir, "inventory.jsonl"));
-    writeFileSync(path.join(dir, "tally.json"), tallied);
-    t3 = JSON.parse(tallied);
-    draft3 = run("draft.mjs", path.join(dir, "tally.json"));
+    v3Project = fixtureProject(v3, { outside: { "plugin/prose.js": v3Plugin }, tailwind: 3 });
+    ({ tally: t3, draft: draft3 } = v3Project);
   }, 60_000);
-
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-  const combo3 = (classes: string) => {
-    const key = classes.split(" ").sort().join(" ");
-    const c = t3.combinations.find((c) => c.key === key);
-    assert.isDefined(c, `no combination ${classes}`);
-    return c!;
-  };
-  const base3 = (classes: string) => combo3(classes).resolved["base"]!;
 
   test("values resolve through the project's v3 and its tailwind.config.js", () => {
     assert.strictEqual(t3.meta.tailwind, "3.4.19");
     // The config sets text-sm's leading to 1.5 and text-lg to 19px on a 1.75rem leading.
-    assert.strictEqual(base3("text-sm")["font-size"]?.px, 14);
-    assert.strictEqual(base3("text-sm")["line-height"]?.ratio, 1.5);
+    assert.strictEqual(baseIn(t3, "text-sm")["font-size"]?.px, 14);
+    assert.strictEqual(baseIn(t3, "text-sm")["line-height"]?.ratio, 1.5);
     // v3's own scale: text-2xl is 1.5rem on a 2rem leading, md:text-4xl 2.25rem on 2.5rem.
-    const heading = combo3("text-2xl md:text-4xl font-bold").resolved;
+    const heading = comboIn(t3, "text-2xl md:text-4xl font-bold").resolved;
     assert.strictEqual(heading["base"]?.["font-size"]?.px, 24);
     assert.strictEqual(heading["base"]?.["line-height"]?.px, 32);
     assert.strictEqual(heading["md"]?.["font-size"]?.px, 36);
     assert.strictEqual(heading["md"]?.["line-height"]?.px, 40);
     // The project's classes: @apply through the config's tracking, @layer utilities, plain CSS, a plugin's.
-    assert.strictEqual(base3("eyebrow")["letter-spacing"]?.em, 0.08);
-    assert.strictEqual(base3("eyebrow")["color"]?.css, "rgb(107 114 128 / 1)");
-    assert.strictEqual(base3("meta-text text-gray-500")["font-size"]?.px, 12);
-    assert.strictEqual(base3("legacy-caption")["line-height"]?.px, 18);
-    assert.strictEqual(base3("prose prose-lg")["font-size"]?.px, 18);
-    assert.isUndefined(base3("text-[22px]")["line-height"]);
+    assert.strictEqual(baseIn(t3, "eyebrow")["letter-spacing"]?.em, 0.08);
+    assert.strictEqual(baseIn(t3, "eyebrow")["color"]?.css, "rgb(107 114 128 / 1)");
+    assert.strictEqual(baseIn(t3, "meta-text text-gray-500")["font-size"]?.px, 12);
+    assert.strictEqual(baseIn(t3, "legacy-caption")["line-height"]?.px, 18);
+    assert.strictEqual(baseIn(t3, "prose prose-lg")["font-size"]?.px, 18);
+    assert.isUndefined(baseIn(t3, "text-[22px]")["line-height"]);
   });
 
   test("the scripts write nothing in the project", () => {
-    assert.strictEqual(hash(app), untouched);
+    assert.strictEqual(hash(v3Project.root), v3Project.untouched);
   });
 
   test("the class sites come from the config's content globs, through v3's own extractor", () => {
-    assert.strictEqual(combo3("text-sm").uses, 3);
-    assert.strictEqual(combo3("text-xs md:text-sm").sites[0]?.tag, "footer");
-    assert.isTrue(combo3("font-medium text-sm").sites[0]?.option);
-    const caption = combo3("text-[13px] leading-[1.35]");
+    assert.strictEqual(comboIn(t3, "text-sm").uses, 3);
+    assert.strictEqual(comboIn(t3, "text-xs md:text-sm").sites[0]?.tag, "footer");
+    assert.isTrue(comboIn(t3, "font-medium text-sm").sites[0]?.option);
+    const caption = comboIn(t3, "text-[13px] leading-[1.35]");
     assert.match(caption.sites[0]!.via!, /^captionClass \(src\/styles\.ts\)$/);
     // A prop the lint doesn't read: v3's extractor finds its classes.
-    const loose = combo3("text-[22px]").sites[0]!;
+    const loose = comboIn(t3, "text-[22px]").sites[0]!;
     assert.deepEqual([loose.tag, loose.component, loose.unattributed], ["Note", "App", "textSize"]);
     // stories/ is outside the content globs.
     assert.isUndefined(t3.combinations.find((c) => c.key === "text-[99px]"));
@@ -1115,7 +1096,7 @@ export default {
     assert.strictEqual(theme[0]!.resolved["base"]?.["font-size"]?.px, 13);
     assert.strictEqual(theme[0]!.resolved["base"]?.["line-height"]?.ratio, 1.35);
     assert.include(
-      run("system.mjs", path.join(dir, "tally.json")),
+      run("system.mjs", v3Project.tallyPath),
       "- `text-caption`: 13px / 1.35, defined at tailwind.config.js:10, 0 uses",
     );
   });
@@ -1131,14 +1112,7 @@ export default {
   });
 
   test("mods, elements, rich presets and fluid sizes come from v3 as from v4", () => {
-    const section = (heading: string) =>
-      draft3
-        .split(`\n${heading}\n`)[1]!
-        .split(/\n## /)[0]!
-        .split("\n")
-        .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
-        .slice(1)
-        .map((l) => l.slice(2, -2).split(" | "));
+    const section = (heading: string) => rowsUnder(draft3, heading);
     const mods = section("## Mods");
     assert.strictEqual(mods.find((r) => r[1] === "`uppercase`")?.[2], "5");
     assert.strictEqual(mods.find((r) => r[1] === "`text-gray-500`")?.[2], "3");
@@ -1167,7 +1141,7 @@ export default {
     const resolve = (input: string) =>
       execFileSync(
         process.execPath,
-        [path.join(scripts, "resolve.mjs"), path.join(app, "src/app.css")],
+        [path.join(scripts, "resolve.mjs"), path.join(v3Project.root, "src/app.css")],
         { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] },
       )
         .trim()
