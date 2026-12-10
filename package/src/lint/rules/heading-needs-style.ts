@@ -57,7 +57,9 @@ export const headingNeedsStyle: CreateOnceRule = {
           const p = parseClass(t.text);
           return !p.variants && state.styles.has(p.base);
         });
-        if (styled || insideRich(node)) return;
+        // A boundary on the heading itself keeps an enclosing preset off it.
+        const boundary = classes.tokens.some((t) => state.boundaries.has(parseClass(t.text).base));
+        if (styled || (!boundary && insideRich(node))) return;
         context.report({
           node: name as never,
           message: `<${tag}> has no typesail style. Give it a style class such as \`${state.exampleStyle}\`; one behind a variant like \`md:\` leaves it unstyled below that.`,

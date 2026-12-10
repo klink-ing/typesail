@@ -375,6 +375,11 @@ describe("heading-needs-style", () => {
         code: `<div className="type-rich"><div className="type-rich-none"><h3>x</h3></div></div>`,
         errors: [{ message: unstyled("h3") }],
       },
+      // …and so does a boundary on the heading itself.
+      {
+        code: `<div className="type-rich"><h3 className="type-rich-none">x</h3></div>`,
+        errors: [{ message: unstyled("h3") }],
+      },
       // A parent's style doesn't style the heading.
       {
         code: `<div className="type-title-400"><h5>x</h5></div>`,
