@@ -62,18 +62,22 @@ export function describe(resolved) {
   return [base || "sets no type property", ...conds].join("<br>");
 }
 
-/** Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. */
+/**
+ * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site and a string in a
+ * prop leave a `?` for the agent: whether the option renders, and the tag the prop's string renders in.
+ */
 export function sites(list) {
   const groups = new Map();
   for (const s of list) {
     const notes = [
-      s.option ? "one option" : "",
+      s.option ? "one option: ?" : "",
       s.optional ? "when its optional classes apply" : "",
       s.also ? `with \`${s.also.join(" ")}\` when its condition holds` : "",
       s.via ? `via ${s.via}` : "",
       s.unattributed
         ? `in ${s.unattributed === true ? "a string" : `\`${s.unattributed}\``}, which the lint doesn't read`
         : "",
+      typeof s.unattributed === "string" ? "renders in ?" : "",
     ].filter(Boolean);
     const key = [s.file, s.tag ?? "", s.component ?? "", notes.join("; ")].join("\0");
     const g = groups.get(key) ?? { ...s, lines: [], notes };
@@ -527,10 +531,11 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "### Styles by size",
     "",
-    "Each distinct size, leading, tracking and family the combinations above resolve to, with the weights and transforms used at it.",
+    "Each distinct size, leading, tracking and family the combinations above resolve to, with the weights and transforms used at it. Each row's id names it in the Takes in of the step that takes it in.",
     "",
     tableOf(
       [
+        "#",
         "Size",
         "Leading",
         "Tracking",
@@ -540,7 +545,8 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
         "Uses",
         "From",
       ],
-      styles.map((s) => [
+      styles.map((s, i) => [
+        `S${i + 1}`,
         `${s.size}px`,
         s.leading === undefined
           ? "inherited"
@@ -566,7 +572,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       ? t.unread
           .map(
             (u) =>
-              `- ${u.file}${u.line ? `:${u.line}` : ""}${u.tag ? ` ${code(`<${u.tag}>`)}` : ""}${u.component ? ` ${u.component}` : ""}: ${code(u.what)}, ${u.note}. ?`,
+              `- ${u.file}${u.line ? `:${u.line}` : ""}${u.tag ? ` ${code(`<${u.tag}>`)}` : ""}${u.component ? ` ${u.component}` : ""}: ${code(u.what)}, ${u.note}. From: ?`,
           )
           .join("\n")
       : "Every class site was read.",
