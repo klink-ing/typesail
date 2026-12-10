@@ -1,12 +1,53 @@
-# typography audit
+---
+name: typesail-audit
+description: Report how far a project is from typesail's (@klinking/typesail) rules, changing nothing: whether the generated files are current, what the lint setup is missing, the lint's reports by rule and file, and the legacy classes left. Use when the user wants to check or audit a project's type against typesail, or see what's left of a migration to it.
+---
+
+# typesail-audit
+
+<!-- shared:intro -->
+
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+
+<!-- /shared:intro -->
 
 Report how far a project is from typesail's rules: the lint's reports grouped by rule and file, the legacy classes left, whether the generated files are current, and what the lint setup is missing. The audit is read-only. Every command below either writes nothing or writes outside the project, and the fixes go in the report for the user to make or ask for.
 
-In this mode, run `typesail generate` with `--check` ([Generated files](https://github.com/klink-ing/typesail#generated-files)), or with `--out` set to an empty folder outside the project.
+In this skill, run `typesail generate` with `--check` ([Generated files](https://github.com/klink-ing/typesail#generated-files)), or with `--out` set to an empty folder outside the project.
+
+<!-- shared:readme -->
+
+## The README is the reference
+
+[typesail's README](https://github.com/klink-ing/typesail#readme) holds every rule of the system: what each config key means and accepts, the CSS import order, the CLI's flags and the generated files, and the lint's setup and rules. Each step in this skill links the sections it depends on: read them before acting on the step. Where this skill and the README seem to disagree, follow the README.
+
+When the installed package holds its own copy, `node_modules/@klinking/typesail/README.md`, read that one: it matches the project's version, and its headings, and so the links' anchors, are the same.
+
+The **example config** for a version is `https://raw.githubusercontent.com/klink-ing/typesail/v<version>/example/typography.config.ts`. It uses every option, with comments.
+
+<!-- /shared:readme -->
+
+<!-- shared:survey -->
+
+## Survey
+
+Each typesail skill starts by finding the items it names from this list, and notes each for its later steps:
+
+- **Package manager**: the one whose lockfile is in the repo. Run typesail and the project's scripts through it: `pnpm typesail …`, `npx typesail …`, `yarn typesail …` or `bunx typesail …`.
+- **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
+- **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
+- **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
+- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
+- **CI**: the workflow job that runs the project's checks.
+
+A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-init` carries on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-init` stops and offers `typesail-sync`, `typesail-audit` and `typesail-add-role`.
+
+<!-- /shared:survey -->
 
 ## 1. Survey
 
-[Survey](SKILL.md#survey) every item, the linter's version among them. Then save the **baseline**: the output of `git status --porcelain --ignored`, in a file outside the project. That file's time is the audit's start, for step 6.
+[Survey](#survey) every item, the linter's version among them. Then save the **baseline**: the output of `git status --porcelain --ignored`, in a file outside the project. That file's time is the audit's start, for step 6.
 
 Done when every item has a value or "none", and the baseline is saved.
 

@@ -1,10 +1,64 @@
-# typography add-role
+---
+name: typesail-add-role
+description: Add a role, a new kind of text with its sizes and weights, to the config of a project that has typesail (@klinking/typesail), with a name and steps that fit its other roles. Use when the user wants a new kind of text, text style or type role in typography.config.ts.
+---
+
+# typesail-add-role
+
+<!-- shared:intro -->
+
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+
+<!-- /shared:intro -->
 
 Add a role to a project that already has typesail: ask what the text is for and how big it is, propose a name and steps that fit the system's rules and the project's other roles, write the role into `typography.config.ts`, regenerate, and check the result. Markup stays as it is: moving the text onto the new classes is the user's next step.
 
+<!-- shared:readme -->
+
+## The README is the reference
+
+[typesail's README](https://github.com/klink-ing/typesail#readme) holds every rule of the system: what each config key means and accepts, the CSS import order, the CLI's flags and the generated files, and the lint's setup and rules. Each step in this skill links the sections it depends on: read them before acting on the step. Where this skill and the README seem to disagree, follow the README.
+
+When the installed package holds its own copy, `node_modules/@klinking/typesail/README.md`, read that one: it matches the project's version, and its headings, and so the links' anchors, are the same.
+
+The **example config** for a version is `https://raw.githubusercontent.com/klink-ing/typesail/v<version>/example/typography.config.ts`. It uses every option, with comments.
+
+<!-- /shared:readme -->
+
+<!-- shared:survey -->
+
+## Survey
+
+Each typesail skill starts by finding the items it names from this list, and notes each for its later steps:
+
+- **Package manager**: the one whose lockfile is in the repo. Run typesail and the project's scripts through it: `pnpm typesail …`, `npx typesail …`, `yarn typesail …` or `bunx typesail …`.
+- **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
+- **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
+- **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
+- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
+- **CI**: the workflow job that runs the project's checks.
+
+A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-init` carries on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-init` stops and offers `typesail-sync`, `typesail-audit` and `typesail-add-role`.
+
+<!-- /shared:survey -->
+
+<!-- shared:generate -->
+
+## Generate
+
+The typesail skills that change the config or the package end their edits here:
+
+1. Run the generate script. Fix each error it reports ([Errors and warnings](https://github.com/klink-ing/typesail#errors-and-warnings)) and run it again. Fix each warning, or note why it stays, for the report.
+2. Run the check command.
+
+Done when generate exits 0 and the check passes.
+
+<!-- /shared:generate -->
+
 ## 1. Survey
 
-[Survey](SKILL.md#survey) the package manager, config and generate script, and also:
+[Survey](#survey) the package manager, config and generate script, and also:
 
 - **Roles**: each role's name, purpose, face, offers and the snippets it extends, and each step's font size and leading. The generated `typography.md` has them resolved.
 - **Prefixes**: the config's `prefix`, which the naming rules in step 3 depend on.
@@ -45,7 +99,7 @@ Done when the config holds the approved role, and every snippet and range it nam
 
 ## 5. Regenerate and check
 
-[Generate](SKILL.md#generate). The warnings to fix are the ones the new role brings; leave those that were there before it.
+[Generate](#generate). The warnings to fix are the ones the new role brings; leave those that were there before it.
 
 Done when generate exits 0 and the check passes.
 
