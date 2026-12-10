@@ -31,9 +31,7 @@ import {
   mergeLayer,
   slug,
   type Layer,
-  type NodeKind,
   type PartV,
-  type RawNode,
   type Val,
 } from "./nodes";
 
@@ -747,11 +745,6 @@ class Resolver {
   }
 }
 
-/** The long form of a node, for its instruction keys. */
-function keysOf(raw: unknown, kind: NodeKind): RawNode {
-  return nodeForm(raw, kind, "config");
-}
-
 function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   let f: unknown;
   let from = "";
@@ -765,6 +758,34 @@ function explicitStrongOf(layers: Layer[], where: string): SetFace | undefined {
   if (f === undefined) return undefined;
   if (!isWeight(f)) throw new TypesailError(`${where}: strong's face must be a weight name`);
   return { face: f, from };
+}
+
+/** A rich preset's `blocks`: plain CSS the project owns, by block selector. */
+function presetBlocks(
+  r: Resolver,
+  raw: unknown,
+  fluidRange: string | undefined,
+  where: string,
+): [string, Decl[]][] {
+  if (raw !== undefined && !isBlock(raw)) {
+    throw new TypesailError(`${where}.blocks must be an object of selectors and style blocks`);
+  }
+  return Object.entries(raw ?? {}).map(([sel, rawBlock]) => {
+    const bw = `${where}.blocks["${sel}"]`;
+    const entries = flatten(block(rawBlock, bw));
+    if (!entries.length) {
+      throw new TypesailError(`${bw}: sets nothing; give it properties or remove it`);
+    }
+    const decls = entries.map((e) => {
+      if (e.value === keep) {
+        throw new TypesailError(
+          `${bw}: \`keep\` is for elements and mods; leave the property out to keep the browser's style`,
+        );
+      }
+      return { sel: e.sel, prop: kebab(e.prop), value: r.css(e.value, fluidRange, bw) };
+    });
+    return [sel, decls];
+  });
 }
 
 export function resolveConfig(cfg: TypesailConfig): Model {
@@ -786,20 +807,21 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       );
     }
     const useLayer = r.snippets.layer(rawUse, "use", `uses.${useName}`);
-    const sizes = keysOf(rawUse, "use").sizes;
+    const use = nodeForm(rawUse, "use", `uses.${useName}`);
+    const sizes = use.sizes;
     if (!isBlock(sizes) || !Object.keys(sizes).length) {
       throw new TypesailError(
         `uses.${useName}: needs sizes; a use without them generates no classes`,
       );
     }
-    const offers = (keysOf(rawUse, "use").offers as WeightName[] | undefined) ?? [];
+    const offers = (use.offers as WeightName[] | undefined) ?? [];
     for (const [stepKey, rawSize] of Object.entries(sizes)) {
       const step = Number(stepKey);
       const sw = `uses.${useName}.sizes.${stepKey}`;
       if (!Number.isInteger(step) || step <= 0)
         throw new TypesailError(`${sw}: steps are whole numbers`);
       const sizeLayer = r.snippets.layer(rawSize, "size", sw);
-      const weights = keysOf(rawSize, "size").weights as Record<string, unknown> | undefined;
+      const weights = nodeForm(rawSize, "size", sw).weights as Record<string, unknown> | undefined;
       const defaultFace = mergeLayer(useLayer, sizeLayer).face ?? "regular";
       if (!isWeight(defaultFace)) throw new TypesailError(`${sw}: unknown face "${defaultFace}"`);
       const variants: WeightName[] = [defaultFace, ...offers.filter((w) => w !== defaultFace)];
@@ -851,7 +873,7 @@ export function resolveConfig(cfg: TypesailConfig): Model {
       throw new TypesailError(`rich preset "${name}" must be kebab-case and not "none"`);
     }
     const layer = r.snippets.layer(raw, "rich preset", where);
-    const node = keysOf(raw, "rich preset") as RichKeys;
+    const node = nodeForm(raw, "rich preset", where) as RichKeys;
     if (layer.face !== undefined) {
       throw new TypesailError(`${where}: a preset's weight comes from its base style`);
     }
@@ -897,31 +919,9 @@ export function resolveConfig(cfg: TypesailConfig): Model {
         ]);
       }
     }
-    // Blocks are plain CSS the project owns; `fluid()` sizes use the preset's range.
-    const fluidRange = [...b.layers, layer].reduce<string | undefined>(
-      (f, l) => l.fluid ?? f,
-      undefined,
-    );
-    const blocks: [string, Decl[]][] = [];
-    if (node.blocks !== undefined && !isBlock(node.blocks)) {
-      throw new TypesailError(`${where}.blocks must be an object of selectors and style blocks`);
-    }
-    for (const [sel, rawBlock] of Object.entries(node.blocks ?? {})) {
-      const bw = `${where}.blocks["${sel}"]`;
-      const entries = flatten(block(rawBlock, bw));
-      if (!entries.length) {
-        throw new TypesailError(`${bw}: sets nothing; give it properties or remove it`);
-      }
-      const decls = entries.map((e) => {
-        if (e.value === keep) {
-          throw new TypesailError(
-            `${bw}: \`keep\` is for elements and mods; leave the property out to keep the browser's style`,
-          );
-        }
-        return { sel: e.sel, prop: kebab(e.prop), value: r.css(e.value, fluidRange, bw) };
-      });
-      blocks.push([sel, decls]);
-    }
+    // `fluid()` sizes in blocks use the preset's range.
+    const fluidRange = [...b.layers, layer].reduce(mergeLayer, emptyLayer()).fluid;
+    const blocks = presetBlocks(r, node.blocks, fluidRange, where);
     presets.push({
       name,
       className: name === "default" ? n.cls(n.rich) : `${n.cls(n.rich)}-${name}`,
