@@ -318,6 +318,19 @@ test(
   },
 );
 
+test("the hash error names a rich class as this config and Panda's settings make it", () => {
+  const preset = typesailPreset({ ...small, prefix: { type: "tx", rich: "prose" } });
+  // The hook as typesail writes it: a plain function of Panda's resolved config.
+  const resolved = preset.plugins![0]!.hooks!["config:resolved"] as (args: {
+    config: object;
+  }) => unknown;
+  assert.throws(
+    () => resolved({ config: { hash: true, prefix: "pd", separator: "=" } }),
+    TypesailError,
+    /need to know theirs \(pd-tx-prose=default\)/,
+  );
+});
+
 test("rich selectors follow Panda's separator and prefix", { timeout: 60_000 }, async () => {
   const { css, classes } = await pandaBuild("separator", {
     typesail: small,
