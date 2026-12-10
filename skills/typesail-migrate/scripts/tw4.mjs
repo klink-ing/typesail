@@ -74,6 +74,7 @@ export async function loadTw4(entryArg) {
     }
   });
   const lookup = (name) => ds.resolveThemeValue(name, true) ?? rootVars.get(name);
+  const inStock = (name) => stock.resolveThemeValue(name, true) !== undefined;
   const sources = cssSources(entry);
   console.error(`tailwindcss ${version} via ${nodeEntry}`);
 
@@ -246,7 +247,10 @@ export async function loadTw4(entryArg) {
       }
       return { classes, unknown, perClass, ...cascade(rules, lookup) };
     },
-    /** The theme's type tokens, each marked with where it's set: the project's `@theme`, or Tailwind's default. */
+    /**
+     * The theme's type tokens, each marked with where it's set: the project's `@theme`, or Tailwind's
+     * default. A token the project sets says whether Tailwind's own theme has the name too (`stock`).
+     */
     *themeTokens() {
       const own = new Map();
       for (const s of sources) for (const v of s.theme) own.set(v.name, { ...v, file: s.file });
@@ -262,7 +266,7 @@ export async function loadTw4(entryArg) {
             name,
             value: lookup(name),
             source: set ? "project" : "default",
-            ...(set ? { file: set.file, line: set.line } : {}),
+            ...(set ? { file: set.file, line: set.line, stock: inStock(name) } : {}),
           };
           if (ns !== "--text") continue;
           for (const sub of ["line-height", "letter-spacing", "font-weight"]) {
@@ -274,7 +278,7 @@ export async function loadTw4(entryArg) {
               name: subName,
               value,
               source: subSet ? "project" : "default",
-              ...(subSet ? { file: subSet.file, line: subSet.line } : {}),
+              ...(subSet ? { file: subSet.file, line: subSet.line, stock: inStock(subName) } : {}),
             };
           }
         }

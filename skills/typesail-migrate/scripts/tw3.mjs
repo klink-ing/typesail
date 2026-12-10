@@ -153,7 +153,9 @@ export async function loadTw3(entryArg, configArg) {
           name,
           value,
           source: project ? "project" : "default",
-          ...(project ? { file: configPath, ...(line ? { line } : {}) } : {}),
+          ...(project
+            ? { file: configPath, ...(line ? { line } : {}), stock: stockValue !== undefined }
+            : {}),
         });
         names.push(name);
       };
@@ -355,7 +357,11 @@ export async function loadTw3(entryArg, configArg) {
       }
       return { classes, unknown, perClass, ...cascade(rules, (name) => rootVars.get(name)) };
     },
-    /** The theme's type tokens (`fontSize.sm`, `fontSize.sm.lineHeight`), each marked with where it's set: the project's config, or Tailwind's default. */
+    /**
+     * The theme's type tokens (`fontSize.sm`, `fontSize.sm.lineHeight`), each marked with where it's set:
+     * the project's config, or Tailwind's default. A token the project sets says whether Tailwind's own
+     * theme has the name too (`stock`).
+     */
     *themeTokens() {
       yield* tokens;
     },

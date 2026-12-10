@@ -61,8 +61,27 @@ print({
   ...(tw.config ? { config: rel(tw.config) } : {}),
   files: files.length,
 });
-for (const t of tw.themeTokens())
-  print({ type: "theme", ...t, ...(t.file ? { file: rel(t.file) } : {}) });
+// A size the project names itself, such as `--text-heading-1` (`fontSize.heading-1` in a v3 config), is
+// a step of its own scale: resolve the utility it makes, so the scale's values are known even where the
+// markup doesn't use it alone.
+const scaleUtility = (t) => {
+  if (t.source !== "project" || t.stock) return undefined;
+  if (/^--text-(?!.*--)/.test(t.name)) return `text-${t.name.slice("--text-".length)}`;
+  if (/^fontSize\.(?!DEFAULT$)[^.]+$/.test(t.name))
+    return `text-${t.name.slice("fontSize.".length)}`;
+};
+const theme = [...tw.themeTokens()].map((t) => ({ t, utility: scaleUtility(t) }));
+const scale = theme.flatMap((s) => s.utility ?? []);
+// v3 resolves only the classes it has built.
+if (scale.length) await tw.prepare(scale);
+for (const { t, utility } of theme) {
+  print({
+    type: "theme",
+    ...t,
+    ...(t.file ? { file: rel(t.file) } : {}),
+    ...(utility ? { utility, resolved: tw.resolveCombo([utility]).resolved } : {}),
+  });
+}
 
 const out = [];
 const loose = []; // scanner candidates outside every class site
