@@ -17,9 +17,9 @@ export const ELEMENTS = [
 ];
 
 /** One row per element whose tags the markup uses or the project's CSS styles, built-ins first. */
-export function elements(t) {
-  const inline = t.inline ?? [];
-  const tagRules = t.tagRules ?? [];
+export function elements(tally) {
+  const inline = tally.inline ?? [];
+  const tagRules = tally.tagRules ?? [];
   const others = [...new Set(inline.map((i) => i.tag))]
     .filter((tag) => !ELEMENTS.some((e) => e.tags.includes(tag)))
     .sort()
@@ -31,7 +31,7 @@ export function elements(t) {
     const rules = tagRules.filter((r) => r.tags.some(on));
     if (!uses.length && !rules.length) continue;
     const combos = [];
-    for (const c of [...t.combinations, ...(t.treatments ?? [])]) {
+    for (const c of [...tally.combinations, ...(tally.treatments ?? [])]) {
       const n = c.sites.filter((s) => on(s.tag)).length;
       if (n) combos.push({ classes: c.classes, uses: n });
     }

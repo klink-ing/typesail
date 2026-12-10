@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
+/** The type properties: the eight a typesail style sets. A class that sets one is a type class. */
 export const TYPE = [
   "font-size",
   "line-height",
@@ -14,6 +15,7 @@ export const TYPE = [
   "font-style",
   "text-transform",
 ];
+/** The text properties beside type that the inventory also reads: color, decoration and the rest, for mods and elements. */
 export const EXTRA = [
   "color",
   "text-decoration-line",
@@ -24,6 +26,7 @@ export const EXTRA = [
   "font-feature-settings",
   "text-wrap",
 ];
+/** Every property the inventory reads: TYPE and EXTRA. A class that sets none of them isn't in the inventory. */
 export const WATCH = new Set([...TYPE, ...EXTRA]);
 /** Tags that sit inside text, which elements style. */
 export const INLINE_TAGS = new Set([

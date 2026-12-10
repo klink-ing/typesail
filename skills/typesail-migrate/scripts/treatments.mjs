@@ -21,17 +21,17 @@ function utilityOf(c, property, value, sets) {
  * Each treatment with two or more uses: { treatment, property, value, uses, usedBy, page }. `page` is
  * set on a color that `<html>` or `<body>` also sets, which the text already has.
  */
-export function treatments(t) {
-  const containers = new Set(t.containers ?? []);
-  const sets = t.sets ?? {};
+export function treatments(tally) {
+  const containers = new Set(tally.containers ?? []);
+  const sets = tally.sets ?? {};
   const groups = new Map();
   const pageColors = new Map();
-  for (const c of [...t.combinations, ...(t.treatments ?? [])]) {
+  for (const c of [...tally.combinations, ...(tally.treatments ?? [])]) {
     const page = c.sites.find((s) => PAGE_TAGS.has(s.tag));
     const color = c.resolved?.base?.color?.css;
     if (page && color) pageColors.set(color, page.tag);
   }
-  for (const c of [...t.combinations, ...(t.treatments ?? [])]) {
+  for (const c of [...tally.combinations, ...(tally.treatments ?? [])]) {
     if (c.classes.some((cls) => containers.has(cls))) continue;
     const sites = c.sites.filter((s) => !INLINE_TAGS.has(s.tag) && !PAGE_TAGS.has(s.tag));
     if (!sites.length) continue;

@@ -35,8 +35,8 @@ const sizeOf = (resolved) => resolved?.base?.["font-size"]?.px;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The scale and the text components a tally shows, and the uses that go through them. */
-export function findSystem(t) {
-  const scale = t.theme
+export function findSystem(tally) {
+  const scale = tally.theme
     .filter((v) => v.utility && sizeOf(v.resolved) !== undefined)
     .map((v) => ({
       utility: v.utility,
@@ -48,7 +48,7 @@ export function findSystem(t) {
       uses: v.uses,
     }));
   const onScale = new Map(scale.map((s) => [s.utility, s]));
-  const components = (t.variants ?? [])
+  const components = (tally.variants ?? [])
     .filter((v) => v.component && v.options.length > 1 && v.options.every((o) => o.setsSize))
     .map((v) => ({
       ...v,
@@ -56,7 +56,7 @@ export function findSystem(t) {
     }));
   const atComponent = (s) =>
     s.option && components.some((c) => c.file === s.file && c.line === s.line);
-  const sized = t.combinations.filter((c) =>
+  const sized = tally.combinations.filter((c) =>
     Object.values(c.resolved ?? {}).some((v) => v["font-size"]),
   );
   const through = (c) =>
@@ -168,8 +168,8 @@ export function nameStyles(styles) {
  * component options on it, and each component option on no scale size. Each has its values, its uses,
  * and a role and step. `values` lists every defined size, leading and tracking, for the merges.
  */
-export function defineSystem(t, picks) {
-  const found = findSystem(t);
+export function defineSystem(tally, picks) {
+  const found = findSystem(tally);
   for (const p of picks) {
     if (p === "scale" ? !found.scale.length : !found.components.some((c) => c.component === p))
       throw new Error(
@@ -183,7 +183,7 @@ export function defineSystem(t, picks) {
   for (const c of found.components.filter((c) => picks.includes(c.component))) {
     for (const o of c.options) {
       const option = { component: c.component, key: o.key, file: c.file, line: c.line };
-      const combo = t.combinations.find(
+      const combo = tally.combinations.find(
         (x) =>
           x.sites.some((s) => s.file === c.file && s.line === c.line) &&
           o.classes.every((cls) => x.classes.includes(cls)),
@@ -230,8 +230,8 @@ export function inSystem(system, c) {
 }
 
 /** The report system.mjs prints. */
-export function report(t) {
-  const { scale, components, uses } = findSystem(t);
+export function report(tally) {
+  const { scale, components, uses } = findSystem(tally);
   const out = [];
   if (scale.length) {
     out.push("Scale: the theme's sizes under names of the project's own.", "");

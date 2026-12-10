@@ -50,16 +50,16 @@ function headingText(px, raw, containerLeading, colors) {
 }
 
 /** Each area: { title, combination?, sites, parts: [{ part, now }] }. */
-export function presets(t) {
-  const containers = new Set(t.containers ?? []);
-  const html = t.html ?? [];
+export function presets(tally) {
+  const containers = new Set(tally.containers ?? []);
+  const html = tally.html ?? [];
   const taken = new Set();
   const atSite = (s) => html.find((h) => h.file === s.file && h.classLine === s.line);
   const areas = [];
 
-  for (const c of t.combinations) {
+  for (const c of tally.combinations) {
     if (!c.uses || !c.classes.some((cls) => containers.has(cls))) continue;
-    const r = (t.rich ?? []).find((x) => x.key === c.key) ?? {
+    const r = (tally.rich ?? []).find((x) => x.key === c.key) ?? {
       descendants: {},
       px: {},
       colors: {},
@@ -109,7 +109,9 @@ export function presets(t) {
     if (taken.has(h)) continue;
     const c =
       h.classLine &&
-      t.combinations.find((c) => c.sites.some((s) => s.file === h.file && s.line === h.classLine));
+      tally.combinations.find((c) =>
+        c.sites.some((s) => s.file === h.file && s.line === h.classLine),
+      );
     const base = c?.resolved?.base;
     areas.push({
       title: `${h.file}:${h.line}`,
