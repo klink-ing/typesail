@@ -94,7 +94,7 @@ The **change list** has a row for each change: its version and pull request, whe
 - **User** for a change that needs the user's choice, such as a new name for one a release reserved, or a new feature outside `typesail-init`'s setup, such as another build target.
 - **None** for a change the project doesn't touch. Search the config, CSS and markup for what it renames or rejects before marking it none.
 
-Then list the **setup gaps**: each part of what `typesail-init` sets up at the target version that the project lacks and no row covers, from the config keys in its "Write the config" step and the wiring in its "Wire it up" step, such as a lint config or tailwind-merge setup. This skill reports these for the user and leaves them unmade. Read `typesail-init`'s steps in its `SKILL.md`: installed beside this skill, or at `https://raw.githubusercontent.com/klink-ing/typesail/main/skills/typesail-init/SKILL.md`.
+Then list the **setup gaps**: each part of what `typesail-init` sets up at the target version that the project lacks and no row covers, from the config keys in its "Write the config" step and the wiring in its "Wire it up" step, such as the `@source not` lines, a lint config or tailwind-merge setup. This skill reports these for the user and leaves them unmade. Read `typesail-init`'s steps in its `SKILL.md`: installed beside this skill, or at `https://raw.githubusercontent.com/klink-ing/typesail/main/skills/typesail-init/SKILL.md`.
 
 Done when each change named in the notes between, or in the pull requests they link, has a row, none rows included, a row covers every difference in the example config, and each item of `typesail-init`'s two steps is in the project, in a row, or in the setup gaps.
 

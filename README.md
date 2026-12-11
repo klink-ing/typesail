@@ -77,12 +77,16 @@ pnpm typesail generate --out src
 
 This reads `typography.config.ts` from the current directory and writes [five files](#generated-files) into `src/`. Run it again after each change to the config; it has no watch mode.
 
-Import `typography.css` in your Tailwind entry file, after Tailwind, so that its styles for `<strong>` and any other tags you declare override Tailwind's **preflight** (its reset of browser styles). Your own `@theme` goes last, which [`tailwind.reset`](#tailwind) needs.
+Import `typography.css` in your Tailwind entry file, after Tailwind, so that its styles for `<strong>` and any other tags you declare override Tailwind's **preflight** (its reset of browser styles). The other generated files name every class typesail makes and every Tailwind type utility, so keep Tailwind from scanning them with `@source not` (Tailwind 4.1 or later): otherwise it builds all of those classes, whether your markup uses them or not. Your own `@theme` goes last, which [`tailwind.reset`](#tailwind) needs.
 
 ```css
 /* src/app.css */
 @import "tailwindcss";
 @import "./typography.css";
+@source not "./typography.classes.json";
+@source not "./typography.md";
+@source not "./typography.merge.js";
+@source not "./typography.merge.d.ts";
 
 @theme {
   /* your own theme values */

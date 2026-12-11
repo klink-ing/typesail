@@ -142,7 +142,7 @@ Done when the config holds each key above: from the proposal, every role, step, 
 
 ## 3. Wire it up
 
-- **CSS import**: put the Tailwind entry's imports and `@theme` blocks in the order the [quick start](https://github.com/klink-ing/typesail#quick-start) gives.
+- **CSS import**: put the Tailwind entry's imports, the `@source not` lines for the other generated files, and its `@theme` blocks in the order the [quick start](https://github.com/klink-ing/typesail#quick-start) gives, with each path from the entry to the out dir. Without the `@source not` lines, Tailwind builds every class the manifest names.
 - **Generate script**: `"typography": "typesail generate --out <out dir>"` in `package.json`.
 - **CI**: in the job from step 1, after the install and before the lint and build, a step that runs the check command, `<package manager> typesail generate --out <out dir> --check`. Without CI, give the user the command in the report.
 - **Lint**: the README's setup for the project's linter ([ESLint](https://github.com/klink-ing/typesail#eslint), [oxlint](https://github.com/klink-ing/typesail#oxlint)), reaching every source file that holds classes (through ESLint's `files`, or oxlint's paths in the lint script), with the manifest path from the out dir. Without a linter, ask the user which one to add.
