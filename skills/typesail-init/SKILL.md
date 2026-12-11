@@ -124,11 +124,12 @@ Start from the [example config](#the-readme-is-the-reference) at the pinned vers
 
 **From the suggested roles**, make the example's values the project's:
 
-- `roles`: the example's roles that the project has text for, starting from the [suggested names](https://github.com/klink-ing/typesail#suggested-names), with their purposes and the project's fonts. `body` keeps its `300` size, the page's default.
+- `roles`: the example's roles that the project has text for, starting from the [suggested names](https://github.com/klink-ing/typesail#suggested-names), with their purposes and the project's fonts. Each keeps the example's steps: with no uses to go by, they're one scale to start from. `body` keeps its `300` size, the page's default.
 - `elements`: the seven built-in elements ([Elements and mods](https://github.com/klink-ing/typesail#elements-and-mods) lists them), each on its default tags, with values that fit the project, such as its link color. Undo the two places where the example departs from that ([Declaring elements and mods](https://github.com/klink-ing/typesail#declaring-elements-and-mods) has the rules they would break):
   - `code`'s `tags` and the `kbd` element: delete both, so `code` styles `<kbd>` again. Keep them only when the project styles `<kbd>` as keys.
   - the `mark` mod: move its values onto the `mark` element, and delete it from `mods`. The element makes `type-mod-mark` too.
 - `mods`: the example's other mods.
+- **Colors**: each theme color the example names that the project's theme lacks, such as `--color-primary` for links and `--color-muted` for code's background, becomes one the theme has: the project's own accent where it names one, or else Tailwind's, `var(--color-blue-600)` and `var(--color-gray-100)`. An undefined variable would leave links the text's color and code with no background.
 - `rich`: `default`, and a preset for each area that renders rich text (Markdown, CMS content, chat), each with `blocks` from the example's and `headings` mapped onto the roles' steps ([Rich presets](https://github.com/klink-ing/typesail#rich-presets)).
 - `legacy`: none. A project whose user declined `typesail-migrate` keeps its type classes unmapped, and step 5 says so.
 
@@ -137,7 +138,7 @@ Either way:
 - `tailwind`: `css` set to the Tailwind entry ([Tailwind](https://github.com/klink-ing/typesail#tailwind)). Leave `reset` out: the project's CSS and markup still use the utilities it removes, and an `@apply` of a removed utility breaks the build. Turning it on belongs at the end of the migration.
 - Everything else in the example that the config doesn't use, such as a snippet no node extends or a `fluid` range no size uses, comes out, along with every reference to it.
 
-Done when the config holds each key above: from the proposal, every role, step, mod, element, preset, range and legacy entry it names, with its values; from the suggested roles, `mark` under `elements` and not `mods`, and `<kbd>` in one element's tags.
+Done when the config holds each key above: from the proposal, every role, step, mod, element, preset, range and legacy entry it names, with its values; from the suggested roles, `mark` under `elements` and not `mods`, `<kbd>` in one element's tags, and only colors the project's theme defines.
 
 ## 3. Wire it up
 
@@ -165,7 +166,7 @@ Done when generate exits 0, the check passes, every class the legacy replacement
 Tell the user:
 
 - the files `typesail-init` wrote or changed, and the typesail version pinned;
-- the start: the proposal it built from, or the suggested roles and why;
+- the start: the proposal it built from, or the suggested roles and why, with each color that replaced one of the example's;
 - the legacy map in the config;
 - the lint's typesail reports, counted by rule and by file: the migration's to-do list, with the proposal's Mapping giving each combination's new style. The lint reads only JavaScript and TypeScript, and only the places [Where classes are read](https://github.com/klink-ing/typesail#where-classes-are-read) lists, so it misses classes in `index.html` and other markup, in template-literal constants it can't follow, and in strings passed in props such as `textSize="text-[22px]"`: its count understates the work. The Mapping lists those sites too;
 - on the suggested roles, in a project with type of its own: that its type classes and raw type utilities aren't mapped, so `legacy-class` flags none of them. `typesail-migrate` stops once a project has typesail, so the legacy map comes by hand: an entry for each type class step 1 noted, as [Legacy classes](https://github.com/klink-ing/typesail#legacy-classes) shows;
