@@ -15,7 +15,7 @@ This skill plans that config for a project that already sets its own type. It re
 
 A project may already have a type system: a scale in its theme, such as `--text-heading-1`, or a text component with variants. The proposal then keeps it: each of its styles becomes one role and step, under its own name where typesail allows, and only the drift around it merges.
 
-The proposal is the only file this skill writes in the project. The scripts run from a temporary folder, read the project, and write their output there.
+The proposal is the only file this skill writes in the project. The scripts run from a temporary folder, read the project, and write their output there. After the steps, [The proposal](#the-proposal) lists its sections, and [Proposal cells](#proposal-cells) gives the format of each cell `typesail-init` reads.
 
 <!-- shared:readme -->
 
@@ -46,57 +46,6 @@ Each typesail skill starts by finding the items it names from this list, and not
 A project with neither a config nor an `@klinking/typesail` dependency doesn't have typesail yet: `typesail-migrate` and `typesail-init` carry on, and every other typesail skill stops and offers `typesail-init`. With either one, `typesail-migrate` and `typesail-init` stop and offer `typesail-sync`, `typesail-audit` and `typesail-add-role`.
 
 <!-- /shared:survey -->
-
-## The proposal
-
-`typography.proposal.md`, in the project's root. `draft.mjs` writes every section but the roles, with `?` in each cell left to fill. Each cell `typesail-init` reads takes the format [Proposal cells](#proposal-cells) gives. In order:
-
-- **Status**: `draft` until the user approves the proposal, then `approved`. Below it, the Tailwind version, entry and (on v3) config the values came from, on v3 a line saying `typesail-init` needs Tailwind v4 first, and the thresholds: two values no further apart than these are near-duplicates.
-- **System**: only for a project with a type system of its own ([step 2](#2-inventory-the-projects-type-and-draft-the-proposal)). A table of its defined styles, each with where it's defined, its values and uses, and the role, step and style it becomes, with the reason where its name changes. Then **Drift**: each combination that sets type outside the system, or changes one of its values, with the merges and outliers that take it.
-- **Roles**: a `Default:` line with the style for `html` ([Top-level keys](https://github.com/klink-ing/typesail#top-level-keys) has `default`), then a `### <name>` section per role, with `Purpose:` and `Offers:` lines and a table of its steps: `| Step | Size | Leading | Tracking | Family | Other | Default face | Weights | Takes in |`. Other holds any other type property the step sets, such as uppercase, and Weights the offered weights that have a tracking or leading of their own at the step.
-  - **Takes in** names what the step takes in, a line each, `<br>` between them: a row of Styles by size by its id (`S7`), a preset's heading that no step was near (`P1 h3`), or `Default`, the page's own text. After it come, in parentheses, the merges that bring it to the step, the fluid pair it's an end of, and `outlier` for an outlier mapped or kept here (`S8 (M3, M11)`, `S20 (F1)`, `S15 (outlier)`); then `keeps` and the utilities its uses keep for a value of their own (`` S9 (M3), keeps `leading-[1.35]` ``); then a note when one helps. Every id in Styles by size is in some step's Takes in.
-- **Mods**: a row for each treatment other than size that two or more uses have: `| # | Treatment | Uses | Used by | Mod | Values | Roles |`. Mod is the mod's name, or `none:` and why. Values is the mod's config values. Roles lists the roles whose uses have the treatment, each with any value of its own, or `sets it itself` where its step's values include the treatment.
-- **Elements**: a row for each element whose tags the markup uses: `| Element | Tags | Uses | Styled now by | Values |`. Values is the element's config values, or `none:` and why.
-- **Rich presets**: a `### P<n>` section for each area that renders rich text, with its sites, a `Preset:` line with the preset's name, and a table of its parts as they render now: `| Part | Now | Proposal |`. The base's Proposal is the preset's `base` entry, and its `style` entry when it has one; a heading's is its `headings` entry, or `—` when it inherits the base; and a block's or an inline tag's is the `blocks`, `blockSpacing` or `elements` entries the preset gives it, or `—`.
-- **Fluid sizes**: a row for each responsive size pair, `| # | Pair | Uses | Used by | Proposal | Range | Decision |`, then the named ranges, `| Range | From | To | Unit | Used by |`. Proposal is `fluid(min, max)` in rem, or `keep the breakpoints:` and why. Range is a range's name, or a range written inline when no other fluid size shares it. Decision is `pending` until the user picks `fluid` or `keep the breakpoints`.
-- **Merges**: every pair of near-duplicate values, with both values, the difference, each side's uses and what uses the merged side. Keep is the more-used side, or on a tie the larger value. Proposal is `merge`, or `keep both` with where its values go instead: the draft merges each value into the most-used value near it (the larger on a tie) that isn't merged itself, so no two merges chain. Decision is `pending` until the user picks `merge` or `keep both`. With a system, each pair joins a value outside it to a defined style's value, and Keep is always the defined value.
-- **Outliers**: values used once that no merge takes, each with the nearest kept value and the difference. With a system, every value outside it that no merge takes, however often it's used, with the nearest defined value. Proposal is `map to type-…` with the style the use takes, or `keep as is:` with the step the value gets.
-- **Mapping**: every combination of type classes in the markup, and every combination of classes that set only a color or decoration (`text-blue-600 underline`), with what it resolves to, its uses and its sites (file, line, tag and component). A use is one site in the source, however many times it renders, and an option's uses are the calls that pick it ([step 3](#3-read-what-the-scripts-couldnt)). Every count in the proposal counts uses. New style is the style class it becomes, with variants as prefixes (`type-title-300 md:type-title-500`) and any mod classes after it, a preset's class (`type-rich-article`), or `none:` and why. Leftover is the classes that stay beside it, such as a color. Classes that set neither type nor text color nor decoration, such as padding or a background, aren't in the proposal.
-- **Legacy map**: an entry for each of the project's own type classes that the markup uses, a kept scale's utilities included, with Entry and Why. Entry is the replacement's classes, or `message:` and the message.
-- **Inventory**: the theme's type values, the project's type classes (used or not), the styles by size, each with its id (`S1` on), the sites the scripts couldn't read, and any variant key that's also a Tailwind utility, such as a `Text` variant named `overline`, with a new name for it.
-
-<!-- shared:proposal-cells -->
-
-## Proposal cells
-
-`typesail-migrate` writes `typography.proposal.md`, and `typesail-init` builds the config from it. Each cell `typesail-init` reads has one format, so that the config is the system the user approved:
-
-- A **config value** is a code span holding what goes inside a node's braces, as `typography.config.ts` writes it ([Nodes](https://github.com/klink-ing/typesail#nodes)): `` `face: "semibold", style: { color: keep }` ``. `keep`, `base`, `scale()` and `fluid()` are typesail's helpers, written unquoted ([`keep`, `base` and `scale`](https://github.com/klink-ing/typesail#keep-base-and-scale)). A value that holds a backtick goes in a double-backtick span.
-- A **note** is `: ` and free text after a cell's value, for the user. `typesail-init` skips it.
-- Classes, style references and config values sit in code spans. The other values, such as a Size, a Leading, a Family or a weight name, are plain text.
-- A cell with no value is `—`, or `none:` and why where its format says so.
-
-The cells:
-
-- **Status**: `Status: draft`, and `Status: approved` once the user approves the proposal.
-- **Roles**: a line `Default:` with the style for `html` as a style reference in a code span, `` Default: `body-300` ``. Then, for each role, a `### <role>` heading, a line `Purpose:` with one sentence, a line `Offers:` with the role's offered weights, comma-separated (`Offers: medium, semibold`), or `none`, and a table of its steps. In each step's row:
-  - **Step**: a whole number.
-  - **Size**: px and rem, `12px / 0.75rem`. A fluid step's Size is its `fontSize` as the config writes it, with its range when that isn't `default`, then `: ` and both ends: `fluid(1.5, 2.25): 24px–36px`, `fluid(1.875, 3, "lg"): 30px–48px`.
-  - **Leading**: a unitless number, `1.5`.
-  - **Tracking**: in em, `-0.025em`, or `—`.
-  - **Family**: the `fontFamily` value, `var(--font-sans)`.
-  - **Other**: config values for the step's other type properties, `` `textTransform: "uppercase"` ``, or `—`.
-  - **Default face**: a weight name, `semibold`.
-  - **Weights**: config values for the step's `weights`, `` `bold: { letterSpacing: "-0.025em" }` ``, or `—`.
-- **Mods**: **Mod** is the mod's name in a code span, or `none:` and why. **Values** is the mod's config values. **Roles** has a line per role, `<br>` between them: `` `title` `` for a role that takes the mod's values, `` `title`: `letterSpacing: "0.1em"` `` for one with values of its own, and `` `label`: sets it itself `` for one whose steps have the treatment already. A `none:` row's Values and Roles are `—`.
-- **Elements**: **Values** is the element's config values, with a note when one helps, or `none:` and why for an element the config leaves out.
-- **Rich presets**: a line `Preset:` with the preset's name, `Preset: article`. Each **Proposal** cell has a line per entry, `<br>` between them: a code span with one of the preset's keys and its value as the config writes it, with a note when one helps. `` `base: "paragraph-300"` ``, `` `style: { color: "var(--color-gray-700)" }` ``, `` `headings: { h2: "title-300" }`: 30px → 32px ``, `` `blocks: { ul: { listStyle: "disc" } }` ``, `` `blockSpacing: "1.3333em"` ``, `` `elements: { link: { color: "currentColor" } }` `` and `` `plain: true` `` are entries. A part the preset leaves alone is `—` and a note. The preset is every entry in its section, merged in the order they appear, which is the order its `blocks` take in the config.
-- **Fluid sizes**: each pair's **Decision** is `fluid` or `keep the breakpoints`. In each named range's row, **Range** is its name in a code span, **From** and **To** are numbers in rem, and **Unit** is `vw` or `cqi`.
-- **Merges**: each **Decision** is `merge` or `keep both`.
-- **Mapping**: **New style** is the classes in one code span, `` `type-body-200 type-mod-quiet` ``, or `none:` and why. A site that takes another class has a line of its own after it: `` `type-rich-comment` at src/components/Comment.tsx:3 ``.
-- **Legacy map**: **Entry** is the replacement's classes in one code span, `` `type-label-100 type-mod-quiet` ``, or `message:` and the message as the lint prints it, outside any code span.
-
-<!-- /shared:proposal-cells -->
 
 ## 1. Survey
 
@@ -289,3 +238,54 @@ Tell the user:
 - next step: `typesail-init`, which builds the config from the approved proposal; on v3, upgrading the project to Tailwind v4 comes first.
 
 Done when the report is sent.
+
+## The proposal
+
+`typography.proposal.md`, in the project's root. `draft.mjs` writes every section but the roles, with `?` in each cell left to fill. Each cell `typesail-init` reads, such as a Decision or a Mod, takes the format [Proposal cells](#proposal-cells) gives. In order:
+
+- **Status**: the `Status:` line, then the Tailwind version, entry and (on v3) config the values came from, on v3 a line saying `typesail-init` needs Tailwind v4 first, and the thresholds: two values no further apart than these are near-duplicates.
+- **System**: only for a project with a type system of its own ([step 2](#2-inventory-the-projects-type-and-draft-the-proposal)). A table of its defined styles, each with where it's defined, its values and uses, and the role, step and style it becomes, with the reason where its name changes. Then **Drift**: each combination that sets type outside the system, or changes one of its values, with the merges and outliers that take it.
+- **Roles**: a `Default:` line with the style for `html` ([Top-level keys](https://github.com/klink-ing/typesail#top-level-keys) has `default`), then a `### <name>` section per role, with `Purpose:` and `Offers:` lines and a table of its steps: `| Step | Size | Leading | Tracking | Family | Other | Default face | Weights | Takes in |`. Other holds any other type property the step sets, such as uppercase, and Weights the offered weights that have a tracking or leading of their own at the step.
+  - **Takes in** names what the step takes in, a line each, `<br>` between them: a row of Styles by size by its id (`S7`), a preset's heading that no step was near (`P1 h3`), or `Default`, the page's own text. After it come, in parentheses, the merges that bring it to the step, the fluid pair it's an end of, and `outlier` for an outlier mapped or kept here (`S8 (M3, M11)`, `S20 (F1)`, `S15 (outlier)`); then `keeps` and the utilities its uses keep for a value of their own (`` S9 (M3), keeps `leading-[1.35]` ``); then a note when one helps. Every id in Styles by size is in some step's Takes in.
+- **Mods**: a row for each treatment other than size that two or more uses have: `| # | Treatment | Uses | Used by | Mod | Values | Roles |`. Roles lists the roles whose uses have the treatment.
+- **Elements**: a row for each element whose tags the markup uses: `| Element | Tags | Uses | Styled now by | Values |`.
+- **Rich presets**: a `### P<n>` section for each area that renders rich text, with its sites, a `Preset:` line with the preset's name, and a table of its parts as they render now: `| Part | Now | Proposal |`. The base's Proposal is the preset's `base` entry, and its `style` entry when it has one; a heading's is its `headings` entry, or `—` when it inherits the base; and a block's or an inline tag's is the `blocks`, `blockSpacing` or `elements` entries the preset gives it, or `—`.
+- **Fluid sizes**: a row for each responsive size pair, `| # | Pair | Uses | Used by | Proposal | Range | Decision |`, then the named ranges, `| Range | From | To | Unit | Used by |`. Proposal is `fluid(min, max)` in rem, or `keep the breakpoints:` and why. Range is a range's name, or a range written inline when no other fluid size shares it.
+- **Merges**: every pair of near-duplicate values, with both values, the difference, each side's uses and what uses the merged side. Keep is the more-used side, or on a tie the larger value. Proposal is `merge`, or `keep both` with where its values go instead: the draft merges each value into the most-used value near it (the larger on a tie) that isn't merged itself, so no two merges chain. With a system, each pair joins a value outside it to a defined style's value, and Keep is always the defined value.
+- **Outliers**: values used once that no merge takes, each with the nearest kept value and the difference. With a system, every value outside it that no merge takes, however often it's used, with the nearest defined value. Proposal is `map to type-…` with the style the use takes, or `keep as is:` with the step the value gets.
+- **Mapping**: every combination of type classes in the markup, and every combination of classes that set only a color or decoration (`text-blue-600 underline`), with what it resolves to, its uses and its sites (file, line, tag and component). A use is one site in the source, however many times it renders, and an option's uses are the calls that pick it ([step 3](#3-read-what-the-scripts-couldnt)). Every count in the proposal counts uses. New style is the style class it becomes, with variants as prefixes (`type-title-300 md:type-title-500`) and any mod classes after it, or a preset's class (`type-rich-article`). Leftover is the classes that stay beside it, such as a color. Classes that set neither type nor text color nor decoration, such as padding or a background, aren't in the proposal.
+- **Legacy map**: an entry for each of the project's own type classes that the markup uses, a kept scale's utilities included, with Entry and Why: a replacement or a message ([step 6](#6-map-every-combination-and-draft-the-legacy-map)).
+- **Inventory**: the theme's type values, the project's type classes (used or not), the styles by size, each with its id (`S1` on), the sites the scripts couldn't read, and any variant key that's also a Tailwind utility, such as a `Text` variant named `overline`, with a new name for it.
+
+<!-- shared:proposal-cells -->
+
+## Proposal cells
+
+`typesail-migrate` writes `typography.proposal.md`, and `typesail-init` builds the config from it. Each cell `typesail-init` reads has one format, so that the config is the system the user approved:
+
+- A **config value** is a code span holding what goes inside a node's braces, as `typography.config.ts` writes it ([Nodes](https://github.com/klink-ing/typesail#nodes)): `` `face: "semibold", style: { color: keep }` ``. `keep`, `base`, `scale()` and `fluid()` are typesail's helpers, written unquoted ([`keep`, `base` and `scale`](https://github.com/klink-ing/typesail#keep-base-and-scale)). A value that holds a backtick goes in a double-backtick span.
+- A **note** is `: ` and free text after a cell's value, for the user. `typesail-init` skips it.
+- Classes, style references and config values sit in code spans. The other values, such as a Size, a Leading, a Family or a weight name, are plain text.
+- A cell with no value is `—`, or `none:` and why where its format says so.
+
+The cells:
+
+- **Status**: `Status: draft`, and `Status: approved` once the user approves the proposal.
+- **Roles**: a line `Default:` with the style for `html` as a style reference in a code span, `` Default: `body-300` ``. Then, for each role, a `### <role>` heading, a line `Purpose:` with one sentence, a line `Offers:` with the role's offered weights, comma-separated (`Offers: medium, semibold`), or `none`, and a table of its steps. In each step's row:
+  - **Step**: a whole number.
+  - **Size**: px and rem, `12px / 0.75rem`. A fluid step's Size is its `fontSize` as the config writes it, with its range when that isn't `default`, then `: ` and both ends: `fluid(1.5, 2.25): 24px–36px`, `fluid(1.875, 3, "lg"): 30px–48px`.
+  - **Leading**: a unitless number, `1.5`.
+  - **Tracking**: in em, `-0.025em`, or `—`.
+  - **Family**: the `fontFamily` value, `var(--font-sans)`.
+  - **Other**: config values for the step's other type properties, `` `textTransform: "uppercase"` ``, or `—`.
+  - **Default face**: a weight name, `semibold`.
+  - **Weights**: config values for the step's `weights`, `` `bold: { letterSpacing: "-0.025em" }` ``, or `—`.
+- **Mods**: **Mod** is the mod's name in a code span, or `none:` and why. **Values** is the mod's config values. **Roles** has a line per role, `<br>` between them: `` `title` `` for a role that takes the mod's values, `` `title`: `letterSpacing: "0.1em"` `` for one with values of its own, and `` `label`: sets it itself `` for one whose steps have the treatment already. A `none:` row's Values and Roles are `—`.
+- **Elements**: **Values** is the element's config values, with a note when one helps, or `none:` and why for an element the config leaves out.
+- **Rich presets**: a line `Preset:` with the preset's name, `Preset: article`. Each **Proposal** cell has a line per entry, `<br>` between them: a code span with one of the preset's keys and its value as the config writes it, with a note when one helps. `` `base: "paragraph-300"` ``, `` `style: { color: "var(--color-gray-700)" }` ``, `` `headings: { h2: "title-300" }`: 30px → 32px ``, `` `blocks: { ul: { listStyle: "disc" } }` ``, `` `blockSpacing: "1.3333em"` ``, `` `elements: { link: { color: "currentColor" } }` `` and `` `plain: true` `` are entries. A part the preset leaves alone is `—` and a note. The preset is every entry in its section, merged in the order they appear, which is the order its `blocks` take in the config.
+- **Fluid sizes**: each pair's **Decision** is `pending` until the user decides, then `fluid` or `keep the breakpoints`. In each named range's row, **Range** is its name in a code span, **From** and **To** are numbers in rem, and **Unit** is `vw` or `cqi`.
+- **Merges**: each **Decision** is `pending` until the user decides, then `merge` or `keep both`.
+- **Mapping**: **New style** is the classes in one code span, `` `type-body-200 type-mod-quiet` ``, or `none:` and why. A site that takes another class has a line of its own after it: `` `type-rich-comment` at src/components/Comment.tsx:3 ``.
+- **Legacy map**: **Entry** is the replacement's classes in one code span, `` `type-label-100 type-mod-quiet` ``, or `message:` and the message as the lint prints it, outside any code span.
+
+<!-- /shared:proposal-cells -->
