@@ -7,8 +7,16 @@
 // and each text component by name. Its styles become defined styles, and only the values near them merge.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { evalLength, INLINE_TAGS, TYPE } from "./css-lib.mjs";
-import { consolidate, DEFAULT_THRESHOLDS } from "./consolidate.mjs";
+import {
+  code,
+  describe,
+  evalLength,
+  firstFamily,
+  INLINE_TAGS,
+  round,
+  tailwindMajor,
+} from "./css-lib.mjs";
+import { consolidate, DEFAULT_THRESHOLDS, scoped } from "./consolidate.mjs";
 import { fluidSizes, FROM_REM } from "./fluid.mjs";
 import { treatments } from "./treatments.mjs";
 import { elements } from "./elements.mjs";
@@ -16,61 +24,40 @@ import { presets } from "./presets.mjs";
 import { defineSystem, inSystem } from "./system.mjs";
 
 const cell = (s) => String(s).replace(/\|/g, "\\|").replace(/\n/g, " ");
-const code = (s) => `\`${s}\``;
 const row = (cells) => `| ${cells.map(cell).join(" | ")} |`;
 const tableOf = (head, rows) =>
   [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
-const round = (n) => Math.round(n * 10000) / 10000;
-const firstFamily = (css) =>
-  css
-    .split(",")[0]
-    .trim()
-    .replace(/^["']|["']$/g, "");
 
-/** `13px / 1.35, 600, uppercase`, then `md: 36px / 1.1111` for each variant that changes type. */
-export function describe(resolved) {
-  const one = (v) => {
-    const parts = [];
-    const size = v["font-size"];
-    const lh = v["line-height"];
-    const leading = lh
-      ? lh.ratio !== undefined
-        ? `${lh.ratio}${lh.px !== undefined ? ` (${lh.px}px)` : ""}`
-        : lh.css
-      : undefined;
-    if (size)
-      parts.push(
-        `${size.px !== undefined ? `${size.px}px` : size.css}${leading ? ` / ${leading}` : " / inherited leading"}`,
-      );
-    else if (leading) parts.push(`leading ${leading}`);
-    if (v["font-weight"]) parts.push(v["font-weight"].css);
-    if (v["letter-spacing"])
-      parts.push(
-        v["letter-spacing"].em !== undefined
-          ? `${v["letter-spacing"].em}em`
-          : v["letter-spacing"].css,
-      );
-    for (const p of ["text-transform", "font-style"]) if (v[p]) parts.push(v[p].css);
-    if (v["font-family"]) parts.push(firstFamily(v["font-family"].css));
-    if (v["font-variation-settings"]) parts.push(`variation ${v["font-variation-settings"].css}`);
-    return parts.join(", ");
-  };
-  const base = one(resolved?.base ?? {});
-  const conds = Object.entries(resolved ?? {})
-    .filter(([k, v]) => k !== "base" && Object.keys(v).some((p) => TYPE.includes(p)))
-    .map(([k, v]) => `${k}: ${one(v)}`);
-  return [base || "sets no type property", ...conds].join("<br>");
+/** `file:line` places, grouped by file: `src/Home.tsx:10, 11, src/Post.tsx:4`. */
+const places = (list) =>
+  [...Map.groupBy(list, (p) => p.replace(/:\d+$/, "")).entries()]
+    .map(([file, ps]) => `${file}:${ps.map((p) => p.split(":").at(-1)).join(", ")}`)
+    .join(", ");
+/** An option site's note: the option, and the calls that pick it, or why it doesn't render, or `?`. */
+function optionNote(s) {
+  if (s.renders === true)
+    return s.why ? `${s.option}: renders, ${s.why}` : `${s.option}, called at ${places(s.calls)}`;
+  if (s.renders === false) return `${s.option}: doesn't render, ${s.why ?? "no call picks it"}`;
+  return [
+    `${s.option}: ?`,
+    s.calls?.length ? `called at ${places(s.calls)}` : "",
+    s.maybe?.length ? `maybe at ${places(s.maybe)}` : "",
+    s.calls && !s.calls.length && !s.maybe.length ? "no call found" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /**
- * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site and a string in a
- * prop leave a `?` for the agent: whether the option renders, and the tag the prop's string renders in.
+ * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site names its
+ * option and the calls that pick it. One the scripts can't settle, and a string in a prop, leave a `?`
+ * for the agent: whether the option renders, and the tag the prop's string renders in.
  */
 export function sites(list) {
   const groups = new Map();
   for (const s of list) {
     const notes = [
-      s.option ? "one option: ?" : "",
+      s.option ? optionNote(s) : "",
       s.optional ? "when its optional classes apply" : "",
       s.also ? `with \`${s.also.join(" ")}\` when its condition holds` : "",
       s.via ? `via ${s.via}` : "",
@@ -127,8 +114,8 @@ function themeValue(v) {
 }
 
 /** The treatments other than size that recur, for the agent to make mods of. */
-function modsSection(t) {
-  const list = treatments(t);
+function modsSection(tally) {
+  const list = treatments(tally);
   const use = (u) =>
     `${code(u.classes.join(" "))} ${u.size !== undefined ? `${u.size}px` : "inherited size"}${u.tracking !== undefined ? `, ${u.tracking}em` : ""} (${u.uses})`;
   return [
@@ -155,10 +142,13 @@ function modsSection(t) {
 }
 
 /** The System section: each defined style with its role and step, then the drift around them. */
-function systemSection(t, system, candidates, outliers) {
+function systemSection(tally, system, candidates, outliers) {
   const kept = [
     system.picks.includes("scale") ? "its scale, the theme's sizes under names of its own" : "",
-    ...system.picks.filter((p) => p !== "scale").map((p) => `the variants of ${code(p)}`),
+    system.picks.includes("classes") ? "its type classes" : "",
+    ...system.picks
+      .filter((p) => p !== "scale" && p !== "classes")
+      .map((p) => `the variants of ${code(p)}`),
   ].filter(Boolean);
   const option = (o) => `${o.component} ${code(o.key)}`;
   const same = (a, b) =>
@@ -170,9 +160,7 @@ function systemSection(t, system, candidates, outliers) {
     const hit = (list) => list.some((u) => u.classes.join(" ") === key);
     const ids = [
       ...candidates.filter((m) => m.proposal === "merge" && hit(m.mergeUsedBy)).map((m) => m.id),
-      ...outliers
-        .filter((o) => hit(o.usedBy))
-        .map((o) => `outlier: ${o.property}${o.scope ? ` ${o.scope}` : ""}: ${o.value}`),
+      ...outliers.filter((o) => hit(o.usedBy)).map((o) => `outlier: ${scoped(o)}: ${o.value}`),
     ];
     if (ids.length) return ids.join(", ");
     const base = c.resolved?.base;
@@ -182,7 +170,7 @@ function systemSection(t, system, candidates, outliers) {
     if (!match) return "none";
     return `none: the same ${same(match.resolved?.base, base) ? "values" : "size"} as ${code(`type-${match.style}`)}`;
   };
-  const drift = t.combinations.filter(
+  const drift = tally.combinations.filter(
     (c) =>
       c.uses &&
       Object.values(c.resolved ?? {}).some((v) => v["font-size"]) &&
@@ -196,9 +184,10 @@ function systemSection(t, system, candidates, outliers) {
     tableOf(
       ["Defined style", "Defined in", "Values", "Uses", "Role", "Step", "Style", "Reason"],
       system.styles.map((s) => [
-        s.kind === "scale" ? code(s.utility) : option(s.options[0]),
+        s.kind === "component" ? option(s.options[0]) : code(s.utility),
         [
           ...(s.kind === "scale" ? [`${code(s.token)} (${s.file}:${s.line})`] : []),
+          ...(s.kind === "class" ? [`${s.how}${s.file ? ` (${s.file}:${s.line})` : ""}`] : []),
           ...s.options.map((o) => `${option(o)} (${o.file}:${o.line})`),
         ].join("; "),
         describe(s.resolved),
@@ -225,8 +214,8 @@ function systemSection(t, system, candidates, outliers) {
 }
 
 /** How the project styles each element's tags now, for the agent to give the element its values. */
-function elementsSection(t) {
-  const rows = elements(t);
+function elementsSection(tally) {
+  const rows = elements(tally);
   const styledBy = (e) =>
     [
       ...e.rules.map((r) => `${r.file}:${r.line} ${code(`${r.selector} { ${r.body} }`)}`),
@@ -255,8 +244,8 @@ function elementsSection(t) {
 }
 
 /** Each area that renders rich text, with its parts as they render now, for the agent to make a preset of. */
-function presetsSection(t) {
-  const areas = presets(t);
+function presetsSection(tally) {
+  const areas = presets(tally);
   const site = (s) =>
     [`${s.file}:${s.line}`, s.tag ? code(`<${s.tag}>`) : "", s.component ?? ""]
       .filter(Boolean)
@@ -292,8 +281,8 @@ function presetsSection(t) {
 }
 
 /** The responsive size pairs, each drafted as a fluid size or kept, and the ranges they share. */
-function fluidSection(t) {
-  const { pairs, ranges } = fluidSizes(t.combinations, t.breakpoints ?? []);
+function fluidSection(tally) {
+  const { pairs, ranges } = fluidSizes(tally.combinations, tally.breakpoints ?? []);
   return [
     "## Fluid sizes",
     "",
@@ -338,17 +327,21 @@ function fluidSection(t) {
 }
 
 /** `system`, from defineSystem(), keeps a project's own type system: see system.mjs. */
-export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
-  const { styles, candidates, outliers } = consolidate(t.combinations, thresholds, system?.values);
+export function draft(tally, thresholds = DEFAULT_THRESHOLDS, system) {
+  const { styles, candidates, outliers } = consolidate(
+    tally.combinations,
+    thresholds,
+    system?.values,
+  );
   const out = [];
   out.push(
     "# Typography proposal",
     "",
     "Status: draft",
     "",
-    `Read with Tailwind ${t.meta.tailwind}, through ${code(t.meta.entry)}${t.meta.config ? ` and ${code(t.meta.config)}` : ""}.`,
+    `Read with Tailwind ${tally.meta.tailwind}, through ${code(tally.meta.entry)}${tally.meta.config ? ` and ${code(tally.meta.config)}` : ""}.`,
     "",
-    ...(/^[0-3]\./.test(t.meta.tailwind ?? "")
+    ...(tailwindMajor(tally.meta.tailwind) < 4
       ? [
           "`typesail-init` needs Tailwind v4: upgrade the project to v4 before it builds the config from this proposal.",
           "",
@@ -356,15 +349,15 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       : []),
     `Thresholds: sizes within ${thresholds.size}px, unitless leading within ${thresholds.leading} and tracking within ${thresholds.tracking}em are near-duplicates, and each such pair is a merge below.`,
     "",
-    ...(system ? systemSection(t, system, candidates, outliers) : []),
+    ...(system ? systemSection(tally, system, candidates, outliers) : []),
     "## Roles",
     "",
     "?",
     "",
-    ...modsSection(t),
-    ...elementsSection(t),
-    ...presetsSection(t),
-    ...fluidSection(t),
+    ...modsSection(tally),
+    ...elementsSection(tally),
+    ...presetsSection(tally),
+    ...fluidSection(tally),
     "## Merges",
     "",
     system
@@ -386,7 +379,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
           ],
           candidates.map((c) => [
             c.id,
-            `${c.property}${c.scope ? ` ${c.scope}` : ""}`,
+            scoped(c),
             c.keep,
             c.merge,
             c.difference,
@@ -412,7 +405,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       ? tableOf(
           ["Value", "Uses", "Used by", "Nearest", "Difference", "Proposal"],
           outliers.map((o) => [
-            `${o.property}${o.scope ? ` ${o.scope}` : ""}: ${o.value}`,
+            `${scoped(o)}: ${o.value}`,
             o.uses,
             usedBy(o.usedBy),
             o.nearest.join(" or "),
@@ -424,29 +417,29 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "## Mapping",
     "",
-    "Every combination of type classes in the markup, and the classes on inline tags that set only a color or decoration, and the style each becomes.",
+    "Every combination of type classes in the markup, and of classes that set only a color or decoration, and the style each becomes.",
     "",
     tableOf(
       ["Current", "Resolves to", "New style", "Leftover", "Uses", "Sites"],
       [
-        ...t.combinations.map((c) => [
+        ...tally.combinations.map((c) => [
           code(c.classes.join(" ")),
           describe(c.resolved),
           "?",
           leftover(c),
           c.uses,
           sites(
-            c.uses
+            c.sites.length
               ? c.sites
               : c.definitions.map((d) => ({ ...d, component: `${d.name}, defined but not used` })),
           ),
         ]),
-        // Classes on inline tags that set only a color or decoration, which an element may now give.
-        ...(t.treatments ?? [])
-          .filter((c) => c.uses && c.sites.every((s) => INLINE_TAGS.has(s.tag)))
+        // Classes that set only a color or decoration: an element may now give them, or a mod.
+        ...(tally.treatments ?? [])
+          .filter((c) => c.sites.length)
           .map((c) => [
             code(c.classes.join(" ")),
-            `no type property: ${[...new Set(c.classes.flatMap((cls) => t.sets?.[cls] ?? []))].join(", ")}`,
+            `no type property: ${[...new Set(c.classes.flatMap((cls) => tally.sets?.[cls] ?? []))].join(", ")}`,
             "?",
             code(c.classes.join(" ")),
             c.uses,
@@ -458,8 +451,8 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "## Legacy map",
     "",
   );
-  const usedClasses = t.classes.filter((c) => c.uses > 0);
-  const unused = t.classes.filter((c) => c.uses === 0);
+  const usedClasses = tally.classes.filter((c) => c.uses > 0);
+  const unused = tally.classes.filter((c) => c.uses === 0);
   // A kept scale's utilities are the project's own type classes too.
   const scaleClasses = (system?.styles ?? []).filter((s) => s.kind === "scale" && s.uses > 0);
   out.push(
@@ -501,7 +494,7 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     tableOf(
       ["Variable", "Value", "Source", "Uses"],
-      t.theme.map((v) => [
+      tally.theme.map((v) => [
         code(v.name),
         themeValue(v.value),
         v.source === "project"
@@ -515,10 +508,10 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "The classes the project defines that set a type property, and how often the markup uses each.",
     "",
-    t.classes.length
+    tally.classes.length
       ? tableOf(
           ["Class", "Kind", "Defined in", "Sets", "Uses", "Sites"],
-          t.classes.map((c) => [
+          tally.classes.map((c) => [
             code(c.class),
             kindName[c.definition?.kind] ?? "?",
             definedIn(c.definition),
@@ -568,8 +561,8 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "### Not read",
     "",
-    t.unread.length
-      ? t.unread
+    tally.unread.length
+      ? tally.unread
           .map(
             (u) =>
               `- ${u.file}${u.line ? `:${u.line}` : ""}${u.tag ? ` ${code(`<${u.tag}>`)}` : ""}${u.component ? ` ${u.component}` : ""}: ${code(u.what)}, ${u.note}. From: ?`,
@@ -578,6 +571,19 @@ export function draft(t, thresholds = DEFAULT_THRESHOLDS, system) {
       : "Every class site was read.",
     "",
   );
+  if (tally.utilityKeys?.length) {
+    out.push(
+      "### Variant keys that are utilities",
+      "",
+      "A variant key that's also a Tailwind utility: Tailwind's scanner reads each call that passes it as that class, and builds its CSS. The counts above leave these out.",
+      "",
+      ...tally.utilityKeys.map(
+        (k) =>
+          `- ${k.component}'s ${code(k.prop)} key ${code(k.key)} is the ${code(k.key)} utility${k.sites.length ? ` (${k.sites.join(", ")})` : ""}: rename it, such as to ${code(`${k.key}-text`)}, in the variant and its calls.`,
+      ),
+      "",
+    );
+  }
   return out.join("\n");
 }
 
@@ -592,8 +598,8 @@ if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const picks = s >= 0 ? args.splice(s, 2)[1]?.split(",").filter(Boolean) : undefined;
   if (!args[0] || (picks && !picks.length))
     throw new Error(
-      "usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n] [--system scale,<component>]",
+      "usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n] [--system scale,classes,<component>]",
     );
-  const t = JSON.parse(readFileSync(args[0], "utf8"));
-  process.stdout.write(draft(t, thresholds, picks && defineSystem(t, picks)));
+  const tally = JSON.parse(readFileSync(args[0], "utf8"));
+  process.stdout.write(draft(tally, thresholds, picks && defineSystem(tally, picks)));
 }

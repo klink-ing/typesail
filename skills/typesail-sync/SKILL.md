@@ -1,13 +1,13 @@
 ---
 name: typesail-sync
-description: Move a project's typesail (@klinking/typesail) to a newer version, and make the changes its release notes call for. Use when the user wants to upgrade or update typesail, or move a project to a new typesail release.
+description: Move a project's typesail (@klinking/typesail) to a newer version, and make the changes its release notes call for. Use when the user wants to upgrade typesail.
 ---
 
 # typesail-sync
 
 <!-- shared:intro -->
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
 
 <!-- /shared:intro -->
 
@@ -35,7 +35,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 
@@ -94,7 +94,7 @@ The **change list** has a row for each change: its version and pull request, whe
 - **User** for a change that needs the user's choice, such as a new name for one a release reserved, or a new feature outside `typesail-init`'s setup, such as another build target.
 - **None** for a change the project doesn't touch. Search the config, CSS and markup for what it renames or rejects before marking it none.
 
-Then list the **setup gaps**: each part of what `typesail-init` sets up at the target version that the project lacks and no row covers, from the config keys in its "Write the config" step and the wiring in its "Wire it up" step, such as a lint config or tailwind-merge setup. This skill reports these for the user and leaves them unmade. Read `typesail-init`'s steps in its `SKILL.md`: installed beside this skill, or at `https://raw.githubusercontent.com/klink-ing/typesail/main/skills/typesail-init/SKILL.md`.
+Then list the **setup gaps**: each part of what `typesail-init` sets up at the target version that the project lacks and no row covers, from the config keys in its "Write the config" step and the wiring in its "Wire it up" step, such as the `@source not` lines, a lint config or tailwind-merge setup. This skill reports these for the user and leaves them unmade. Read `typesail-init`'s steps in its `SKILL.md`: installed beside this skill, or at `https://raw.githubusercontent.com/klink-ing/typesail/main/skills/typesail-init/SKILL.md`.
 
 Done when each change named in the notes between, or in the pull requests they link, has a row, none rows included, a row covers every difference in the example config, and each item of `typesail-init`'s two steps is in the project, in a row, or in the setup gaps.
 

@@ -1,6 +1,6 @@
 {
   "name": "typesail",
-  "description": "Skills for typesail in a Tailwind CSS v4 project: typesail-migrate proposes a typesail system from the project's own type (on v3 too, before the upgrade), typesail-init sets it up, typesail-sync upgrades it, typesail-audit checks the project's type against it, and typesail-add-role adds a role to its config",
+  "description": "Agent skills for typesail, a typography system for Tailwind CSS: its README lists them.",
   "author": { "name": "klink-ing", "url": "https://github.com/klink-ing" },
   "homepage": "https://github.com/klink-ing/typesail",
   "repository": "https://github.com/klink-ing/typesail",

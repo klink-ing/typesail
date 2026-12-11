@@ -9,11 +9,12 @@
 // With an existing system, its defined values are fixed: a value outside them goes to the nearest one
 // within the threshold, and each near pair joins a value outside the system to a defined one, which is
 // always kept. Any value outside the system that no merge takes is an outlier, however often it's used.
-import { TYPE } from "./css-lib.mjs";
+import { round, TYPE } from "./css-lib.mjs";
 
 export const DEFAULT_THRESHOLDS = { size: 1, leading: 0.1, tracking: 0.01 };
 const EPS = 1e-6;
-const round = (n) => Math.round(n * 10000) / 10000;
+/** A merge's or outlier's property, with the sizes its leading or tracking is at: `line-height at 13–14px`. */
+export const scoped = (o) => `${o.property}${o.scope ? ` ${o.scope}` : ""}`;
 
 /** One reading per combination and condition: { size, leading, tracking, family, weight, transform, style, cond, uses, key }. */
 export function readings(combinations) {

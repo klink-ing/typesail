@@ -1,8 +1,10 @@
 // Shared by tw4.mjs and tw3.mjs: a small CSS parser, selector tests, var()/calc() resolution and the
-// per-element cascade. No dependencies.
+// per-element cascade. Also the helpers the other scripts share: rounding, formatting and the Tailwind
+// version. No dependencies.
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 
+/** The type properties: the eight a typesail style sets. A class that sets one is a type class. */
 export const TYPE = [
   "font-size",
   "line-height",
@@ -13,6 +15,7 @@ export const TYPE = [
   "font-style",
   "text-transform",
 ];
+/** The text properties beside type that the inventory also reads: color, decoration and the rest, for mods and elements. */
 export const EXTRA = [
   "color",
   "text-decoration-line",
@@ -23,6 +26,7 @@ export const EXTRA = [
   "font-feature-settings",
   "text-wrap",
 ];
+/** Every property the inventory reads: TYPE and EXTRA. A class that sets none of them isn't in the inventory. */
 export const WATCH = new Set([...TYPE, ...EXTRA]);
 /** Tags that sit inside text, which elements style. */
 export const INLINE_TAGS = new Set([
@@ -348,6 +352,53 @@ export function evalLength(v) {
   return p === toks.length ? r : undefined;
 }
 export const round = (n) => Math.round(n * 10000) / 10000;
+/** `"Inter Display", ui-sans-serif` → `Inter Display`. */
+export const firstFamily = (css) =>
+  css
+    .split(",")[0]
+    .trim()
+    .replace(/^["']|["']$/g, "");
+/** The uses at some sites: an option's site counts the calls that pick it, any other site one. */
+export const usesOf = (sites) => sites.reduce((n, s) => n + (s.n ?? 1), 0);
+/** A Markdown code span. */
+export const code = (s) => `\`${s}\``;
+/** A Tailwind version's major number: `3` for `3.4.19`. */
+export const tailwindMajor = (version) => Number(String(version ?? "").split(".")[0]);
+
+/** `13px / 1.35, 600, uppercase`, then `md: 36px / 1.1111` for each variant that changes type. */
+export function describe(resolved) {
+  const one = (v) => {
+    const parts = [];
+    const size = v["font-size"];
+    const lh = v["line-height"];
+    const leading = lh
+      ? lh.ratio !== undefined
+        ? `${lh.ratio}${lh.px !== undefined ? ` (${lh.px}px)` : ""}`
+        : lh.css
+      : undefined;
+    if (size)
+      parts.push(
+        `${size.px !== undefined ? `${size.px}px` : size.css}${leading ? ` / ${leading}` : " / inherited leading"}`,
+      );
+    else if (leading) parts.push(`leading ${leading}`);
+    if (v["font-weight"]) parts.push(v["font-weight"].css);
+    if (v["letter-spacing"])
+      parts.push(
+        v["letter-spacing"].em !== undefined
+          ? `${v["letter-spacing"].em}em`
+          : v["letter-spacing"].css,
+      );
+    for (const p of ["text-transform", "font-style"]) if (v[p]) parts.push(v[p].css);
+    if (v["font-family"]) parts.push(firstFamily(v["font-family"].css));
+    if (v["font-variation-settings"]) parts.push(`variation ${v["font-variation-settings"].css}`);
+    return parts.join(", ");
+  };
+  const base = one(resolved?.base ?? {});
+  const conds = Object.entries(resolved ?? {})
+    .filter(([k, v]) => k !== "base" && Object.keys(v).some((p) => TYPE.includes(p)))
+    .map(([k, v]) => `${k}: ${one(v)}`);
+  return [base || "sets no type property", ...conds].join("<br>");
+}
 
 /** Add px / ratio / em readings to resolved CSS values. */
 export function normalize(resolved) {
@@ -427,6 +478,91 @@ export function cascade(rules, lookup) {
   return { resolved, descendants, style };
 }
 
+/**
+ * What tw4.mjs and tw3.mjs share, over their own lookups:
+ * - `classRules(cls)`: { kind, rules }, each rule { property, value, important, cond, descendant, layer, … };
+ * - `ruleOrder(classes)`: a function (rule, cls) → the rule's place in its layer, for one combination;
+ * - `lookup(name)`: a theme or `:root` variable's value;
+ * - `colorKey(value)`: the theme color with that value, by name;
+ * - `classHits()`: [class, its rules in the project's CSS] for each class the project's CSS defines.
+ */
+export function sharedLoader({ classRules, ruleOrder, lookup, colorKey, classHits }) {
+  const UTILITY_PREFIX = { color: "text", "text-decoration-color": "decoration" };
+  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
+  function utilityFor(property, value) {
+    const prefix = UTILITY_PREFIX[property];
+    const key = prefix && colorKey(value);
+    if (key) return `${prefix}-${key}`;
+    const arbitrary = value.trim().replace(/\s+/g, "_");
+    return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
+  }
+  function resolveCombo(classes) {
+    const orderOf = ruleOrder(classes);
+    const rules = [];
+    const perClass = {};
+    const unknown = [];
+    for (const c of classes) {
+      const r = classRules(c);
+      if (r.kind === "none") unknown.push(c);
+      perClass[c] = {
+        kind: r.kind,
+        sets: [
+          ...new Set(
+            r.rules
+              .filter((d) => d.descendant === null && WATCH.has(d.property))
+              .map((d) => d.property),
+          ),
+        ],
+      };
+      for (const d of r.rules) rules.push({ ...d, cls: c, order: orderOf(d, c) });
+    }
+    return { classes, unknown, perClass, ...cascade(rules, lookup) };
+  }
+  return {
+    resolveCombo,
+    /** The properties a class sets: its own, and `descendant <property>` for the elements inside it. */
+    typeProps(cls) {
+      return [
+        ...new Set(
+          classRules(cls)
+            .rules.filter((d) => WATCH.has(d.property))
+            .map((d) => (d.descendant !== null ? `descendant ${d.property}` : d.property)),
+        ),
+      ];
+    },
+    /** The color and decoration values a project class sets on its own text, each with the utility that gives it. */
+    extras(cls) {
+      const base = resolveCombo([cls]).resolved?.base ?? {};
+      return EXTRA.filter((p) => base[p]).map((p) => ({
+        property: p,
+        value: base[p].css,
+        utility: utilityFor(p, base[p].css),
+      }));
+    },
+    /** The plain-CSS classes the project defines, each with the type properties it sets. */
+    *customClasses() {
+      for (const [cls, hits] of classHits()) {
+        const sets = [
+          ...new Set(
+            hits.flatMap((h) => h.decls.map((d) => d.property)).filter((p) => WATCH.has(p)),
+          ),
+        ];
+        if (sets.length)
+          yield { class: cls, sets, rules: hits.map(({ index: _index, ...h }) => h) };
+      }
+    },
+    colorKey,
+  };
+}
+
+/** The breakpoints ({ name, value }) that are one width in px, with that width in rem. */
+export function breakpointsIn(list) {
+  return list
+    .map((b) => ({ ...b, length: b.value && evalLength(b.value) }))
+    .filter((b) => b.length?.unit === "px")
+    .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / ROOT_PX }));
+}
+
 /** Descendant values in px: em font sizes against the container's, em margins against the element's own. */
 export function richPx(r) {
   const containerPx = r.resolved.base?.["font-size"]?.px ?? ROOT_PX;
@@ -467,7 +603,8 @@ export function cssSources(entry) {
       const start = block.index + block[0].length;
       const end = matchBrace(text, start - 1);
       const body = text.slice(start, end);
-      for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      // `--text-*: initial` resets a namespace, and `--*: initial` the whole theme.
+      for (const m of body.matchAll(/(--[\w-]*\*?)\s*:\s*([^;]+);/g)) {
         theme.push({ name: m[1], value: m[2].trim(), line: lineAt(start + m.index) });
       }
     }

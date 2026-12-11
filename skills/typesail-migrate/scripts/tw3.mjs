@@ -12,16 +12,15 @@ import {
   classesInAst,
   descendantPart,
   esc,
-  cascade,
   variantsOf,
   cssSources,
   findRule,
   matchBrace,
-  evalLength,
   tagRules,
   TYPE,
-  EXTRA,
   WATCH,
+  sharedLoader,
+  breakpointsIn,
 } from "./css-lib.mjs";
 
 const CONFIG_NAMES = ["js", "cjs", "mjs", "ts", "cts", "mts"].map((e) => `tailwind.config.${e}`);
@@ -237,7 +236,6 @@ export async function loadTw3(entryArg, configArg) {
 
   // ---- Colors by value, to name the utility that gives a class's color.
   let colors;
-  const UTILITY_PREFIX = { color: "text", "text-decoration-color": "decoration" };
   /** `#6b7280`, `rgb(107 114 128 / 1)` and `rgb(107, 114, 128)` → `107 114 128`, for opaque colors. */
   const rgb = (v) => {
     const s = String(v).trim().toLowerCase();
@@ -267,16 +265,15 @@ export async function loadTw3(entryArg, configArg) {
     }
     return colors.get(rgb(value));
   }
-  /** The utility that sets `property` to `value`: a theme color's by name, otherwise an arbitrary one. */
-  function utilityFor(property, value) {
-    const prefix = UTILITY_PREFIX[property];
-    const key = prefix && colorKey(value);
-    if (key) return `${prefix}-${key}`;
-    const arbitrary = value.trim().replace(/\s+/g, "_");
-    return prefix ? `${prefix}-[${arbitrary}]` : `[${property}:${arbitrary}]`;
-  }
-
   return {
+    ...sharedLoader({
+      classRules,
+      // v3's output has no layers: each rule's place in the build is its order.
+      ruleOrder: () => (d) => d.order,
+      lookup: (name) => rootVars.get(name),
+      colorKey,
+      classHits: () => [...own].map((cls) => [cls, custom.get(cls) ?? []]),
+    }),
     version,
     entry,
     config: configPath,
@@ -308,16 +305,6 @@ export async function loadTw3(entryArg, configArg) {
       core = new Set(classesInAst(stockBuild, []).keys());
       prepared = new Set(all);
     },
-    /** The properties a class sets: its own, and `descendant <property>` for the elements inside it. */
-    typeProps(cls) {
-      return [
-        ...new Set(
-          classRules(cls)
-            .rules.filter((d) => WATCH.has(d.property))
-            .map((d) => (d.descendant !== null ? `descendant ${d.property}` : d.property)),
-        ),
-      ];
-    },
     /** What a type class is: one of Tailwind's own utilities (`core`), or the project's, and where it's defined. */
     classInfo(cls) {
       const b = bare(cls);
@@ -334,36 +321,6 @@ export async function loadTw3(entryArg, configArg) {
         ...(isCore ? {} : { definition: definition(b), extras: this.extras(cls) }),
       };
     },
-    /** The color and decoration values a project class sets on its own text, each with the utility that gives it. */
-    extras(cls) {
-      const values = this.resolveCombo([cls]).resolved?.base ?? {};
-      return EXTRA.filter((p) => values[p]).map((p) => ({
-        property: p,
-        value: values[p].css,
-        utility: utilityFor(p, values[p].css),
-      }));
-    },
-    resolveCombo(classes) {
-      const rules = [];
-      const perClass = {};
-      const unknown = [];
-      for (const c of classes) {
-        const r = classRules(c);
-        if (r.kind === "none") unknown.push(c);
-        perClass[c] = {
-          kind: r.kind,
-          sets: [
-            ...new Set(
-              r.rules
-                .filter((d) => d.descendant === null && WATCH.has(d.property))
-                .map((d) => d.property),
-            ),
-          ],
-        };
-        for (const d of r.rules) rules.push({ ...d, cls: c });
-      }
-      return { classes, unknown, perClass, ...cascade(rules, (name) => rootVars.get(name)) };
-    },
     /**
      * The theme's type tokens (`fontSize.sm`, `fontSize.sm.lineHeight`), each marked with where it's set:
      * the project's config, or Tailwind's default. A token the project sets says whether Tailwind's own
@@ -372,31 +329,17 @@ export async function loadTw3(entryArg, configArg) {
     *themeTokens() {
       yield* tokens;
     },
-    /** The plain-CSS classes the project defines, each with the type properties it sets. */
-    *customClasses() {
-      for (const cls of own) {
-        const hits = custom.get(cls) ?? [];
-        const sets = [
-          ...new Set(
-            hits.flatMap((h) => h.decls.map((d) => d.property)).filter((p) => WATCH.has(p)),
-          ),
-        ];
-        if (sets.length)
-          yield { class: cls, sets, rules: hits.map(({ index: _index, ...h }) => h) };
-      }
-    },
     /** v3 has no `@utility`: the project's utilities are CSS in `@layer utilities`. */
     utilities: () => [],
-    colorKey,
     /** The project's own CSS rules for inline tags (`code {…}`, `a:hover {…}`), as written. */
     tagRules: () => tagRules(sources),
     /** The config's screens, `md` and the rest, with their widths in rem: those that are one width. */
     breakpoints() {
-      return Object.entries(theme.screens ?? {})
-        .filter(([, value]) => typeof value === "string")
-        .map(([name, value]) => ({ name, value, length: evalLength(value) }))
-        .filter((b) => b.length?.unit === "px")
-        .map((b) => ({ name: b.name, value: b.value, rem: b.length.n / 16 }));
+      return breakpointsIn(
+        Object.entries(theme.screens ?? {})
+          .filter(([, value]) => typeof value === "string")
+          .map(([name, value]) => ({ name, value })),
+      );
     },
     // The files the config's `content` globs match, from the project's root (v3 reads them from the
     // directory it runs in), or from the config's when `relative` is set, with v3's own extractor.

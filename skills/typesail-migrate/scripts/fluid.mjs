@@ -7,16 +7,17 @@
 // uses with no range of its own, another shared range takes its breakpoint's name, and a range only one
 // fluid size uses is written inline.
 
+import { ROOT_PX, round } from "./css-lib.mjs";
+
 export const FROM_REM = 20;
-const round = (n) => Math.round(n * 10000) / 10000;
-const rem = (px) => round(px / 16);
+const rem = (px) => round(px / ROOT_PX);
 
 /** A condition's breakpoint width in rem: a theme breakpoint (`md`) or `min-[900px]`. */
 function widthOf(cond, breakpoints) {
   const named = breakpoints.find((b) => b.name === cond);
   if (named) return named.rem;
   const m = /^min-\[(\d*\.?\d+)(px|rem)\]$/.exec(cond);
-  return m ? (m[2] === "px" ? +m[1] / 16 : +m[1]) : undefined;
+  return m ? (m[2] === "px" ? +m[1] / ROOT_PX : +m[1]) : undefined;
 }
 
 /**

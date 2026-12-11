@@ -2,7 +2,7 @@
 // with a container class such as `prose`, and each element that renders HTML or Markdown it's given
 // with no container class. Each area lists its parts (its own text, headings, blocks and inline tags)
 // as they render now.
-import { INLINE_TAGS } from "./css-lib.mjs";
+import { firstFamily, INLINE_TAGS, round } from "./css-lib.mjs";
 
 const HEADINGS = ["h1", "h2", "h3", "h4", "h5", "h6"];
 const BLOCKS = [
@@ -25,12 +25,6 @@ const BLOCKS = [
   "dt",
   "dd",
 ];
-const round = (n) => Math.round(n * 10000) / 10000;
-const firstFamily = (css) =>
-  css
-    .split(",")[0]
-    .trim()
-    .replace(/^["']|["']$/g, "");
 
 /** CSS declarations as written, with long decimals rounded and theme colors named. */
 function cssText(decls, colors) {
@@ -56,16 +50,16 @@ function headingText(px, raw, containerLeading, colors) {
 }
 
 /** Each area: { title, combination?, sites, parts: [{ part, now }] }. */
-export function presets(t) {
-  const containers = new Set(t.containers ?? []);
-  const html = t.html ?? [];
+export function presets(tally) {
+  const containers = new Set(tally.containers ?? []);
+  const html = tally.html ?? [];
   const taken = new Set();
   const atSite = (s) => html.find((h) => h.file === s.file && h.classLine === s.line);
   const areas = [];
 
-  for (const c of t.combinations) {
+  for (const c of tally.combinations) {
     if (!c.uses || !c.classes.some((cls) => containers.has(cls))) continue;
-    const r = (t.rich ?? []).find((x) => x.key === c.key) ?? {
+    const r = (tally.rich ?? []).find((x) => x.key === c.key) ?? {
       descendants: {},
       px: {},
       colors: {},
@@ -115,7 +109,9 @@ export function presets(t) {
     if (taken.has(h)) continue;
     const c =
       h.classLine &&
-      t.combinations.find((c) => c.sites.some((s) => s.file === h.file && s.line === h.classLine));
+      tally.combinations.find((c) =>
+        c.sites.some((s) => s.file === h.file && s.line === h.classLine),
+      );
     const base = c?.resolved?.base;
     areas.push({
       title: `${h.file}:${h.line}`,

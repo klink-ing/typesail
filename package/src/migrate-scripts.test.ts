@@ -124,15 +124,15 @@ const plugin = `export default function ({ addComponents }) {
 }
 `;
 
-let tmp: string;
-let root: string;
-let before: string;
 interface Site {
   file: string;
   line: number;
   tag?: string;
   component?: string;
-  option?: boolean;
+  /** The option a site renders, `size=lg`, and the calls that pick it, or the agent's mark. */
+  option?: string;
+  renders?: boolean;
+  n?: number;
   optional?: boolean;
   via?: string;
   unattributed?: string | true;
@@ -159,11 +159,9 @@ interface Tally {
   theme: { name: string; value: string; source: string; uses: number }[];
   classes: { class: string; definition: { kind: string }; uses: number }[];
   combinations: Combination[];
+  treatments: Combination[];
   unread: { what: string }[];
 }
-let tally: Tally;
-let draft: string;
-
 /** sha256 of every file in the project, node_modules aside. */
 function hash(dir: string): string {
   const h = createHash("sha256");
@@ -187,37 +185,114 @@ const run = (script: string, ...args: string[]) =>
     maxBuffer: 1 << 26,
   });
 
-beforeAll(() => {
-  tmp = mkdtempSync(path.join(tmpdir(), "typesail-migrate-"));
-  root = path.join(tmp, "app");
-  for (const [f, body] of Object.entries(files)) {
-    mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
-    writeFileSync(path.join(root, f), body);
+interface Fixture {
+  /** The project, `<dir>/app`. */
+  root: string;
+  /** The hash of the project before the scripts ran. */
+  untouched: string;
+  /** The tally's path, for more runs of draft.mjs and system.mjs. */
+  tallyPath: string;
+  tally: Tally;
+  draft: string;
+}
+const fixtureDirs: string[] = [];
+afterAll(() => {
+  for (const d of fixtureDirs) rmSync(d, { recursive: true, force: true });
+});
+
+/**
+ * Write a project to a temporary folder, as `<dir>/app` with `files` in it and `outside` beside it
+ * (`<dir>/plugin/…`), and run inventory, tally and draft on it as the skill does. Its node_modules is
+ * this package's, or on Tailwind v3 holds only the workspace's tailwindcss-v3 as tailwindcss.
+ */
+function fixtureProject(
+  files: Record<string, string>,
+  { outside = {}, tailwind = 4 }: { outside?: Record<string, string>; tailwind?: 3 | 4 } = {},
+): Fixture {
+  const dir = mkdtempSync(path.join(tmpdir(), "typesail-migrate-"));
+  fixtureDirs.push(dir);
+  const root = path.join(dir, "app");
+  for (const [f, body] of [
+    ...Object.entries(files).map(([f, b]) => [path.join(root, f), b] as const),
+    ...Object.entries(outside).map(([f, b]) => [path.join(dir, f), b] as const),
+  ]) {
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, body);
   }
-  mkdirSync(path.join(tmp, "plugin"));
-  writeFileSync(path.join(tmp, "plugin/prose.mjs"), plugin);
-  symlinkSync(path.join(pkg, "node_modules"), path.join(root, "node_modules"));
-  before = hash(root);
-  const inventory = run("inventory.mjs", root, path.join(root, "src/app.css"));
-  writeFileSync(path.join(tmp, "inventory.jsonl"), inventory);
-  const tallied = run("tally.mjs", path.join(tmp, "inventory.jsonl"));
-  writeFileSync(path.join(tmp, "tally.json"), tallied);
-  tally = JSON.parse(tallied);
-  draft = run("draft.mjs", path.join(tmp, "tally.json"));
-}, 60_000);
+  if (tailwind === 3) {
+    mkdirSync(path.join(root, "node_modules"));
+    symlinkSync(
+      path.join(pkg, "../node_modules/tailwindcss-v3"),
+      path.join(root, "node_modules/tailwindcss"),
+    );
+  } else symlinkSync(path.join(pkg, "node_modules"), path.join(root, "node_modules"));
+  const untouched = hash(root);
+  writeFileSync(
+    path.join(dir, "inventory.jsonl"),
+    run("inventory.mjs", root, path.join(root, "src/app.css")),
+  );
+  const tallyPath = path.join(dir, "tally.json");
+  writeFileSync(tallyPath, run("tally.mjs", path.join(dir, "inventory.jsonl")));
+  return {
+    root,
+    untouched,
+    tallyPath,
+    tally: JSON.parse(readFileSync(tallyPath, "utf8")),
+    draft: run("draft.mjs", tallyPath),
+  };
+}
 
-afterAll(() => rmSync(tmp, { recursive: true, force: true }));
-
-const combo = (classes: string) => {
+/** The combination of `classes` in a tally. */
+const comboIn = (t: Tally, classes: string) => {
   const key = classes.split(" ").sort().join(" ");
-  const c = tally.combinations.find((c) => c.key === key);
+  const c = t.combinations.find((c) => c.key === key);
   assert.isDefined(c, `no combination ${classes}`);
   return c!;
 };
-const base = (classes: string) => combo(classes).resolved["base"]!;
+/** Its values with no variant. */
+const baseIn = (t: Tally, classes: string) => comboIn(t, classes).resolved["base"]!;
+
+/** The text under a heading, up to the next heading at its level or above. */
+const sectionOf = (md: string, heading: string) => {
+  const level = heading.indexOf(" ");
+  const body = md.split(`\n${heading}\n`)[1];
+  assert.isDefined(body, `no ${heading}`);
+  return body!.split(new RegExp(`\\n#{1,${level}} `))[0]!;
+};
+/** The tables in a piece of Markdown, each as its rows of cells, header and rule left out. */
+const tablesIn = (md: string) =>
+  md
+    .split(/\n(?!\|)/)
+    .map((block) => block.split("\n").filter((l) => l.startsWith("| ")))
+    .filter((lines) => lines.length > 1)
+    .map((lines) => lines.slice(2).map((l) => l.slice(2, -2).split(" | ")));
+/** The rows of the first table under a heading. */
+const rowsUnder = (md: string, heading: string) => tablesIn(sectionOf(md, heading))[0] ?? [];
+
+let main: Fixture;
+let tally: Tally;
+let draft: string;
+beforeAll(() => {
+  main = fixtureProject(files, { outside: { "plugin/prose.mjs": plugin } });
+  ({ tally, draft } = main);
+}, 60_000);
+
+const combo = (classes: string) => comboIn(tally, classes);
+const base = (classes: string) => baseIn(tally, classes);
+
+test("the scripts install the oxc-parser the tests run them with", () => {
+  const catalog = /^\s+oxc-parser: (\S+)$/m.exec(
+    readFileSync(path.join(pkg, "../pnpm-workspace.yaml"), "utf8"),
+  )?.[1];
+  const own = JSON.parse(readFileSync(path.join(scripts, "package.json"), "utf8")).dependencies[
+    "oxc-parser"
+  ];
+  assert.isDefined(catalog);
+  assert.strictEqual(own, catalog);
+});
 
 test("the scripts write nothing in the project", () => {
-  assert.strictEqual(hash(root), before);
+  assert.strictEqual(hash(main.root), main.untouched);
 });
 
 test("values resolve through the project's own theme", () => {
@@ -251,15 +326,17 @@ test("each combination counts its uses, with the tag and component of each", () 
   // isn't one of several options.
   assert.isTrue(combo("text-sm font-semibold").sites[0]?.optional);
   assert.isTrue(combo("text-sm").sites.every((s) => !s.option));
-  // cva variants and map values are each one option at the use site, not at the definition.
-  for (const c of [
-    "font-medium text-sm",
-    "font-medium text-[15px]",
-    "text-[11px] uppercase",
-    "text-xs uppercase",
+  // cva variants and map values are each one option at the use site, not at the definition, named by
+  // the prop that picks it. No call to App is found, so each counts one use until the agent reads its
+  // callers.
+  for (const [c, option] of [
+    ["font-medium text-sm", "size=sm"],
+    ["font-medium text-[15px]", "size=md"],
+    ["text-[11px] uppercase", "size=sm"],
+    ["text-xs uppercase", "size=md"],
   ]) {
-    assert.strictEqual(uses(c), 1, c);
-    assert.isTrue(combo(c).sites[0]?.option, c);
+    assert.strictEqual(uses(c!), 1, c);
+    assert.strictEqual(combo(c!).sites[0]?.option, option, c);
   }
   assert.strictEqual(combo("font-medium text-sm").sites[0]?.tag, "button");
   assert.strictEqual(combo("text-xs uppercase").sites[0]?.tag, "span");
@@ -301,12 +378,7 @@ test("the theme lists what the project sets and what the markup uses", () => {
 });
 
 test("the draft pairs near-duplicates, keeps the more-used side, and leaves each decision to the user", () => {
-  const rows = draft
-    .split("## Merges")[1]!
-    .split("## Outliers")[0]!
-    .split("\n")
-    .filter((l) => /^\| M\d+ /.test(l))
-    .map((l) => l.split(" | ").map((c) => c.replace(/^\| /, "").replace(/ \|$/, "")));
+  const rows = rowsUnder(draft, "## Merges");
   const pair = (property: string, a: string, b: string) =>
     rows.find(
       (r) => r[1]!.startsWith(property) && [r[2], r[3]].includes(a) && [r[2], r[3]].includes(b),
@@ -402,10 +474,11 @@ test("the draft maps every combination, and drafts a legacy entry for each class
 });
 
 test("Styles by size gives each row an id, for the Takes in of the step that takes it in", () => {
-  const styles = draft.split("\n### Styles by size\n")[1]!.split("\n### ")[0]!;
-  const rows = styles.split("\n").filter((l) => l.startsWith("| "));
-  assert.match(rows[0]!, /^\| # \| Size \| Leading \| Tracking \| Family \|/);
-  const ids = rows.slice(2).map((l) => l.slice(2).split(" | ")[0]);
+  assert.match(
+    sectionOf(draft, "### Styles by size"),
+    /\n\| # \| Size \| Leading \| Tracking \| Family \|/,
+  );
+  const ids = rowsUnder(draft, "### Styles by size").map((r) => r[0]);
   assert.isAbove(ids.length, 5);
   assert.deepEqual(
     ids,
@@ -414,23 +487,19 @@ test("Styles by size gives each row an id, for the Takes in of the step that tak
 });
 
 test("an option site and a prop string leave their render marks for the agent to fill", () => {
-  const mapping = draft.split("## Mapping")[1]!.split("## Legacy map")[0]!;
   const sitesOf = (classes: string) =>
-    mapping
-      .split("\n")
-      .find((l) => l.startsWith(`| \`${combo(classes).classes.join(" ")}\` |`))!
-      .slice(2, -2)
-      .split(" | ")[5]!;
+    rowsUnder(draft, "## Mapping").find(
+      (r) => r[0] === `\`${combo(classes).classes.join(" ")}\``,
+    )![5]!;
   // Which options render, and the tag each renders in, depend on the callers: the agent reads them.
   assert.match(
     sitesOf("font-medium text-sm"),
-    /^src\/App\.tsx:\d+ `<button>` App \(one option: \?/,
+    /^src\/App\.tsx:\d+ `<button>` App \(size=sm: \?, no call found\)$/,
   );
   assert.match(
     sitesOf("text-[11px] uppercase"),
-    /^src\/App\.tsx:\d+ `<span>` App \(one option: \?\)$/,
+    /^src\/App\.tsx:\d+ `<span>` App \(size=sm: \?, no call found\)$/,
   );
-  assert.notInclude(mapping, "(one option)");
   // A string in a prop renders in the component's own element.
   assert.match(
     sitesOf("text-[22px]"),
@@ -446,18 +515,8 @@ test("each Not read line leaves where its classes come from for the agent to fil
   assert.deepEqual(notRead, ["- src/App.tsx:38 `<aside>` Note: `textSize`, not read. From: ?"]);
 });
 
-/** The rows of the markdown table under `heading` (cells split, header and rule left out). */
-const rowsUnder = (heading: string) =>
-  draft
-    .split(`\n${heading}\n`)[1]!
-    .split(/\n## /)[0]!
-    .split("\n")
-    .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
-    .slice(1)
-    .map((l) => l.slice(2, -2).split(" | "));
-
 test("a responsive pair used at two sites is drafted as a fluid size over the breakpoint's range", () => {
-  const rows = rowsUnder("## Fluid sizes");
+  const rows = rowsUnder(draft, "## Fluid sizes");
   const pair = (text: string) => rows.find((r) => r[1] === text);
   // The theme's md is 48rem. 30px is 1.875rem and 48px is 3rem.
   assert.deepEqual(pair("30px → 48px at md (48rem)")?.slice(2), [
@@ -515,7 +574,7 @@ test("fluid sizes that share a range share a name: the most-used is default, oth
 });
 
 test("treatments other than size that recur are listed for mods, without inline tags, containers or <body>", () => {
-  const rows = rowsUnder("## Mods");
+  const rows = rowsUnder(draft, "## Mods");
   const row = (treatment: string) => rows.find((r) => r[1] === treatment);
   // uppercase: the eyebrow's @apply, both badge options and the two h2s.
   const caps = row("`uppercase`")!;
@@ -541,7 +600,7 @@ test("treatments other than size that recur are listed for mods, without inline 
 });
 
 test("each element whose tags the markup uses lists how the project styles those tags now", () => {
-  const rows = rowsUnder("## Elements");
+  const rows = rowsUnder(draft, "## Elements");
   const row = (name: string) => rows.find((r) => r[0] === `\`${name}\``)?.slice(1);
   assert.deepEqual(row("strong"), ["`b`, `strong`", "1", "`font-semibold` (1)", "?"]);
   // A tag with no class looks as the browser and Tailwind's preflight leave it.
@@ -560,8 +619,8 @@ test("each element whose tags the markup uses lists how the project styles those
   assert.isUndefined(row("mark"));
 });
 
-test("classes on inline tags that set no type property get a Mapping row, so they can map to the element", () => {
-  const mapping = rowsUnder("## Mapping");
+test("classes that set no type property get a Mapping row, so they can map to an element or a mod", () => {
+  const mapping = rowsUnder(draft, "## Mapping");
   const link = mapping.find((r) => r[0] === "`text-blue-600 underline`");
   assert.deepEqual(link?.slice(1, 5), [
     "no type property: color, text-decoration-line",
@@ -570,25 +629,23 @@ test("classes on inline tags that set no type property get a Mapping row, so the
     "1",
   ]);
   assert.match(link![5]!, /^src\/App\.tsx:\d+ `<a>` App$/);
-  // A treatment on other tags, such as the muted `<span>`, stays out: Mods lists it.
-  assert.isUndefined(mapping.find((r) => r[0] === "`text-gray-500`"));
+  // A treatment on other tags, such as the muted `<span>`, has a row too, for a mod or a note.
+  assert.match(
+    mapping.find((r) => r[0] === "`text-gray-500`")![5]!,
+    /^src\/App\.tsx:\d+ `<span>` App/,
+  );
 });
 
 /** The `### ` subsections of a `## ` section: [title, body]. */
 const subsectionsUnder = (heading: string) =>
-  draft
-    .split(`\n${heading}\n`)[1]!
-    .split(/\n## /)[0]!
+  sectionOf(draft, heading)
     .split(/\n(?=### )/)
     .filter((s) => s.startsWith("### "))
     .map((s) => [s.split("\n")[0]!.slice(4), s] as const);
+/** A rich preset's parts: part → [now, proposal]. */
 const partsOf = (body: string) =>
   Object.fromEntries(
-    body
-      .split("\n")
-      .filter((l) => l.startsWith("| ") && !/^\| (Part|---) /.test(l))
-      .map((l) => l.slice(2, -2).split(" | "))
-      .map(([part, now, proposal]) => [part!.replace(/`/g, ""), [now, proposal]]),
+    tablesIn(body)[0]!.map(([part, now, proposal]) => [part!.replace(/`/g, ""), [now, proposal]]),
   );
 
 test("each area that renders rich text is a preset to draft, with its parts as they render now", () => {
@@ -739,32 +796,16 @@ export function Button({ tone }: { tone?: "primary" | "ghost" }) {
 };
 
 describe("a project with a type system of its own", () => {
-  let sysTmp: string;
-  let sysTally: string;
   let report: string;
   let sysDraft: string;
   let plainDraft: string;
 
   beforeAll(() => {
-    sysTmp = mkdtempSync(path.join(tmpdir(), "typesail-migrate-system-"));
-    const app = path.join(sysTmp, "app");
-    for (const [f, body] of Object.entries(systemFiles)) {
-      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
-      writeFileSync(path.join(app, f), body);
-    }
-    symlinkSync(path.join(pkg, "node_modules"), path.join(app, "node_modules"));
-    writeFileSync(
-      path.join(sysTmp, "inventory.jsonl"),
-      run("inventory.mjs", app, path.join(app, "src/app.css")),
-    );
-    sysTally = path.join(sysTmp, "tally.json");
-    writeFileSync(sysTally, run("tally.mjs", path.join(sysTmp, "inventory.jsonl")));
-    report = run("system.mjs", sysTally);
-    sysDraft = run("draft.mjs", sysTally, "--system", "scale,Text");
-    plainDraft = run("draft.mjs", sysTally);
+    const sys = fixtureProject(systemFiles);
+    report = run("system.mjs", sys.tallyPath);
+    sysDraft = run("draft.mjs", sys.tallyPath, "--system", "scale,Text");
+    plainDraft = sys.draft;
   }, 60_000);
-
-  afterAll(() => rmSync(sysTmp, { recursive: true, force: true }));
 
   test("system.mjs finds the scale the theme names itself, and the text component on it", () => {
     for (const cls of [
@@ -788,23 +829,14 @@ describe("a project with a type system of its own", () => {
     // The share of the markup's type that goes through them: every combination but the drift.
     assert.match(
       report,
-      /^Uses with a size: 19, 11 through the scale or a text component, 8 not:/m,
+      /^Uses with a size: 19, 11 through the scale, a type class or a text component, 8 not:/m,
     );
     assert.match(report, /^- `text-sm text-gray-500` \(4\)/m);
   });
 
-  /** A table's rows in one section of a draft, as cells. */
-  const rows = (md: string, from: string, to: string, first = /^\| /) =>
-    md
-      .split(from)[1]!
-      .split(to)[0]!
-      .split("\n")
-      .filter((l) => first.test(l) && !/^\| (---|#|Defined style|Combination|Class|Value) /.test(l))
-      .map((l) => l.slice(2, -2).split(" | "));
-
   test("with --system, each defined style gets one role and step, under its own name where the rules allow", () => {
     const system = Object.fromEntries(
-      rows(sysDraft, "## System", "### Drift").map((r) => [r[0], r.slice(4)]),
+      rowsUnder(sysDraft, "## System").map((r) => [r[0], r.slice(4)]),
     );
     assert.deepEqual(Object.keys(system), [
       "`text-heading-1`",
@@ -884,7 +916,7 @@ describe("a project with a type system of its own", () => {
   });
 
   test("with --system, only a value near a defined one is a merge candidate, and the defined value is kept", () => {
-    const merges = rows(sysDraft, "## Merges", "## Outliers", /^\| M\d+ /);
+    const merges = rowsUnder(sysDraft, "## Merges");
     const pair = (property: string, a: string, b: string) =>
       merges.find((r) => r[1]!.startsWith(property) && r[2] === a && r[3] === b);
     // 14px is used more than the caption's 13px, and still merges into it; it's as near 15px, which fewer use.
@@ -911,7 +943,7 @@ describe("a project with a type system of its own", () => {
 
   test("with --system, the drift is listed with the merges and outliers that take it, and the scale gets legacy entries", () => {
     const drift = Object.fromEntries(
-      rows(sysDraft, "### Drift", "## Roles").map((r) => [r[0], [r[2], r[3]]]),
+      rowsUnder(sysDraft, "### Drift").map((r) => [r[0], [r[2], r[3]]]),
     );
     assert.deepEqual(drift, {
       "`text-sm text-gray-500`": ["4", "M1, M4"],
@@ -931,6 +963,363 @@ describe("a project with a type system of its own", () => {
     ])
       assert.include(legacy, `| \`${cls}\` | src/app.css:${line} (theme) | ${uses} | ? | ? |`);
     assert.notInclude(legacy, "`text-lg`");
+  });
+});
+
+const optionFiles: Record<string, string> = {
+  "src/app.css": `@import "tailwindcss";\n`,
+  "src/Big.tsx": `import { cva } from "class-variance-authority";
+
+const big = cva("", {
+  variants: {
+    size: { a: "text-xs", b: "text-sm", c: "text-base", d: "text-lg" },
+    weight: { a: "font-light", b: "font-normal", c: "font-medium", d: "font-bold" },
+    track: { a: "tracking-tight", b: "tracking-normal", c: "tracking-wide" },
+  },
+});
+
+export function Big(props: { size?: "a"; weight?: "a"; track?: "a" }) {
+  return <p className={big(props)}>Big</p>;
+}
+`,
+  "src/Button.tsx": `import { cva } from "class-variance-authority";
+
+const buttonVariants = cva("font-medium", {
+  variants: { size: { sm: "text-[13px]", md: "text-sm", lg: "text-base" } },
+  defaultVariants: { size: "md" },
+});
+
+export function Button({ size, children }: { size?: "sm" | "md" | "lg"; children?: string }) {
+  return <button className={buttonVariants({ size })}>{children}</button>;
+}
+`,
+  "src/Card.tsx": `export function Card({ highlight = false }: { highlight?: boolean }) {
+  return <div className={highlight ? "text-xl font-semibold" : "text-[17px]"}>Card</div>;
+}
+`,
+  "src/Heading.tsx": `const levelSizes = { 1: "text-4xl", 2: "text-2xl", 3: "text-3xl" };
+
+export function Heading({ level }: { level: 1 | 2 | 3 }) {
+  return <h2 className={levelSizes[level]}>Heading</h2>;
+}
+`,
+  "src/Badge.tsx": `const badgeSizes = { sm: "text-[10px] uppercase", md: "text-[12px] uppercase" };
+
+export function Badge({ size }: { size: "sm" | "md" }) {
+  return <span className={badgeSizes[size]}>Badge</span>;
+}
+`,
+  "src/Text.tsx": `import { cva } from "class-variance-authority";
+
+const text = cva("", {
+  variants: {
+    variant: {
+      body: "text-[15px] leading-6",
+      caption: "text-[11px] leading-4",
+      overline: "text-xs uppercase tracking-widest",
+    },
+  },
+  defaultVariants: { variant: "body" },
+});
+
+export function Text({ variant }: { variant?: "body" | "caption" | "overline" }) {
+  return <p className={text({ variant })}>Text</p>;
+}
+`,
+  "src/Links.tsx": `export function Links() {
+  return (
+    <footer>
+      <p className="text-gray-500">Muted</p>
+      <a className="text-blue-600 underline" href="#">Link</a>
+      <button className="text-blue-600 underline">Act</button>
+    </footer>
+  );
+}
+`,
+  "src/Notes.tsx": `const tones = { warn: "text-amber-600 italic", fine: "text-green-700 italic" };
+const linkTones = { quiet: "text-gray-600", loud: "text-blue-700 font-bold" };
+
+export function Note({ tone }: { tone: "warn" | "fine" }) {
+  return <p className={tones[tone]}>Note</p>;
+}
+export function NoteLink({ tone }: { tone: "quiet" | "loud" }) {
+  return <a className={linkTones[tone]} href="#">Link</a>;
+}
+export function Notes() {
+  return (
+    <section>
+      <Note tone="warn" />
+      <Note tone="warn" />
+      <Note tone="warn" />
+      <NoteLink tone="quiet" />
+      <NoteLink tone="quiet" />
+    </section>
+  );
+}
+`,
+  "src/Home.tsx": `import { Badge } from "./Badge";
+import { Button } from "./Button";
+import { Card } from "./Card";
+import { Heading } from "./Heading";
+import { Text } from "./Text";
+
+export function Home({ size }: { size: "sm" | "md" }) {
+  return (
+    <main>
+      <Button size="lg">A</Button>
+      <Button size="lg">B</Button>
+      <Button>C</Button>
+      <Card highlight />
+      <Card />
+      <Heading level={2} />
+      <Badge size={size} />
+      <Text />
+      <Text variant="body" />
+      <Text variant="body" />
+      <Text variant="caption" />
+      <Text variant="overline" />
+    </main>
+  );
+}
+`,
+};
+
+describe("a component's options", () => {
+  let opt: Fixture;
+  beforeAll(() => {
+    opt = fixtureProject(optionFiles);
+  }, 60_000);
+
+  test("a cva with too many combinations to list gives each variant's options rows of their own, and says so under Not read", () => {
+    const listed = new Set(opt.tally.combinations.flatMap((c) => c.classes));
+    for (const cls of [
+      "text-xs",
+      "text-sm",
+      "text-base",
+      "text-lg",
+      "font-light",
+      "font-normal",
+      "font-medium",
+      "font-bold",
+      "tracking-tight",
+      "tracking-normal",
+      "tracking-wide",
+    ])
+      assert.isTrue(listed.has(cls), cls);
+    const notRead = sectionOf(opt.draft, "### Not read");
+    assert.match(
+      notRead,
+      /^- src\/Big\.tsx:\d+ `<p>` Big: `big\.size × big\.weight × big\.track`, 100 combinations/m,
+    );
+  });
+
+  const sitesIn = (md: string, classes: string) =>
+    rowsUnder(md, "## Mapping").find(
+      (r) => r[0] === `\`${comboIn(opt.tally, classes).classes.join(" ")}\``,
+    )![5]!;
+
+  test("an option's uses are the calls that pick it, by prop, its default, or its absence", () => {
+    const uses = (classes: string) => comboIn(opt.tally, classes).uses;
+    // A cva variant: two calls pass lg, and one leaves size out, so takes the default, md.
+    assert.strictEqual(uses("font-medium text-base"), 2);
+    assert.strictEqual(uses("font-medium text-sm"), 1);
+    // A condition on a prop: one call sets it, one leaves it at its default, false.
+    assert.strictEqual(uses("text-xl font-semibold"), 1);
+    assert.strictEqual(uses("text-[17px]"), 1);
+    // A map indexed by a prop: one call passes 2.
+    assert.strictEqual(uses("text-2xl"), 1);
+    // Each site names its option and the calls that pick it.
+    assert.strictEqual(
+      sitesIn(opt.draft, "font-medium text-base"),
+      "src/Button.tsx:9 `<button>` Button (size=lg, called at src/Home.tsx:10, 11)",
+    );
+    assert.strictEqual(
+      sitesIn(opt.draft, "text-xl font-semibold"),
+      "src/Card.tsx:2 `<div>` Card (highlight=true, called at src/Home.tsx:13)",
+    );
+  });
+
+  test("a treatment's and an element's uses are the calls that pick each option", () => {
+    const mods = rowsUnder(opt.draft, "## Mods");
+    const mod = (treatment: string) => mods.find((r) => r[1] === `\`${treatment}\``);
+    // Three calls pick warn, and none picks fine: italic has three uses, not one a site.
+    assert.strictEqual(mod("italic")?.[2], "3");
+    assert.strictEqual(mod("text-amber-600")?.[2], "3");
+    assert.isUndefined(mod("text-green-700"));
+    // Two calls pick the quiet link, and none the loud one.
+    const link = rowsUnder(opt.draft, "## Elements").find((r) => r[0] === "`link`")!;
+    assert.include(link[3]!.split("<br>"), "`text-gray-600` (2)");
+    assert.notInclude(link[3]!, "text-blue-700");
+  });
+
+  test("an option no call picks keeps its row and site, with no use, out of the merges and outliers", () => {
+    for (const classes of ["font-medium text-[13px]", "text-4xl", "text-3xl"]) {
+      const c = comboIn(opt.tally, classes);
+      assert.strictEqual(c.uses, 0, classes);
+      assert.lengthOf(c.sites, 1, classes);
+    }
+    assert.strictEqual(
+      sitesIn(opt.draft, "font-medium text-[13px]"),
+      "src/Button.tsx:9 `<button>` Button (size=sm: doesn't render, no call picks it)",
+    );
+    // 13px is only the option no call picks: no merge, outlier or style has it.
+    for (const heading of ["## Merges", "## Outliers", "### Styles by size"])
+      assert.notInclude(sectionOf(opt.draft, heading), "13px", heading);
+  });
+
+  test("an option a call may pick, through a value the scripts can't read, is left for the agent, who marks it in a renders file", () => {
+    assert.strictEqual(
+      sitesIn(opt.draft, "text-[10px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=sm: ?, maybe at src/Home.tsx:16)",
+    );
+    const dir = path.dirname(opt.tallyPath);
+    writeFileSync(
+      path.join(dir, "renders.txt"),
+      [
+        "src/Badge.tsx:4 size=sm: renders, src/Home.tsx:16 passes the page's size, always sm",
+        "src/Badge.tsx:4 size=md: doesn't render, the page's size is always sm",
+      ].join("\n"),
+    );
+    const marked = path.join(dir, "marked.json");
+    writeFileSync(
+      marked,
+      run(
+        "tally.mjs",
+        path.join(dir, "inventory.jsonl"),
+        "--renders",
+        path.join(dir, "renders.txt"),
+      ),
+    );
+    const t: Tally = JSON.parse(readFileSync(marked, "utf8"));
+    assert.strictEqual(comboIn(t, "text-[10px] uppercase").uses, 1);
+    assert.strictEqual(comboIn(t, "text-[12px] uppercase").uses, 0);
+    const md = run("draft.mjs", marked);
+    const site = (classes: string) =>
+      rowsUnder(md, "## Mapping").find(
+        (r) => r[0] === `\`${comboIn(t, classes).classes.join(" ")}\``,
+      )![5]!;
+    assert.strictEqual(
+      site("text-[10px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=sm: renders, src/Home.tsx:16 passes the page's size, always sm)",
+    );
+    assert.strictEqual(
+      site("text-[12px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=md: doesn't render, the page's size is always sm)",
+    );
+  });
+
+  test("classes that set only a color or decoration get a Mapping row wherever they're used", () => {
+    const rows = rowsUnder(opt.draft, "## Mapping");
+    const row = (classes: string) => rows.find((r) => r[0] === `\`${classes}\``);
+    assert.match(row("text-gray-500")?.[5] ?? "", /^src\/Links\.tsx:4 `<p>` Links$/);
+    assert.strictEqual(row("text-gray-500")?.[1], "no type property: color");
+    // On an <a>, the link element may give it; on a <button>, a mod or the classes themselves.
+    assert.match(
+      row("text-blue-600 underline")?.[5] ?? "",
+      /^src\/Links\.tsx:5 `<a>` Links<br>src\/Links\.tsx:6 `<button>` Links$/,
+    );
+  });
+
+  test("a variant key that's also a Tailwind utility is no use of the utility: the draft lists it, to rename", () => {
+    // Tailwind's scanner reads `variant="overline"` as the overline utility.
+    assert.isUndefined(opt.tally.treatments.find((c) => c.key === "overline"));
+    assert.notInclude(sectionOf(opt.draft, "## Mods"), "`overline`");
+    assert.include(
+      sectionOf(opt.draft, "### Variant keys that are utilities"),
+      "- Text's `variant` key `overline` is the `overline` utility (src/Home.tsx:21): rename it, such as to `overline-text`, in the variant and its calls.",
+    );
+  });
+
+  test("system.mjs lists only components whose variant sizes text: not a control's, nor one keyed by sizes alone", () => {
+    const report = run("system.mjs", opt.tallyPath);
+    const listed = [...report.matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
+    // Button sizes a <button>, Badge's sm and md size a badge, and Card's condition toggles one card's
+    // size; Text's kinds of text and Heading's levels size text.
+    assert.includeMembers(listed, ["Text", "Heading"]);
+    for (const name of ["Button", "Badge", "Card"]) assert.notInclude(listed, name);
+  });
+
+  test("system.mjs counts a text component's options by the calls that pick each", () => {
+    const report = run("system.mjs", opt.tallyPath);
+    assert.match(
+      report,
+      /^- Text \(src\/Text\.tsx:15, `text\.variant`\): 3 options: `body` → its own style \(3 calls\), `caption` → its own style \(1 call\), `overline` → its own style \(1 call\)\.$/m,
+    );
+  });
+});
+
+const classSystemFiles: Record<string, string> = {
+  "src/app.css": `@import "tailwindcss";
+
+@theme {
+  --text-*: initial;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.3;
+}
+
+@utility text-title {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.body-copy {
+  @apply text-sm leading-relaxed;
+}
+`,
+  "src/Page.tsx": `export function Page() {
+  return (
+    <main>
+      <h1 className="text-title">Title</h1>
+      <p className="body-copy">Body</p>
+      <p className="body-copy">Body</p>
+      <p className="text-sm">Small</p>
+      <p className="text-lg">Large</p>
+    </main>
+  );
+}
+`,
+};
+
+describe("a type system of the project's own classes, or of Tailwind's names", () => {
+  let cls: Fixture;
+  let report: string;
+  beforeAll(() => {
+    cls = fixtureProject(classSystemFiles);
+    report = run("system.mjs", cls.tallyPath);
+  }, 60_000);
+
+  test("a theme that resets Tailwind's sizes makes every size the project's own scale", () => {
+    assert.match(
+      report,
+      /^Scale: the theme's sizes, which replace Tailwind's \(`--text-\*: initial`\)\./m,
+    );
+    assert.match(report, /^- `text-sm`: 14px \/ 1\.4/m);
+    assert.match(report, /^- `text-lg`: 20px \/ 1\.3/m);
+  });
+
+  test("the project's own classes that set a size, through @utility or @apply, are its type classes", () => {
+    const own = Object.fromEntries(cls.tally.classes.map((c) => [c.class, c.definition.kind]));
+    assert.deepEqual(own, { "body-copy": "@apply", "text-title": "@utility" });
+    assert.match(
+      report,
+      /^- `text-title` \(@utility, src\/app\.css:11\): 28px \/ 1\.2, 600, 1 use$/m,
+    );
+    assert.match(report, /^- `body-copy` \(@apply, src\/app\.css:17\): 14px \/ 1\.625, 2 uses$/m);
+    assert.match(report, /^Uses with a size: 5, 5 through/m);
+  });
+
+  test("with --system classes, each class is a defined style", () => {
+    const md = run("draft.mjs", cls.tallyPath, "--system", "scale,classes");
+    const defined = rowsUnder(md, "## System").map((r) => [r[0], r[6]]);
+    assert.deepEqual(defined, [
+      ["`text-sm`", "`type-sm-100`"],
+      ["`text-lg`", "`type-lg-100`"],
+      ["`body-copy`", "`type-body-copy-100`"],
+      ["`text-title`", "`type-text-title-100`"],
+    ]);
   });
 });
 
@@ -996,80 +1385,47 @@ export default {
   });
 }
 `;
-  let dir: string;
-  let app: string;
-  let untouched: string;
+  let v3Project: Fixture;
   let t3: Tally;
   let draft3: string;
 
   beforeAll(() => {
-    dir = mkdtempSync(path.join(tmpdir(), "typesail-migrate-v3-"));
-    app = path.join(dir, "app");
-    for (const [f, body] of Object.entries(v3)) {
-      mkdirSync(path.dirname(path.join(app, f)), { recursive: true });
-      writeFileSync(path.join(app, f), body);
-    }
-    mkdirSync(path.join(dir, "plugin"));
-    writeFileSync(path.join(dir, "plugin/prose.js"), v3Plugin);
-    // Only Tailwind is v3: the project's node_modules holds the workspace's tailwindcss-v3 as tailwindcss.
-    mkdirSync(path.join(app, "node_modules"));
-    symlinkSync(
-      path.join(pkg, "../node_modules/tailwindcss-v3"),
-      path.join(app, "node_modules/tailwindcss"),
-    );
-    untouched = hash(app);
-    writeFileSync(
-      path.join(dir, "inventory.jsonl"),
-      run("inventory.mjs", app, path.join(app, "src/app.css")),
-    );
-    const tallied = run("tally.mjs", path.join(dir, "inventory.jsonl"));
-    writeFileSync(path.join(dir, "tally.json"), tallied);
-    t3 = JSON.parse(tallied);
-    draft3 = run("draft.mjs", path.join(dir, "tally.json"));
+    v3Project = fixtureProject(v3, { outside: { "plugin/prose.js": v3Plugin }, tailwind: 3 });
+    ({ tally: t3, draft: draft3 } = v3Project);
   }, 60_000);
-
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
-
-  const combo3 = (classes: string) => {
-    const key = classes.split(" ").sort().join(" ");
-    const c = t3.combinations.find((c) => c.key === key);
-    assert.isDefined(c, `no combination ${classes}`);
-    return c!;
-  };
-  const base3 = (classes: string) => combo3(classes).resolved["base"]!;
 
   test("values resolve through the project's v3 and its tailwind.config.js", () => {
     assert.strictEqual(t3.meta.tailwind, "3.4.19");
     // The config sets text-sm's leading to 1.5 and text-lg to 19px on a 1.75rem leading.
-    assert.strictEqual(base3("text-sm")["font-size"]?.px, 14);
-    assert.strictEqual(base3("text-sm")["line-height"]?.ratio, 1.5);
+    assert.strictEqual(baseIn(t3, "text-sm")["font-size"]?.px, 14);
+    assert.strictEqual(baseIn(t3, "text-sm")["line-height"]?.ratio, 1.5);
     // v3's own scale: text-2xl is 1.5rem on a 2rem leading, md:text-4xl 2.25rem on 2.5rem.
-    const heading = combo3("text-2xl md:text-4xl font-bold").resolved;
+    const heading = comboIn(t3, "text-2xl md:text-4xl font-bold").resolved;
     assert.strictEqual(heading["base"]?.["font-size"]?.px, 24);
     assert.strictEqual(heading["base"]?.["line-height"]?.px, 32);
     assert.strictEqual(heading["md"]?.["font-size"]?.px, 36);
     assert.strictEqual(heading["md"]?.["line-height"]?.px, 40);
     // The project's classes: @apply through the config's tracking, @layer utilities, plain CSS, a plugin's.
-    assert.strictEqual(base3("eyebrow")["letter-spacing"]?.em, 0.08);
-    assert.strictEqual(base3("eyebrow")["color"]?.css, "rgb(107 114 128 / 1)");
-    assert.strictEqual(base3("meta-text text-gray-500")["font-size"]?.px, 12);
-    assert.strictEqual(base3("legacy-caption")["line-height"]?.px, 18);
-    assert.strictEqual(base3("prose prose-lg")["font-size"]?.px, 18);
-    assert.isUndefined(base3("text-[22px]")["line-height"]);
+    assert.strictEqual(baseIn(t3, "eyebrow")["letter-spacing"]?.em, 0.08);
+    assert.strictEqual(baseIn(t3, "eyebrow")["color"]?.css, "rgb(107 114 128 / 1)");
+    assert.strictEqual(baseIn(t3, "meta-text text-gray-500")["font-size"]?.px, 12);
+    assert.strictEqual(baseIn(t3, "legacy-caption")["line-height"]?.px, 18);
+    assert.strictEqual(baseIn(t3, "prose prose-lg")["font-size"]?.px, 18);
+    assert.isUndefined(baseIn(t3, "text-[22px]")["line-height"]);
   });
 
   test("the scripts write nothing in the project", () => {
-    assert.strictEqual(hash(app), untouched);
+    assert.strictEqual(hash(v3Project.root), v3Project.untouched);
   });
 
   test("the class sites come from the config's content globs, through v3's own extractor", () => {
-    assert.strictEqual(combo3("text-sm").uses, 3);
-    assert.strictEqual(combo3("text-xs md:text-sm").sites[0]?.tag, "footer");
-    assert.isTrue(combo3("font-medium text-sm").sites[0]?.option);
-    const caption = combo3("text-[13px] leading-[1.35]");
+    assert.strictEqual(comboIn(t3, "text-sm").uses, 3);
+    assert.strictEqual(comboIn(t3, "text-xs md:text-sm").sites[0]?.tag, "footer");
+    assert.strictEqual(comboIn(t3, "font-medium text-sm").sites[0]?.option, "size=sm");
+    const caption = comboIn(t3, "text-[13px] leading-[1.35]");
     assert.match(caption.sites[0]!.via!, /^captionClass \(src\/styles\.ts\)$/);
     // A prop the lint doesn't read: v3's extractor finds its classes.
-    const loose = combo3("text-[22px]").sites[0]!;
+    const loose = comboIn(t3, "text-[22px]").sites[0]!;
     assert.deepEqual([loose.tag, loose.component, loose.unattributed], ["Note", "App", "textSize"]);
     // stories/ is outside the content globs.
     assert.isUndefined(t3.combinations.find((c) => c.key === "text-[99px]"));
@@ -1115,7 +1471,7 @@ export default {
     assert.strictEqual(theme[0]!.resolved["base"]?.["font-size"]?.px, 13);
     assert.strictEqual(theme[0]!.resolved["base"]?.["line-height"]?.ratio, 1.35);
     assert.include(
-      run("system.mjs", path.join(dir, "tally.json")),
+      run("system.mjs", v3Project.tallyPath),
       "- `text-caption`: 13px / 1.35, defined at tailwind.config.js:10, 0 uses",
     );
   });
@@ -1131,14 +1487,7 @@ export default {
   });
 
   test("mods, elements, rich presets and fluid sizes come from v3 as from v4", () => {
-    const section = (heading: string) =>
-      draft3
-        .split(`\n${heading}\n`)[1]!
-        .split(/\n## /)[0]!
-        .split("\n")
-        .filter((l) => l.startsWith("| ") && !l.startsWith("| ---"))
-        .slice(1)
-        .map((l) => l.slice(2, -2).split(" | "));
+    const section = (heading: string) => rowsUnder(draft3, heading);
     const mods = section("## Mods");
     assert.strictEqual(mods.find((r) => r[1] === "`uppercase`")?.[2], "5");
     assert.strictEqual(mods.find((r) => r[1] === "`text-gray-500`")?.[2], "3");
@@ -1163,11 +1512,11 @@ export default {
     assert.match(presets, /\| `h2` \| 27px \/ 1\.7778 \| \? \|/);
   });
 
-  test("resolve.mjs resolves a combination and a rich-text container through v3", () => {
-    const resolve = (input: string, ...args: string[]) =>
+  test("resolve.mjs resolves a combination through v3", () => {
+    const resolve = (input: string) =>
       execFileSync(
         process.execPath,
-        [path.join(scripts, "resolve.mjs"), path.join(app, "src/app.css"), ...args],
+        [path.join(scripts, "resolve.mjs"), path.join(v3Project.root, "src/app.css")],
         { encoding: "utf8", input, stdio: ["pipe", "pipe", "pipe"] },
       )
         .trim()
@@ -1177,9 +1526,5 @@ export default {
     assert.strictEqual(combo.resolved.base["font-size"].px, 19);
     assert.strictEqual(combo.resolved.base["line-height"].px, 28);
     assert.strictEqual(combo.resolved.base["letter-spacing"].em, 0.08);
-    const [rich] = resolve("prose prose-lg\n", "--rich");
-    assert.strictEqual(rich.descendants.h2.fontPx, 27);
-    const custom = resolve("", "--custom").map((c: { class: string }) => c.class);
-    assert.sameMembers(custom, ["meta-text", "eyebrow", "unused-title", "legacy-caption"]);
   });
 });

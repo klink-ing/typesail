@@ -1,17 +1,17 @@
 ---
 name: typesail-add-role
-description: Add a role, a new kind of text with its sizes and weights, to the config of a project that has typesail (@klinking/typesail), with a name and steps that fit its other roles. Use when the user wants a new kind of text, text style or type role in typography.config.ts.
+description: Add a role, a kind of text with its sizes and weights, to a project's typesail (@klinking/typesail) config, with a name and steps that fit its other roles. Use when the user wants a new kind of text in their type system.
 ---
 
 # typesail-add-role
 
 <!-- shared:intro -->
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
 
 <!-- /shared:intro -->
 
-Add a role to a project that already has typesail: ask what the text is for and how big it is, propose a name and steps that fit the system's rules and the project's other roles, write the role into `typography.config.ts`, regenerate, and check the result. Markup stays as it is: moving the text onto the new classes is the user's next step.
+Add a role to a project that already has typesail: ask what the text is for and how big it is, propose a name and steps that fit the system's rules and the project's other roles, write the role into `typography.config.ts`, regenerate, and check the result. Markup stays as it is: moving the text onto the new classes is the user's next step. Every change is an ordinary edit in the user's repo, for the user to review.
 
 <!-- shared:readme -->
 
@@ -35,7 +35,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 

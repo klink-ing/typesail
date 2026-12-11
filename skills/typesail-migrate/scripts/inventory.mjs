@@ -18,6 +18,7 @@
 //   {type:"tagrule"}       a rule in the project's CSS for inline tags, as written
 //   {type:"rich"}          a combination with a container class: the rules for the elements inside it
 //   {type:"html"}          an element that renders HTML or Markdown it's given (`dangerouslySetInnerHTML`)
+//   {type:"call"}          a component's call in JSX (`<Button size="lg">`): its props' values, null where not literal
 import { readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
@@ -124,7 +125,11 @@ for (const file of files) {
 // v3 builds every class it resolves in one run, so it gets them all first.
 await tw.prepare([
   ...new Set([
-    ...out.flatMap((o) => [...(o.combos ?? []).flat(), ...(o.optional ?? [])]),
+    ...out.flatMap((o) => [
+      ...(o.always ?? []),
+      ...(o.optional ?? []),
+      ...(o.groups ?? []).flatMap((g) => g.options.flatMap((opt) => opt.classes)),
+    ]),
     ...loose.map((l) => l.candidate),
   ]),
 ]);
@@ -182,26 +187,60 @@ for (const { candidate: _candidate, classes, ...site } of looseSites.values()) {
   print({
     ...site,
     classes,
-    typeCombos: [{ classes, other: [], resolved: tw.resolveCombo(classes).resolved }],
+    typeCombos: [{ classes, resolved: tw.resolveCombo(classes).resolved }],
   });
 }
+/** More combinations than this at one site, and each variant's options get rows of their own. */
+const MAX_COMBINATIONS = 24;
 const cache = new Map();
 for (const o of out) {
   if (o.type !== "occurrence") {
     print(o);
     continue;
   }
+  const typed = (classes) => classes.filter((cls) => info(cls));
+  // Each group's options by the type classes they add: options that add the same ones are one option.
+  const groups = o.groups.map((g) => {
+    const byClasses = new Map();
+    for (const opt of g.options) {
+      const classes = typed(opt.classes);
+      const e = byClasses.get(classes.join(" ")) ?? { keys: [], classes };
+      e.keys.push(opt.key);
+      byClasses.set(classes.join(" "), e);
+    }
+    const { options: _options, ...meta } = g;
+    return { ...meta, options: [...byClasses.values()] };
+  });
+  // Each combination is the always classes and one option of each group. With too many, each group's
+  // options go with the always classes alone, and the tally says so under Not read.
+  const count = groups.reduce((n, g) => n * g.options.length, 1);
+  const picks =
+    count <= MAX_COMBINATIONS
+      ? groups.reduce(
+          (acc, g) => acc.flatMap((p) => g.options.map((opt) => [...p, [g, opt]])),
+          [[]],
+        )
+      : groups
+          .filter((g) => g.options.length > 1)
+          .flatMap((g) => g.options.map((opt) => [[g, opt]]));
+  if (count > MAX_COMBINATIONS) {
+    o.unlisted = { groups: groups.filter((g) => g.options.length > 1).map((g) => g.via), count };
+  }
   o.typeCombos = [];
-  for (const c of o.combos) {
-    const typed = c.filter((cls) => info(cls));
-    if (!typed.length) continue;
-    const key = typed.join(" ");
-    if (!cache.has(key)) cache.set(key, tw.resolveCombo(typed).resolved);
-    printRich(typed);
+  for (const p of picks) {
+    const classes = [...new Set([...typed(o.always), ...p.flatMap(([, opt]) => opt.classes)])];
+    if (!classes.length) continue;
+    const key = classes.join(" ");
+    if (!cache.has(key)) cache.set(key, tw.resolveCombo(classes).resolved);
+    printRich(classes);
+    // The options that pick it, from the groups with more than one, each with the prop that picks it.
+    const options = p
+      .filter(([g]) => g.options.length > 1)
+      .map(([{ options: _options, ...g }, opt]) => ({ ...g, keys: opt.keys }));
     o.typeCombos.push({
-      classes: typed,
-      other: c.filter((x) => !typed.includes(x)),
+      classes,
       resolved: cache.get(key),
+      ...(options.length ? { options } : {}),
     });
   }
   o.optionalType = o.optional.filter((cls) => info(cls));
@@ -211,10 +250,9 @@ for (const o of out) {
       const classes = [...new Set([...c.classes, ...o.optionalType])];
       const key = classes.join(" ");
       if (!cache.has(key)) cache.set(key, tw.resolveCombo(classes).resolved);
-      o.typeCombos.push({ classes, other: c.other, resolved: cache.get(key), optional: true });
+      o.typeCombos.push({ ...c, classes, resolved: cache.get(key), optional: true });
     }
   }
-  delete o.combos;
   // A site with only dynamic parts stays, so its parts can be traced (tally.mjs links imported constants).
   if (o.typeCombos.length || o.optionalType.length || o.dynamic.length) print(o);
 }
@@ -229,7 +267,12 @@ for (const i of infos.values()) {
     ...(d.file ? { file: rel(d.file) } : {}),
     ...(d.plugins ? { plugins: d.plugins.map((p) => ({ ...p, file: rel(p.file) })) } : {}),
   };
-  print({ type: "class", ...i, ...(relDef ? { definition: relDef } : {}) });
+  // A project class that sets a size is a style of its own: its values, for a system of classes.
+  const resolved =
+    !i.core && i.class === i.base && i.sets.includes("font-size")
+      ? { resolved: tw.resolveCombo([i.class]).resolved }
+      : {};
+  print({ type: "class", ...i, ...(relDef ? { definition: relDef } : {}), ...resolved });
 }
 
 // ---- JS/TS/JSX: an ESTree walk with parents.
@@ -322,6 +365,9 @@ function scanJs(src, rel, lineOf, spans, file) {
       case "ConditionalExpression":
         r.groups.push({
           via: src.slice(n.test.start, n.test.end),
+          name: src.slice(n.test.start, n.test.end),
+          kind: "condition",
+          ...propOf(n.test, n),
           options: [
             { key: "true", classes: flat(read(n.consequent)) },
             { key: "false", classes: flat(read(n.alternate)) },
@@ -335,6 +381,7 @@ function scanJs(src, rel, lineOf, spans, file) {
         }
         r.groups.push({
           via: n.operator,
+          name: src.slice(n.start, n.end),
           options: [
             { key: "left", classes: flat(read(n.left)) },
             { key: "right", classes: flat(read(n.right)) },
@@ -386,6 +433,9 @@ function scanJs(src, rel, lineOf, spans, file) {
               : props.filter((p) => (p.key.name ?? String(p.key.value)) === key);
           r.groups.push({
             via: src.slice(n.start, n.end),
+            name: n.computed ? src.slice(n.property.start, n.property.end) : n.property.name,
+            kind: "map",
+            ...(n.computed ? propOf(n.property, n) : {}),
             options: pick.map((p) => ({
               key: p.key.name ?? String(p.key.value),
               classes: flat(read(p.value)),
@@ -410,7 +460,7 @@ function scanJs(src, rel, lineOf, spans, file) {
         }
         const def = name && unwrap(consts.get(name));
         if (def?.type === "CallExpression" && /^(cva|tv)$/.test(def.callee.name)) {
-          return merge(readCva(def, name), { ...empty(), follows: [name] });
+          return merge(readCva(def, name, n), { ...empty(), follows: [name] });
         }
         r.dynamic.push(snippet(n));
         return r;
@@ -420,26 +470,101 @@ function scanJs(src, rel, lineOf, spans, file) {
         return r;
     }
   }
-  // cva(base, { variants, compoundVariants }) or tv({ base, variants }): base always, one group per variant.
-  function readCva(call, name) {
+  const keyOf = (p) =>
+    p.key?.name ?? (p.key?.value === undefined ? undefined : String(p.key.value));
+  const fnOf = (n) => {
+    for (let p = n.parent; p; p = p.parent)
+      if (/^(FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(p.type))
+        return p;
+  };
+  // The function's props: its first parameter, and any `const { … } = props` in its body.
+  const propsOf = (fn) => {
+    const param = fn?.params[0];
+    const first = param?.type === "AssignmentPattern" ? param.left : param;
+    if (!first) return { patterns: [] };
+    const patterns = first.type === "ObjectPattern" ? [first] : [];
+    const names = new Set(first.type === "Identifier" ? [first.name] : []);
+    for (const p of first.type === "ObjectPattern" ? first.properties : []) {
+      if (p.type === "RestElement") names.add(p.argument.name);
+    }
+    for (const st of fn.body?.body ?? []) {
+      for (const d of st.type === "VariableDeclaration" ? st.declarations : []) {
+        if (d.id.type === "ObjectPattern" && names.has(d.init?.name)) patterns.push(d.id);
+      }
+    }
+    return { patterns, names };
+  };
+  // The prop an expression reads, `size` or `props.size`, with the default its destructuring gives.
+  function propOf(e, at) {
+    e = unwrap(e);
+    const { patterns, names } = propsOf(fnOf(at));
+    if (e?.type === "MemberExpression" && !e.computed && names?.has(e.object.name)) {
+      return { prop: e.property.name };
+    }
+    if (e?.type !== "Identifier") return {};
+    for (const pat of patterns) {
+      for (const p of pat.properties) {
+        if (p.type !== "Property") continue;
+        const v = p.value;
+        if (v.type === "Identifier" && v.name === e.name) return { prop: keyOf(p) };
+        if (v.type === "AssignmentPattern" && v.left.name === e.name) {
+          return {
+            prop: keyOf(p),
+            ...(v.right.type === "Literal" ? { default: String(v.right.value) } : {}),
+          };
+        }
+      }
+    }
+    return {};
+  }
+  // cva(base, { variants, compoundVariants }) or tv({ base, variants }): base always, one group per
+  // variant. `use`, the call that picks the variants, gives each variant's prop, or its one option.
+  function readCva(call, name, use) {
     const [a0, a1] = call.arguments;
     const cfg = unwrap(call.callee.name === "tv" ? a0 : a1);
     let r = call.callee.name === "tv" ? empty() : read(a0);
-    const dv = cfg?.properties?.find((p) => (p.key?.name ?? p.key?.value) === "defaultVariants");
-    const defaults = new Set((dv?.value.properties ?? []).map((p) => p.key.name ?? p.key.value));
+    const dv = cfg?.properties?.find((p) => keyOf(p) === "defaultVariants");
+    const defaults = new Map(
+      (dv?.value.properties ?? []).map((p) => [keyOf(p), String(unwrap(p.value).value)]),
+    );
+    const arg = unwrap(use?.arguments[0]);
+    const props = use ? propsOf(fnOf(use)) : {};
+    const isProps = (e) => unwrap(e)?.type === "Identifier" && props.names?.has(unwrap(e).name);
     for (const p of cfg?.properties ?? []) {
-      const k = p.key?.name ?? p.key?.value;
+      const k = keyOf(p);
       if (k === "base") r = merge(r, read(p.value));
       if (k === "variants") {
         for (const v of p.value.properties ?? []) {
-          const vname = v.key.name ?? v.key.value;
-          const options = (v.value.properties ?? []).map((o) => ({
-            key: o.key.name ?? String(o.key.value),
+          const vname = keyOf(v);
+          let options = (v.value.properties ?? []).map((o) => ({
+            key: keyOf(o),
             classes: flat(read(o.value)),
           }));
           // Without a default, a variant can be left out.
           if (!defaults.has(vname)) options.push({ key: "(none)", classes: [] });
-          r.groups.push({ via: `${name}.${vname}`, options });
+          const given =
+            arg?.type === "ObjectExpression"
+              ? arg.properties.find((q) => q.type === "Property" && keyOf(q) === vname)
+              : undefined;
+          let pick = {};
+          if (given && unwrap(given.value).type === "Literal") {
+            options = options.filter((o) => o.key === String(unwrap(given.value).value));
+          } else if (given) pick = propOf(given.value, use);
+          else if (
+            isProps(arg) ||
+            arg?.properties?.some((q) => q.type === "SpreadElement" && isProps(q.argument))
+          )
+            pick = { prop: vname };
+          r.groups.push({
+            via: `${name}.${vname}`,
+            name: vname,
+            kind: "cva",
+            ...pick,
+            ...((pick.default ?? defaults.get(vname))
+              ? { default: pick.default ?? defaults.get(vname) }
+              : {}),
+            options,
+          });
         }
       }
       if (k === "compoundVariants") {
@@ -473,16 +598,6 @@ function scanJs(src, rel, lineOf, spans, file) {
     for (let p = n.parent; p; p = p.parent) if (p.type === "JSXAttribute") return true;
     return false;
   };
-  // Combinations: the always classes plus one option from each group (capped), with optional ones listed apart.
-  const combos = (r) => {
-    let acc = [r.always];
-    for (const g of r.groups) {
-      const next = [];
-      for (const c of acc) for (const o of g.options) next.push([...c, ...o.classes]);
-      acc = next.length > 24 ? acc : next;
-    }
-    return acc.map((c) => [...new Set(c)]);
-  };
   const record = (kind, n, r, extra) => {
     if (!r.always.length && !r.optional.length && !r.groups.length && !r.dynamic.length) return;
     out.push({
@@ -496,7 +611,6 @@ function scanJs(src, rel, lineOf, spans, file) {
       groups: r.groups,
       dynamic: r.dynamic,
       follows: [...new Set(r.follows)],
-      combos: combos(r),
     });
   };
 
@@ -573,8 +687,31 @@ function scanJs(src, rel, lineOf, spans, file) {
     }
   });
 
+  // A JSX attribute's value as a string, or null when it isn't a literal.
+  const valueOf = (v) => {
+    if (!v) return "true";
+    const e = unwrap(v);
+    if (e.type === "Literal") return String(e.value);
+    if (e.type === "TemplateLiteral" && !e.expressions.length) return e.quasis[0].value.cooked;
+    return null;
+  };
   for (const el of elements) {
     if (el.type !== "JSXOpeningElement") continue;
+    if (el.name.type === "JSXIdentifier" && /^[A-Z]/.test(el.name.name)) {
+      const props = {};
+      for (const a of el.attributes) {
+        if (a.type === "JSXAttribute" && a.name.type === "JSXIdentifier")
+          props[a.name.name] = valueOf(a.value);
+      }
+      out.push({
+        type: "call",
+        component: el.name.name,
+        file: rel,
+        line: lineOf(el.start),
+        props,
+        ...(el.attributes.some((a) => a.type === "JSXSpreadAttribute") ? { spread: true } : {}),
+      });
+    }
     const html = el.attributes.find(
       (a) =>
         a.type === "JSXAttribute" && /^(dangerouslySetInnerHTML|innerHTML)$/.test(a.name?.name),
@@ -670,7 +807,6 @@ function scanMarkup(src, rel, lineOf, spans) {
         optional: [],
         groups: [],
         dynamic: [],
-        combos: [always],
       });
     }
   }
