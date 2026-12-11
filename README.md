@@ -295,7 +295,7 @@ faces: {
 
 A face's `family` replaces the style's `fontFamily` in that weight. `variation` is the face's `font-variation-settings`, for a variable font with an axis such as grade (`GRAD`) that should change with the weight. A face with a `variation` and a style that also sets `fontVariationSettings` is an error.
 
-A `fontWeight` in any node is an error: weights always go through `face`.
+A `fontWeight` in any node is an error: weights always go through `face`. A rich preset's `blocks` are plain CSS, not nodes, and can set it.
 
 ### `<strong>`'s weight
 
@@ -360,7 +360,7 @@ mods: {
 
 At the top level:
 
-- `tags` lists CSS selectors, used as written. A built-in name can replace its default tags, as `code` does above, and any other name must list its own. Two elements whose selectors start with the same HTML tag are an error.
+- `tags` lists CSS selectors, used as written, so a selector can narrow its tag, as `code:not(pre *)` does. A built-in name can replace its default tags, as `code` does above, and any other name must list its own. Two elements whose selectors start with the same HTML tag are an error.
 - `mod: false` styles the tags without making a class.
 - A `mods` entry only makes a class, and can't take `tags`. A built-in name under `mods` makes only the class: `mods: { mark: { … } }` makes `type-mod-mark` and leaves `<mark>` with the browser's style and preflight.
 - Any element or mod can take `face`, which sets its weight and variation together, and its family when the face has one. A face without a family leaves the family to the text around it, so a `<strong>` inside `<code>` keeps the code font. An element or mod with `face` can't also set `fontFamily` or `fontVariationSettings`.
@@ -441,8 +441,8 @@ Preset names are kebab-case, and `none` is taken by the boundary class.
 
 - `base` is the style reference for the preset's element. Without it, the preset uses the config's `default`.
 - `headings` maps `h1`–`h6` to style references. Without it, or with `false`, headings inside the preset get no style of their own and inherit its base style.
-- `blocks` maps block selectors (`ul`, `ol`, `blockquote`, `dl dt` or any other) to CSS. typesail writes no block values of its own, and preflight removes list bullets and padding, so most presets want at least `ul` and `ol`. Block rules stop at boundaries, as heading styles do. A pseudo-element goes in a nesting key: `li: { "&::marker": { color: "gray" } }`. `keep` and an empty block are errors.
-- `blockSpacing` is the space above each element that follows a paragraph, list, quote, `pre`, table, figure, `hr` or heading. Default `1em`, the font size of the element that gets the space. Block rules come after block spacing, so `blocks: { h2: { marginTop: "2em" } }` sets the space above `h2`.
+- `blocks` maps block selectors (`ul`, `ol`, `blockquote`, `dl dt` or any other) to CSS. typesail writes no block values of its own, and preflight removes list bullets and padding, so most presets want at least `ul` and `ol`. Block rules stop at boundaries, as heading styles do. A pseudo-element goes in a nesting key: `li: { "&::marker": { color: "gray" } }`. `keep` and an empty block are errors. A block is plain CSS, so unlike a node it can set `fontWeight`. Its selector matches elements inside the preset's element: typesail writes it after the preset's class, inside `:where()`, so a selector that starts with a combinator, such as `> p`, matches nothing, since `:where()` drops a selector it can't read. CSS for the preset's element itself goes in the preset's `style`.
+- `blockSpacing` is the space above each element that follows a `p`, `ul`, `ol`, `blockquote`, `pre`, `table`, `figure`, `hr` or `h1`–`h6`. Other blocks, such as a `dl`, add none after them: give the element after one a margin in `blocks`. Default `1em`, the font size of the element that gets the space. Block rules come after block spacing, so `blocks: { h2: { marginTop: "2em" } }` sets the space above `h2`.
 - `plain: true` is short for setting every property of the `strong` and `em` elements to `keep` in this preset, so `<b>`, `<strong>`, `<i>` and `<em>` get the browser's default look, bolder and italic, for something like an email preview. It needs `strong` or `em` under the top-level `elements`.
 - A preset also takes `style` and element and mod values, on top of its base style. It can't set `face`: its weight comes from its base style.
 
