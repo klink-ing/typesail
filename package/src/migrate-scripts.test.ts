@@ -1142,6 +1142,15 @@ describe("a component's options", () => {
     );
   });
 
+  test("system.mjs lists only components whose variant sizes text: not a control's, nor one keyed by sizes alone", () => {
+    const report = run("system.mjs", opt.tallyPath);
+    const listed = [...report.matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
+    // Button sizes a <button>, Badge's sm and md size a badge, and Card's condition toggles one card's
+    // size; Text's kinds of text and Heading's levels size text.
+    assert.includeMembers(listed, ["Text", "Heading"]);
+    for (const name of ["Button", "Badge", "Card"]) assert.notInclude(listed, name);
+  });
+
   test("system.mjs counts a text component's options by the calls that pick each", () => {
     const report = run("system.mjs", opt.tallyPath);
     assert.match(

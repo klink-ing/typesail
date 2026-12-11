@@ -1,7 +1,7 @@
 // A project's own type system, from a tally: its scale (the theme's sizes under names Tailwind's theme
 // doesn't have, such as `--text-heading-1`, or `fontSize.heading-1` in a v3 config) and its text
-// components (a component's variant whose every option sets a size), with how much of the markup's type
-// goes through them.
+// components (a component's variant whose every option sets a size of its text, sizesText() below),
+// with how much of the markup's type goes through them.
 //
 //   node system.mjs tally.json     lists them, so the agent can decide whether the project has a system
 //
@@ -27,6 +27,19 @@ const WEIGHTS = [
 const PREFIXES = { mod: "mod", rich: "rich" };
 /** Words that name a size within a role, as in `body-lg` or Material's `label-medium`. */
 const SIZE_WORD = /^(xxs|xs|sm|md|base|lg|xl|xxl|\dxl|small|medium|large)$/;
+/** Elements whose size variant sizes a control, not text. */
+const CONTROLS = /^(button|input|select|textarea|option|summary)$/;
+/** Component names that say their job is text, for a variant keyed by sizes alone (`<Text size="sm">`). */
+const TEXT_NAME = /text|typography|heading|title|label|caption|copy|prose/i;
+/**
+ * Whether a variant sizes text: its element isn't a control, it's more than a condition's two branches,
+ * and its keys name kinds of text (`body`, `caption`) or levels (`1`, `2`), not sizes (`sm`, `lg`), unless
+ * the component's name says it's text. A Button's or a Badge's `size` sizes a widget.
+ */
+const sizesText = (v) =>
+  !CONTROLS.test(v.tag ?? "") &&
+  !v.options.every((o) => /^(true|false)$/.test(o.key)) &&
+  (TEXT_NAME.test(v.component) || !v.options.every((o) => SIZE_WORD.test(o.key)));
 const bare = (cls) => {
   const v = variantsOf(cls);
   return (v ? cls.slice(v.length + 1) : cls).replace(/!$/, "");
@@ -49,7 +62,10 @@ export function findSystem(tally) {
     }));
   const onScale = new Map(scale.map((s) => [s.utility, s]));
   const components = (tally.variants ?? [])
-    .filter((v) => v.component && v.options.length > 1 && v.options.every((o) => o.setsSize))
+    .filter(
+      (v) =>
+        v.component && v.options.length > 1 && v.options.every((o) => o.setsSize) && sizesText(v),
+    )
     .map((v) => ({
       ...v,
       options: v.options.map((o) => ({ ...o, scale: o.classes.find((c) => onScale.has(c)) })),
@@ -243,7 +259,10 @@ export function report(tally) {
   } else out.push("Scale: none. The theme names no sizes of its own.");
   out.push("");
   if (components.length) {
-    out.push("Text components: each component variant whose options all set a size.", "");
+    out.push(
+      "Text components: each component variant whose options all set the size of its text.",
+      "",
+    );
     for (const c of components) {
       // Each option's calls, and where the scripts couldn't read them all, that the draft's Sites has them.
       const calls = (o) =>

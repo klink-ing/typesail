@@ -131,9 +131,9 @@ Then look for a type system of the project's own:
 node $T/system.mjs $T/tally.json
 ```
 
-It lists the project's **scale**, the theme's sizes under names Tailwind's theme doesn't have, such as `--text-heading-1` (on v3, a `heading-1` in the config's `fontSize`), and its **text components**, each component variant whose options all set a size, such as a `Text` component's `variant`. Then it counts the markup's type uses that go through them, and lists the combinations that don't.
+It lists the project's **scale**, the theme's sizes under names Tailwind's theme doesn't have, such as `--text-heading-1` (on v3, a `heading-1` in the config's `fontSize`), and its **text components**, each component variant whose options all set the size of its text, such as a `Text` component's `variant`. Then it counts the markup's type uses that go through them, and lists the combinations that don't.
 
-The project has a system when it defines a scale or a text component and uses it consistently: most of the markup's type goes through it, and what doesn't is drift around it, such as a raw `text-sm` where the scale's caption was meant. The report counts each option's calls. A component whose size variant sizes a control, such as a button's, isn't a text component, and one that a few places use, beside raw utilities everywhere else, isn't a system.
+The project has a system when it defines a scale or a text component and uses it consistently: most of the markup's type goes through it, and what doesn't is drift around it, such as a raw `text-sm` where the scale's caption was meant. The report counts each option's calls. The report leaves out a variant that sizes a control, such as a button's, one keyed by sizes alone (`sm`, `lg`) in a component not named for text, which sizes a widget such as a badge, and a condition's two branches. A text component that a few calls use, beside raw utilities everywhere else, isn't a system.
 
 With a system, draft again with `--system`, naming `scale` and each text component to keep, and copy the result over the first draft:
 
