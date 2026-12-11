@@ -1,13 +1,13 @@
 ---
 name: typesail-audit
-description: Report how far a project is from typesail's (@klinking/typesail) rules, changing nothing: whether the generated files are current, what the lint setup is missing, the lint's reports by rule and file, and the legacy classes left. Use when the user wants to check or audit a project's type against typesail, or see what's left of a migration to it.
+description: Report how far a project is from typesail's (@klinking/typesail) rules, changing nothing. Use when the user wants to audit a project's type against typesail, or see what's left of a migration to it.
 ---
 
 # typesail-audit
 
 <!-- shared:intro -->
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
 
 <!-- /shared:intro -->
 

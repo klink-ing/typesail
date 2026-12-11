@@ -1,11 +1,17 @@
 ---
 name: typesail-migrate
-description: Propose a typesail (@klinking/typesail) type system for a Tailwind v3 or v4 project that has type of its own, writing only typography.proposal.md. It inventories every type class and utility combination through the project's own Tailwind, merges near-duplicate styles into roles, steps and weights (or maps a type scale or Text component the project already has across one to one, merging only the drift around it), proposes mods, element values, rich presets and fluid sizes from what the project does now, and maps each current class to its new style. Use when the user wants to move a project's existing type to typesail, consolidate its type into a system, or revise a typesail proposal.
+description: Propose a typesail (@klinking/typesail) type system for a Tailwind v3 or v4 project that has type of its own, in typography.proposal.md for the user to approve. Use when the user wants to move a project's type to typesail or consolidate it into a system, or revise a typesail proposal.
 ---
 
 # typesail-migrate
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill plans that config for a project that already sets its own type. It reads every place the project sets type, resolves each through the project's own Tailwind, and writes `typography.proposal.md`: roles, steps and weights that merge near-duplicate styles, mods for the treatments that recur across roles, element values for inline tags, rich presets for the areas that render rich text, fluid sizes for recurring responsive pairs, a table mapping every current class and combination to its new style, and a legacy map. The user edits and approves the proposal, and `typesail-init` builds the config from it.
+<!-- shared:intro -->
+
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
+
+<!-- /shared:intro -->
+
+This skill plans that config for a project that already sets its own type. It reads every place the project sets type, resolves each through the project's own Tailwind, and writes `typography.proposal.md`: roles, steps and weights that merge near-duplicate styles, mods for the treatments that recur across roles, element values for inline tags, rich presets for the areas that render rich text, fluid sizes for recurring responsive pairs, a table mapping every current class and combination to its new style, and a legacy map. The user edits and approves the proposal, and `typesail-init` builds the config from it.
 
 A project may already have a type system: a scale in its theme, such as `--text-heading-1`, or a text component with variants. The proposal then keeps it: each of its styles becomes one role and step, under its own name where typesail allows, and only the drift around it merges.
 

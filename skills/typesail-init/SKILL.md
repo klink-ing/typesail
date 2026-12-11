@@ -1,17 +1,17 @@
 ---
 name: typesail-init
-description: Set up typesail (@klinking/typesail), the typography system for Tailwind v4, in a project that doesn't have it yet: install it, write typography.config.ts from the project's approved typesail-migrate proposal (typography.proposal.md), or from the example config's suggested roles in a project with no type of its own, and wire up the CSS import, the generate script, the CI check and the lint. Use when the user wants to add typesail to a project.
+description: Set up typesail (@klinking/typesail), the typography system for Tailwind v4, in a project that doesn't have it: write typography.config.ts from an approved typesail-migrate proposal or the suggested roles, and wire it up. Use when the user wants to add typesail to a project.
 ---
 
 # typesail-init
 
 <!-- shared:intro -->
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
 
 <!-- /shared:intro -->
 
-Set typesail up in a Tailwind v4 project in one pass: install it, write `typography.config.ts`, wire up the CSS import, the generate script, the CI check and the lint, and generate. A project that sets type of its own gets its config from the proposal `typesail-migrate` wrote and the user approved, `typography.proposal.md`: its roles, mods, elements, rich presets, fluid ranges and legacy map. A project with no type of its own starts from the example config's suggested roles. Markup stays as it is: moving pages onto the new classes comes later, with the proposal's Mapping and the lint as the to-do list.
+Set typesail up in a Tailwind v4 project in one pass: install it, write `typography.config.ts`, wire up the CSS import, the generate script, the CI check and the lint, and generate. A project that sets type of its own gets its config from the proposal `typesail-migrate` wrote and the user approved, `typography.proposal.md`: its roles, mods, elements, rich presets, fluid ranges and legacy map. A project with no type of its own starts from the example config's suggested roles. Markup stays as it is: moving pages onto the new classes comes later, with the proposal's Mapping and the lint as the to-do list. Every change is an ordinary edit in the user's repo, for the user to review.
 
 <!-- shared:readme -->
 

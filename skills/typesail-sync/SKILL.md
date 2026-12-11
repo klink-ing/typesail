@@ -1,13 +1,13 @@
 ---
 name: typesail-sync
-description: Move a project's typesail (@klinking/typesail) to a newer version, and make the changes its release notes call for. Use when the user wants to upgrade or update typesail, or move a project to a new typesail release.
+description: Move a project's typesail (@klinking/typesail) to a newer version, and make the changes its release notes call for. Use when the user wants to upgrade typesail.
 ---
 
 # typesail-sync
 
 <!-- shared:intro -->
 
-typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads. This skill drives typesail's CLI and lint, and makes its changes in the user's repo as ordinary edits the user reviews.
+typesail turns one `typography.config.ts` into a project's type classes, its styles for `<strong>`, links and other inline tags, its rich text presets, and the data its lint reads.
 
 <!-- /shared:intro -->
 
