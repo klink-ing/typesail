@@ -159,6 +159,7 @@ interface Tally {
   theme: { name: string; value: string; source: string; uses: number }[];
   classes: { class: string; definition: { kind: string }; uses: number }[];
   combinations: Combination[];
+  treatments: Combination[];
   unread: { what: string }[];
 }
 /** sha256 of every file in the project, node_modules aside. */
@@ -1000,11 +1001,17 @@ export function Badge({ size }: { size: "sm" | "md" }) {
   "src/Text.tsx": `import { cva } from "class-variance-authority";
 
 const text = cva("", {
-  variants: { variant: { body: "text-[15px] leading-6", caption: "text-[11px] leading-4" } },
+  variants: {
+    variant: {
+      body: "text-[15px] leading-6",
+      caption: "text-[11px] leading-4",
+      overline: "text-xs uppercase tracking-widest",
+    },
+  },
   defaultVariants: { variant: "body" },
 });
 
-export function Text({ variant }: { variant?: "body" | "caption" }) {
+export function Text({ variant }: { variant?: "body" | "caption" | "overline" }) {
   return <p className={text({ variant })}>Text</p>;
 }
 `,
@@ -1038,6 +1045,7 @@ export function Home({ size }: { size: "sm" | "md" }) {
       <Text variant="body" />
       <Text variant="body" />
       <Text variant="caption" />
+      <Text variant="overline" />
     </main>
   );
 }
@@ -1167,6 +1175,16 @@ describe("a component's options", () => {
     );
   });
 
+  test("a variant key that's also a Tailwind utility is no use of the utility: the draft lists it, to rename", () => {
+    // Tailwind's scanner reads `variant="overline"` as the overline utility.
+    assert.isUndefined(opt.tally.treatments.find((c) => c.key === "overline"));
+    assert.notInclude(sectionOf(opt.draft, "## Mods"), "`overline`");
+    assert.include(
+      sectionOf(opt.draft, "### Variant keys that are utilities"),
+      "- Text's `variant` key `overline` is the `overline` utility (src/Home.tsx:21): rename it, such as to `overline-text`, in the variant and its calls.",
+    );
+  });
+
   test("system.mjs lists only components whose variant sizes text: not a control's, nor one keyed by sizes alone", () => {
     const report = run("system.mjs", opt.tallyPath);
     const listed = [...report.matchAll(/^- (\w+) \(/gm)].map((m) => m[1]);
@@ -1180,7 +1198,7 @@ describe("a component's options", () => {
     const report = run("system.mjs", opt.tallyPath);
     assert.match(
       report,
-      /^- Text \(src\/Text\.tsx:9, `text\.variant`\): 2 options: `body` → its own style \(3 calls\), `caption` → its own style \(1 call\)\.$/m,
+      /^- Text \(src\/Text\.tsx:15, `text\.variant`\): 3 options: `body` → its own style \(3 calls\), `caption` → its own style \(1 call\), `overline` → its own style \(1 call\)\.$/m,
     );
   });
 });

@@ -567,6 +567,19 @@ export function draft(tally, thresholds = DEFAULT_THRESHOLDS, system) {
       : "Every class site was read.",
     "",
   );
+  if (tally.utilityKeys?.length) {
+    out.push(
+      "### Variant keys that are utilities",
+      "",
+      "A variant key that's also a Tailwind utility: Tailwind's scanner reads each call that passes it as that class, and builds its CSS. The counts above leave these out.",
+      "",
+      ...tally.utilityKeys.map(
+        (k) =>
+          `- ${k.component}'s ${code(k.prop)} key ${code(k.key)} is the ${code(k.key)} utility${k.sites.length ? ` (${k.sites.join(", ")})` : ""}: rename it, such as to ${code(`${k.key}-text`)}, in the variant and its calls.`,
+      ),
+      "",
+    );
+  }
   return out.join("\n");
 }
 

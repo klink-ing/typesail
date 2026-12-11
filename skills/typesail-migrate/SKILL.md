@@ -57,7 +57,7 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 - **Outliers**: values used once that no merge takes, each with the nearest kept value and the difference. With a system, every value outside it that no merge takes, however often it's used, with the nearest defined value. Proposal is `map to type-…` with the style the use takes, or `keep as is:` with the step the value gets.
 - **Mapping**: every combination of type classes in the markup, and every combination of classes that set only a color or decoration (`text-blue-600 underline`), with what it resolves to, its uses and its sites (file, line, tag and component). A use is one site in the source, however many times it renders, and an option's uses are the calls that pick it ([step 3](#3-read-what-the-scripts-couldnt)). Every count in the proposal counts uses. New style is the style class it becomes, with variants as prefixes (`type-title-300 md:type-title-500`) and any mod classes after it, a preset's class (`type-rich-article`), or `none:` and why. Leftover is the classes that stay beside it, such as a color. Classes that set neither type nor text color nor decoration, such as padding or a background, aren't in the proposal.
 - **Legacy map**: an entry for each of the project's own type classes that the markup uses, a kept scale's utilities included, with Entry and Why. Entry is the replacement's classes, or `message:` and the message.
-- **Inventory**: the theme's type values, the project's type classes (used or not), the styles by size, each with its id (`S1` on), and the sites the scripts couldn't read.
+- **Inventory**: the theme's type values, the project's type classes (used or not), the styles by size, each with its id (`S1` on), the sites the scripts couldn't read, and any variant key that's also a Tailwind utility, such as a `Text` variant named `overline`, with a new name for it.
 
 <!-- shared:proposal-cells -->
 
@@ -240,6 +240,7 @@ The user decides every merge, outlier and responsive pair, and approves the prop
 - each outlier and its proposal;
 - each mod with its values and roles, each element's values, and each preset with its base, its headings' styles and how far each is from its size now;
 - each responsive pair, its proposal and its range, and what a fluid size changes: its text grows between 20rem and the breakpoint instead of jumping at it;
+- each variant key that's also a Tailwind utility, and the new name the draft gives it;
 - each value a use keeps as a leftover: it's a type utility, so [`no-raw-type-utilities`](https://github.com/klink-ing/typesail#rules) will flag it until the system takes its value in, such as by a merge or a step of its own;
 - each choice step 4 left to you that could have gone either way;
 - the legacy map.

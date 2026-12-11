@@ -50,7 +50,43 @@ const pickOf = (call, g) => {
 export function tally(records, marks = new Map()) {
   const meta = records.find((r) => r.type === "meta") ?? {};
   const infos = new Map(records.filter((r) => r.type === "class").map((r) => [r.class, r]));
-  const occurrences = records.filter((r) => r.type === "occurrence" || r.type === "unattributed");
+  // Each component prop's variant keys. Tailwind's scanner reads a key that's also a utility as that
+  // class: `overline` in `<Text variant="overline">`, and in the variant's own file, where it's defined
+  // and typed. Such a site is the key, not a use of the utility.
+  const variantKeys = records.flatMap((r) =>
+    r.type === "occurrence" && r.component
+      ? r.groups
+          .filter((g) => g.prop)
+          .map((g) => ({
+            component: r.component,
+            prop: g.prop,
+            file: r.file,
+            keys: new Set(g.options.map((o) => o.key)),
+          }))
+      : [],
+  );
+  const keyFor = (r) =>
+    r.type === "unattributed"
+      ? variantKeys.find(
+          (k) =>
+            r.classes.every((cls) => k.keys.has(cls)) &&
+            ((r.tag === k.component && r.attr === k.prop) || r.file === k.file),
+        )
+      : undefined;
+  const utilityKeys = [];
+  for (const r of records) {
+    const k = keyFor(r);
+    if (!k) continue;
+    const key = r.classes.join(" ");
+    let u = utilityKeys.find(
+      (x) => x.component === k.component && x.prop === k.prop && x.key === key,
+    );
+    if (!u) utilityKeys.push((u = { component: k.component, prop: k.prop, key, sites: [] }));
+    if (r.tag === k.component) u.sites.push(`${r.file}:${r.line}`);
+  }
+  const occurrences = records.filter(
+    (r) => r.type === "occurrence" || (r.type === "unattributed" && !keyFor(r)),
+  );
   const definitions = occurrences.filter((o) => o.definition);
   const unread = records
     .filter((r) => r.type === "error")
@@ -273,6 +309,7 @@ export function tally(records, marks = new Map()) {
     combinations,
     treatments,
     variants,
+    utilityKeys,
     unread,
   };
 }
