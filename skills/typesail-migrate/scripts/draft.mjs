@@ -28,15 +28,36 @@ const row = (cells) => `| ${cells.map(cell).join(" | ")} |`;
 const tableOf = (head, rows) =>
   [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n");
 
+/** `file:line` places, grouped by file: `src/Home.tsx:10, 11, src/Post.tsx:4`. */
+const places = (list) =>
+  [...Map.groupBy(list, (p) => p.replace(/:\d+$/, "")).entries()]
+    .map(([file, ps]) => `${file}:${ps.map((p) => p.split(":").at(-1)).join(", ")}`)
+    .join(", ");
+/** An option site's note: the option, and the calls that pick it, or why it doesn't render, or `?`. */
+function optionNote(s) {
+  if (s.renders === true)
+    return s.why ? `${s.option}: renders, ${s.why}` : `${s.option}, called at ${places(s.calls)}`;
+  if (s.renders === false) return `${s.option}: doesn't render, ${s.why ?? "no call picks it"}`;
+  return [
+    `${s.option}: ?`,
+    s.calls?.length ? `called at ${places(s.calls)}` : "",
+    s.maybe?.length ? `maybe at ${places(s.maybe)}` : "",
+    s.calls && !s.calls.length && !s.maybe.length ? "no call found" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 /**
- * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site and a string in a
- * prop leave a `?` for the agent: whether the option renders, and the tag the prop's string renders in.
+ * Sites grouped by file, tag and component: `src/a.tsx:3, 9 <h1> Home`. An option's site names its
+ * option and the calls that pick it. One the scripts can't settle, and a string in a prop, leave a `?`
+ * for the agent: whether the option renders, and the tag the prop's string renders in.
  */
 export function sites(list) {
   const groups = new Map();
   for (const s of list) {
     const notes = [
-      s.option ? "one option: ?" : "",
+      s.option ? optionNote(s) : "",
       s.optional ? "when its optional classes apply" : "",
       s.also ? `with \`${s.also.join(" ")}\` when its condition holds` : "",
       s.via ? `via ${s.via}` : "",
@@ -404,7 +425,7 @@ export function draft(tally, thresholds = DEFAULT_THRESHOLDS, system) {
           leftover(c),
           c.uses,
           sites(
-            c.uses
+            c.sites.length
               ? c.sites
               : c.definitions.map((d) => ({ ...d, component: `${d.name}, defined but not used` })),
           ),

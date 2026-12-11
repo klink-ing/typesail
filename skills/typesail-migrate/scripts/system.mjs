@@ -193,11 +193,12 @@ export function defineSystem(tally, picks) {
         scaled.options.push({ ...option, resolved: combo?.resolved });
         continue;
       }
+      const site = combo?.sites.find((s) => s.file === c.file && s.line === c.line);
       styles.push({
         kind: "component",
         name: SIZE_WORD.test(o.key) ? `${kebab(c.component)}-${o.key}` : o.key,
         resolved: combo?.resolved,
-        uses: combo?.uses ?? 0,
+        uses: site?.n ?? 0,
         options: [option],
       });
     }
@@ -244,11 +245,16 @@ export function report(tally) {
   if (components.length) {
     out.push("Text components: each component variant whose options all set a size.", "");
     for (const c of components) {
+      // Each option's calls, and where the scripts couldn't read them all, that the draft's Sites has them.
+      const calls = (o) =>
+        c.read
+          ? plural(o.calls, "call")
+          : `${plural(o.calls, "call")} read, more in the draft's Sites`;
       const options = c.options
-        .map((o) => `${code(o.key)} → ${o.scale ? code(o.scale) : "its own style"}`)
+        .map((o) => `${code(o.key)} → ${o.scale ? code(o.scale) : "its own style"} (${calls(o)})`)
         .join(", ");
       out.push(
-        `- ${c.component} (${c.file}:${c.line}, ${code(c.via)}): ${plural(c.options.length, "option")}: ${options}. Each option counts one use, at this class site: its callers aren't counted.`,
+        `- ${c.component} (${c.file}:${c.line}, ${code(c.via)}): ${plural(c.options.length, "option")}: ${options}.`,
       );
     }
   } else out.push("Text components: none.");

@@ -129,7 +129,10 @@ interface Site {
   line: number;
   tag?: string;
   component?: string;
-  option?: boolean;
+  /** The option a site renders, `size=lg`, and the calls that pick it, or the agent's mark. */
+  option?: string;
+  renders?: boolean;
+  n?: number;
   optional?: boolean;
   via?: string;
   unattributed?: string | true;
@@ -311,15 +314,17 @@ test("each combination counts its uses, with the tag and component of each", () 
   // isn't one of several options.
   assert.isTrue(combo("text-sm font-semibold").sites[0]?.optional);
   assert.isTrue(combo("text-sm").sites.every((s) => !s.option));
-  // cva variants and map values are each one option at the use site, not at the definition.
-  for (const c of [
-    "font-medium text-sm",
-    "font-medium text-[15px]",
-    "text-[11px] uppercase",
-    "text-xs uppercase",
+  // cva variants and map values are each one option at the use site, not at the definition, named by
+  // the prop that picks it. No call to App is found, so each counts one use until the agent reads its
+  // callers.
+  for (const [c, option] of [
+    ["font-medium text-sm", "size=sm"],
+    ["font-medium text-[15px]", "size=md"],
+    ["text-[11px] uppercase", "size=sm"],
+    ["text-xs uppercase", "size=md"],
   ]) {
-    assert.strictEqual(uses(c), 1, c);
-    assert.isTrue(combo(c).sites[0]?.option, c);
+    assert.strictEqual(uses(c!), 1, c);
+    assert.strictEqual(combo(c!).sites[0]?.option, option, c);
   }
   assert.strictEqual(combo("font-medium text-sm").sites[0]?.tag, "button");
   assert.strictEqual(combo("text-xs uppercase").sites[0]?.tag, "span");
@@ -470,7 +475,6 @@ test("Styles by size gives each row an id, for the Takes in of the step that tak
 });
 
 test("an option site and a prop string leave their render marks for the agent to fill", () => {
-  const mapping = sectionOf(draft, "## Mapping");
   const sitesOf = (classes: string) =>
     rowsUnder(draft, "## Mapping").find(
       (r) => r[0] === `\`${combo(classes).classes.join(" ")}\``,
@@ -478,13 +482,12 @@ test("an option site and a prop string leave their render marks for the agent to
   // Which options render, and the tag each renders in, depend on the callers: the agent reads them.
   assert.match(
     sitesOf("font-medium text-sm"),
-    /^src\/App\.tsx:\d+ `<button>` App \(one option: \?/,
+    /^src\/App\.tsx:\d+ `<button>` App \(size=sm: \?, no call found\)$/,
   );
   assert.match(
     sitesOf("text-[11px] uppercase"),
-    /^src\/App\.tsx:\d+ `<span>` App \(one option: \?\)$/,
+    /^src\/App\.tsx:\d+ `<span>` App \(size=sm: \?, no call found\)$/,
   );
-  assert.notInclude(mapping, "(one option)");
   // A string in a prop renders in the component's own element.
   assert.match(
     sitesOf("text-[22px]"),
@@ -964,6 +967,68 @@ export function Big(props: { size?: "a"; weight?: "a"; track?: "a" }) {
   return <p className={big(props)}>Big</p>;
 }
 `,
+  "src/Button.tsx": `import { cva } from "class-variance-authority";
+
+const buttonVariants = cva("font-medium", {
+  variants: { size: { sm: "text-[13px]", md: "text-sm", lg: "text-base" } },
+  defaultVariants: { size: "md" },
+});
+
+export function Button({ size, children }: { size?: "sm" | "md" | "lg"; children?: string }) {
+  return <button className={buttonVariants({ size })}>{children}</button>;
+}
+`,
+  "src/Card.tsx": `export function Card({ highlight = false }: { highlight?: boolean }) {
+  return <div className={highlight ? "text-xl font-semibold" : "text-[17px]"}>Card</div>;
+}
+`,
+  "src/Heading.tsx": `const levelSizes = { 1: "text-4xl", 2: "text-2xl", 3: "text-3xl" };
+
+export function Heading({ level }: { level: 1 | 2 | 3 }) {
+  return <h2 className={levelSizes[level]}>Heading</h2>;
+}
+`,
+  "src/Badge.tsx": `const badgeSizes = { sm: "text-[10px] uppercase", md: "text-[12px] uppercase" };
+
+export function Badge({ size }: { size: "sm" | "md" }) {
+  return <span className={badgeSizes[size]}>Badge</span>;
+}
+`,
+  "src/Text.tsx": `import { cva } from "class-variance-authority";
+
+const text = cva("", {
+  variants: { variant: { body: "text-[15px] leading-6", caption: "text-[11px] leading-4" } },
+  defaultVariants: { variant: "body" },
+});
+
+export function Text({ variant }: { variant?: "body" | "caption" }) {
+  return <p className={text({ variant })}>Text</p>;
+}
+`,
+  "src/Home.tsx": `import { Badge } from "./Badge";
+import { Button } from "./Button";
+import { Card } from "./Card";
+import { Heading } from "./Heading";
+import { Text } from "./Text";
+
+export function Home({ size }: { size: "sm" | "md" }) {
+  return (
+    <main>
+      <Button size="lg">A</Button>
+      <Button size="lg">B</Button>
+      <Button>C</Button>
+      <Card highlight />
+      <Card />
+      <Heading level={2} />
+      <Badge size={size} />
+      <Text />
+      <Text variant="body" />
+      <Text variant="body" />
+      <Text variant="caption" />
+    </main>
+  );
+}
+`,
 };
 
 describe("a component's options", () => {
@@ -992,6 +1057,96 @@ describe("a component's options", () => {
     assert.match(
       notRead,
       /^- src\/Big\.tsx:\d+ `<p>` Big: `big\.size × big\.weight × big\.track`, 100 combinations/m,
+    );
+  });
+
+  const sitesIn = (md: string, classes: string) =>
+    rowsUnder(md, "## Mapping").find(
+      (r) => r[0] === `\`${comboIn(opt.tally, classes).classes.join(" ")}\``,
+    )![5]!;
+
+  test("an option's uses are the calls that pick it, by prop, its default, or its absence", () => {
+    const uses = (classes: string) => comboIn(opt.tally, classes).uses;
+    // A cva variant: two calls pass lg, and one leaves size out, so takes the default, md.
+    assert.strictEqual(uses("font-medium text-base"), 2);
+    assert.strictEqual(uses("font-medium text-sm"), 1);
+    // A condition on a prop: one call sets it, one leaves it at its default, false.
+    assert.strictEqual(uses("text-xl font-semibold"), 1);
+    assert.strictEqual(uses("text-[17px]"), 1);
+    // A map indexed by a prop: one call passes 2.
+    assert.strictEqual(uses("text-2xl"), 1);
+    // Each site names its option and the calls that pick it.
+    assert.strictEqual(
+      sitesIn(opt.draft, "font-medium text-base"),
+      "src/Button.tsx:9 `<button>` Button (size=lg, called at src/Home.tsx:10, 11)",
+    );
+    assert.strictEqual(
+      sitesIn(opt.draft, "text-xl font-semibold"),
+      "src/Card.tsx:2 `<div>` Card (highlight=true, called at src/Home.tsx:13)",
+    );
+  });
+
+  test("an option no call picks keeps its row and site, with no use, out of the merges and outliers", () => {
+    for (const classes of ["font-medium text-[13px]", "text-4xl", "text-3xl"]) {
+      const c = comboIn(opt.tally, classes);
+      assert.strictEqual(c.uses, 0, classes);
+      assert.lengthOf(c.sites, 1, classes);
+    }
+    assert.strictEqual(
+      sitesIn(opt.draft, "font-medium text-[13px]"),
+      "src/Button.tsx:9 `<button>` Button (size=sm: doesn't render, no call picks it)",
+    );
+    // 13px is only the option no call picks: no merge, outlier or style has it.
+    for (const heading of ["## Merges", "## Outliers", "### Styles by size"])
+      assert.notInclude(sectionOf(opt.draft, heading), "13px", heading);
+  });
+
+  test("an option a call may pick, through a value the scripts can't read, is left for the agent, who marks it in a renders file", () => {
+    assert.strictEqual(
+      sitesIn(opt.draft, "text-[10px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=sm: ?, maybe at src/Home.tsx:16)",
+    );
+    const dir = path.dirname(opt.tallyPath);
+    writeFileSync(
+      path.join(dir, "renders.txt"),
+      [
+        "src/Badge.tsx:4 size=sm: renders, src/Home.tsx:16 passes the page's size, always sm",
+        "src/Badge.tsx:4 size=md: doesn't render, the page's size is always sm",
+      ].join("\n"),
+    );
+    const marked = path.join(dir, "marked.json");
+    writeFileSync(
+      marked,
+      run(
+        "tally.mjs",
+        path.join(dir, "inventory.jsonl"),
+        "--renders",
+        path.join(dir, "renders.txt"),
+      ),
+    );
+    const t: Tally = JSON.parse(readFileSync(marked, "utf8"));
+    assert.strictEqual(comboIn(t, "text-[10px] uppercase").uses, 1);
+    assert.strictEqual(comboIn(t, "text-[12px] uppercase").uses, 0);
+    const md = run("draft.mjs", marked);
+    const site = (classes: string) =>
+      rowsUnder(md, "## Mapping").find(
+        (r) => r[0] === `\`${comboIn(t, classes).classes.join(" ")}\``,
+      )![5]!;
+    assert.strictEqual(
+      site("text-[10px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=sm: renders, src/Home.tsx:16 passes the page's size, always sm)",
+    );
+    assert.strictEqual(
+      site("text-[12px] uppercase"),
+      "src/Badge.tsx:4 `<span>` Badge (size=md: doesn't render, the page's size is always sm)",
+    );
+  });
+
+  test("system.mjs counts a text component's options by the calls that pick each", () => {
+    const report = run("system.mjs", opt.tallyPath);
+    assert.match(
+      report,
+      /^- Text \(src\/Text\.tsx:9, `text\.variant`\): 2 options: `body` → its own style \(3 calls\), `caption` → its own style \(1 call\)\.$/m,
     );
   });
 });
@@ -1094,7 +1249,7 @@ export default {
   test("the class sites come from the config's content globs, through v3's own extractor", () => {
     assert.strictEqual(comboIn(t3, "text-sm").uses, 3);
     assert.strictEqual(comboIn(t3, "text-xs md:text-sm").sites[0]?.tag, "footer");
-    assert.isTrue(comboIn(t3, "font-medium text-sm").sites[0]?.option);
+    assert.strictEqual(comboIn(t3, "font-medium text-sm").sites[0]?.option, "size=sm");
     const caption = comboIn(t3, "text-[13px] leading-[1.35]");
     assert.match(caption.sites[0]!.via!, /^captionClass \(src\/styles\.ts\)$/);
     // A prop the lint doesn't read: v3's extractor finds its classes.
