@@ -280,6 +280,17 @@ beforeAll(() => {
 const combo = (classes: string) => comboIn(tally, classes);
 const base = (classes: string) => baseIn(tally, classes);
 
+test("the scripts install the oxc-parser the tests run them with", () => {
+  const catalog = /^\s+oxc-parser: (\S+)$/m.exec(
+    readFileSync(path.join(pkg, "../pnpm-workspace.yaml"), "utf8"),
+  )?.[1];
+  const own = JSON.parse(readFileSync(path.join(scripts, "package.json"), "utf8")).dependencies[
+    "oxc-parser"
+  ];
+  assert.isDefined(catalog);
+  assert.strictEqual(own, catalog);
+});
+
 test("the scripts write nothing in the project", () => {
   assert.strictEqual(hash(main.root), main.untouched);
 });
