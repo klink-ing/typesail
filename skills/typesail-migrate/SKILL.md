@@ -107,7 +107,14 @@ The cells:
 - **Installed**: the scripts load the project's own Tailwind, so its dependencies must be installed. When they aren't (the version above has no `package.json` to read), ask the user to install them, and wait.
 - **Proposal**: whether `typography.proposal.md` exists. One that does holds earlier work: read it, and go to [step 7](#7-review-it-with-the-user) unless the user asks for a fresh inventory.
 - **Temp folder**: run `mktemp -d` and note the path it prints. It's `$T` below: write the path out in each command, since a shell variable doesn't outlast its command.
-- **Baseline**: `git status --porcelain` from the project's root, saved to `$T/baseline`, for step 8.
+
+<!-- shared:baseline -->
+
+Save the **baseline** before anything else runs: from the project's root, the output of `git status --porcelain --ignored`, in a file outside the project. The file's time marks the start, for the check at the end.
+
+<!-- /shared:baseline -->
+
+Here that file is `$T/baseline`.
 
 Done when the project has neither a config nor a typesail dependency, the Tailwind entry (and on v3 its config) is named, Tailwind is v3 or v4 and installed, and the baseline is saved.
 
@@ -265,7 +272,13 @@ Done when every merge and responsive pair has a decision, every outlier a confir
 
 ## 8. Report
 
-Check that the skill changed nothing else: `git status --porcelain` now prints the baseline from step 1 plus `typography.proposal.md`. Otherwise, name the files that changed.
+<!-- shared:changes -->
+
+Check what changed since the baseline. From the project's root, `git status --porcelain --ignored` prints what the baseline holds, and `find . -path ./.git -prune -o -newer <baseline file> -print` lists each file written since, a file that was already changed or ignored included, and each folder a file was added to. Every other line is a change: name its file.
+
+<!-- /shared:changes -->
+
+The only change is `typography.proposal.md`, with the project's root listed as the folder it was added to.
 
 Tell the user:
 

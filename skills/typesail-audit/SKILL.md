@@ -47,7 +47,13 @@ A project with neither a config nor an `@klinking/typesail` dependency doesn't h
 
 ## 1. Survey
 
-[Survey](#survey) every item, the linter's version among them. Then save the **baseline**: the output of `git status --porcelain --ignored`, in a file outside the project. That file's time is the audit's start, for step 6.
+[Survey](#survey) every item, the linter's version among them.
+
+<!-- shared:baseline -->
+
+Save the **baseline** before anything else runs: from the project's root, the output of `git status --porcelain --ignored`, in a file outside the project. The file's time marks the start, for the check at the end.
+
+<!-- /shared:baseline -->
 
 Done when every item has a value or "none", and the baseline is saved.
 
@@ -105,7 +111,13 @@ Done when every key in `legacy` has a count, zeros included, and the files it oc
 
 ## 6. Report
 
-Check that the audit changed nothing: `git status --porcelain --ignored` prints what the baseline from step 1 holds, and `find . -path ./.git -prune -o -newer <baseline file> -print` in the project's root lists nothing. Otherwise, name the files that changed.
+<!-- shared:changes -->
+
+Check what changed since the baseline. From the project's root, `git status --porcelain --ignored` prints what the baseline holds, and `find . -path ./.git -prune -o -newer <baseline file> -print` lists each file written since, a file that was already changed or ignored included, and each folder a file was added to. Every other line is a change: name its file.
+
+<!-- /shared:changes -->
+
+The audit changes nothing, so the check finds no change.
 
 Tell the user, under these headings:
 
