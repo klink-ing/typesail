@@ -240,7 +240,7 @@ The user decides every merge, outlier and responsive pair, and approves the prop
 - the roles, each with its steps' sizes and what each takes in;
 - each merge: both values, the difference, each side's uses, what uses the merged side, and the proposal, with any tie it notes;
 - each outlier and its proposal;
-- each mod with its values and roles, each element's values, and each preset with its base, its headings' styles and how far each is from its size now;
+- each mod with its values and roles, each element's values, and each preset with its base, its inline tags' values, and its headings' styles and how far each is from its size now. A preset's blocks and other rules copy the CSS as it renders now, so give them one line: how many it copies, and only those it changes or leaves out, and why;
 - each responsive pair, its proposal and its range, and what a fluid size changes: its text grows between 20rem and the breakpoint instead of jumping at it;
 - each variant key that's also a Tailwind utility, and the new name the draft gives it;
 - each value a use keeps as a leftover: it's a type utility, so [`no-raw-type-utilities`](https://github.com/klink-ing/typesail#rules) will flag it until the system takes its value in, such as by a merge or a step of its own;
