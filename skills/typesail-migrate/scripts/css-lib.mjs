@@ -358,6 +358,8 @@ export const firstFamily = (css) =>
     .split(",")[0]
     .trim()
     .replace(/^["']|["']$/g, "");
+/** The uses at some sites: an option's site counts the calls that pick it, any other site one. */
+export const usesOf = (sites) => sites.reduce((n, s) => n + (s.n ?? 1), 0);
 /** A Markdown code span. */
 export const code = (s) => `\`${s}\``;
 /** A Tailwind version's major number: `3` for `3.4.19`. */

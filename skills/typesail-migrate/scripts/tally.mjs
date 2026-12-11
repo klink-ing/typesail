@@ -20,6 +20,7 @@
 // `file:line` one use, or `doesn't render` and why.
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { usesOf } from "./css-lib.mjs";
 
 /** The renders file's marks, by `<file>:<line> <option>`. */
 export function readMarks(text) {
@@ -269,7 +270,7 @@ export function tally(records, marks = new Map()) {
       seen.set(`${siteKey(u.site)}\0${u.site.renders ? u.site.option : ""}`, u.site);
     }
     const sites = [...new Map([...seen.values()].map((s) => [siteKey(s), s])).values()];
-    return { uses: [...seen.values()].reduce((n, s) => n + (s.n ?? 1), 0), sites };
+    return { uses: usesOf([...seen.values()]), sites };
   };
   const theme = records
     .filter((r) => r.type === "theme")

@@ -1,5 +1,6 @@
 // How a tally's project styles the inline tags in its text now, by typesail element: the project's own
 // CSS rules for the element's tags, the classes on those tags in the markup, and how many have no class.
+import { usesOf } from "./css-lib.mjs";
 
 /** typesail's built-in elements, their default tags, and how each looks with no style of the project's. */
 export const ELEMENTS = [
@@ -32,7 +33,7 @@ export function elements(tally) {
     if (!uses.length && !rules.length) continue;
     const combos = [];
     for (const c of [...tally.combinations, ...(tally.treatments ?? [])]) {
-      const n = c.sites.filter((s) => on(s.tag)).length;
+      const n = usesOf(c.sites.filter((s) => on(s.tag)));
       if (n) combos.push({ classes: c.classes, uses: n });
     }
     combos.sort((a, b) => b.uses - a.uses);

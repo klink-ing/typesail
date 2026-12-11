@@ -3,7 +3,7 @@
 //
 // Inline tags (`<a>`, `<strong>`, …) are left out, since their look goes to elements, and so are rich
 // text containers (their look goes to presets) and `<html>` and `<body>`, whose color is the page's.
-import { INLINE_TAGS } from "./css-lib.mjs";
+import { INLINE_TAGS, usesOf } from "./css-lib.mjs";
 
 const PAGE_TAGS = new Set(["html", "body"]);
 const PROPERTIES = ["text-transform", "font-style", "color", "text-decoration-line"];
@@ -33,8 +33,8 @@ export function treatments(tally) {
   }
   for (const c of [...tally.combinations, ...(tally.treatments ?? [])]) {
     if (c.classes.some((cls) => containers.has(cls))) continue;
-    const sites = c.sites.filter((s) => !INLINE_TAGS.has(s.tag) && !PAGE_TAGS.has(s.tag));
-    if (!sites.length) continue;
+    const uses = usesOf(c.sites.filter((s) => !INLINE_TAGS.has(s.tag) && !PAGE_TAGS.has(s.tag)));
+    if (!uses) continue;
     const base = c.resolved?.base ?? {};
     for (const property of PROPERTIES) {
       const value = base[property]?.css;
@@ -42,10 +42,10 @@ export function treatments(tally) {
       const treatment = utilityOf(c, property, value, sets);
       const key = `${property}\0${value}`;
       const g = groups.get(key) ?? { treatment, property, value, uses: 0, usedBy: [] };
-      g.uses += sites.length;
+      g.uses += uses;
       g.usedBy.push({
         classes: c.classes,
-        uses: sites.length,
+        uses,
         size: base["font-size"]?.px,
         ...(property === "text-transform" && base["letter-spacing"]
           ? { tracking: base["letter-spacing"].em }

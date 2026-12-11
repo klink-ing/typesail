@@ -1036,6 +1036,27 @@ export function Text({ variant }: { variant?: "body" | "caption" | "overline" })
   );
 }
 `,
+  "src/Notes.tsx": `const tones = { warn: "text-amber-600 italic", fine: "text-green-700 italic" };
+const linkTones = { quiet: "text-gray-600", loud: "text-blue-700 font-bold" };
+
+export function Note({ tone }: { tone: "warn" | "fine" }) {
+  return <p className={tones[tone]}>Note</p>;
+}
+export function NoteLink({ tone }: { tone: "quiet" | "loud" }) {
+  return <a className={linkTones[tone]} href="#">Link</a>;
+}
+export function Notes() {
+  return (
+    <section>
+      <Note tone="warn" />
+      <Note tone="warn" />
+      <Note tone="warn" />
+      <NoteLink tone="quiet" />
+      <NoteLink tone="quiet" />
+    </section>
+  );
+}
+`,
   "src/Home.tsx": `import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -1116,6 +1137,19 @@ describe("a component's options", () => {
       sitesIn(opt.draft, "text-xl font-semibold"),
       "src/Card.tsx:2 `<div>` Card (highlight=true, called at src/Home.tsx:13)",
     );
+  });
+
+  test("a treatment's and an element's uses are the calls that pick each option", () => {
+    const mods = rowsUnder(opt.draft, "## Mods");
+    const mod = (treatment: string) => mods.find((r) => r[1] === `\`${treatment}\``);
+    // Three calls pick warn, and none picks fine: italic has three uses, not one a site.
+    assert.strictEqual(mod("italic")?.[2], "3");
+    assert.strictEqual(mod("text-amber-600")?.[2], "3");
+    assert.isUndefined(mod("text-green-700"));
+    // Two calls pick the quiet link, and none the loud one.
+    const link = rowsUnder(opt.draft, "## Elements").find((r) => r[0] === "`link`")!;
+    assert.include(link[3]!.split("<br>"), "`text-gray-600` (2)");
+    assert.notInclude(link[3]!, "text-blue-700");
   });
 
   test("an option no call picks keeps its row and site, with no use, out of the merges and outliers", () => {
