@@ -8,6 +8,8 @@
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "oxc-parser": "catalog:",
+    "tailwindcss-v3": "catalog:",
     "vite-plus": "catalog:"
   },
   "engines": {

@@ -1,0 +1,299 @@
+// Tailwind v4: the project's own @tailwindcss/node, its design system for utilities and plugin
+// classes, and a build of the entry for plain-CSS classes. Reads the project, writes nothing.
+import { createRequire } from "node:module";
+import { readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import {
+  findPackage,
+  parseCss,
+  walk,
+  classesInAst,
+  descendantPart,
+  esc,
+  variantsOf,
+  cssSources,
+  findRule,
+  TYPE,
+  tagRules,
+  WATCH,
+  sharedLoader,
+  breakpointsIn,
+} from "./css-lib.mjs";
+
+/** The theme namespaces that set type. */
+export const THEME_NAMESPACES = ["--text", "--font", "--font-weight", "--leading", "--tracking"];
+const isThemeVar = (name) => /^--(text|font|font-weight|leading|tracking)-/.test(name);
+
+export async function loadTw4(entryArg) {
+  const entry = realpathSync(path.resolve(entryArg));
+  const base = path.dirname(entry);
+  // @tailwindcss/node directly (npm, yarn, bun hoist it), or through the integration that depends on it (pnpm).
+  let nodeEntry;
+  const tries = [() => createRequire(entry).resolve("@tailwindcss/node")];
+  for (const via of [
+    "@tailwindcss/vite",
+    "@tailwindcss/postcss",
+    "@tailwindcss/cli",
+    "@tailwindcss/webpack",
+  ]) {
+    tries.push(() =>
+      createRequire(path.join(findPackage(via, base), "package.json")).resolve("@tailwindcss/node"),
+    );
+  }
+  for (const t of tries) {
+    try {
+      nodeEntry = t();
+      break;
+    } catch {}
+  }
+  if (!nodeEntry) {
+    throw new Error(
+      `no @tailwindcss/node reachable from ${base}; install the project's dependencies first`,
+    );
+  }
+  const version = JSON.parse(
+    readFileSync(createRequire(nodeEntry).resolve("tailwindcss/package.json"), "utf8"),
+  ).version;
+  const { __unstable__loadDesignSystem, compile } = await import(pathToFileURL(nodeEntry).href);
+  const source = readFileSync(entry, "utf8");
+  const ds = await __unstable__loadDesignSystem(source, { base });
+  // Tailwind with nothing of the project's: a class it parses is one of Tailwind's own utilities.
+  const stock = await __unstable__loadDesignSystem('@import "tailwindcss";', { base });
+  const compiler = await compile(source, { base, onDependency() {} });
+  const built = parseCss(compiler.build([]));
+  const custom = classesInAst(built);
+  const rootVars = new Map();
+  walk(built, (d, ctx) => {
+    if (
+      d.property.startsWith("--") &&
+      !ctx.at.length &&
+      ctx.sel.length === 1 &&
+      /^(:root|html|:host)/.test(ctx.sel[0])
+    ) {
+      rootVars.set(d.property, d.value);
+    }
+  });
+  const lookup = (name) => ds.resolveThemeValue(name, true) ?? rootVars.get(name);
+  const inStock = (name) => stock.resolveThemeValue(name, true) !== undefined;
+  const sources = cssSources(entry);
+  console.error(`tailwindcss ${version} via ${nodeEntry}`);
+
+  function classRules(cls) {
+    const out = [];
+    const clsSel = `.${esc(cls)}`;
+    let kind = "none";
+    const [ast] = ds.candidatesToAst([cls]);
+    if (ast?.length) {
+      kind = "utility";
+      const parsed = ds.parseCandidate(cls)[0];
+      const variants = parsed
+        ? parsed.variants
+            .map((v) => ds.printVariant(v))
+            .reverse()
+            .join(":")
+        : "";
+      let i = 0;
+      walk(ast, (d, ctx) => {
+        // Nested rules (prose's `:where(p)`) and selectors whose subject isn't the class, from
+        // Tailwind's `**:` (`:is(.x *)`) or a plugin's variant such as the typography plugin's
+        // `prose-headings:` (`.x :is(:where(h1, …))`), style descendants, not the element.
+        const descendant =
+          ctx.sel.length > 1
+            ? ctx.sel.slice(1).join(" ")
+            : ctx.sel[0]
+              ? descendantPart(ctx.sel[0], clsSel)
+              : null;
+        // A descendant rule's variant picks the descendant; only its at-rules gate it.
+        const cond = descendant !== null ? ctx.at.join(" ") : variants || ctx.at.join(" ");
+        out.push({
+          property: d.property,
+          value: d.value,
+          important: d.important,
+          cond,
+          descendant,
+          layer: "utilities",
+          sub: i++,
+        });
+      });
+    }
+    // Plain CSS that names the class (`.eyebrow {…}` in @layer components, `.prose h2 {…}`).
+    for (const h of custom.get(cls) ?? []) {
+      if (kind === "none") kind = "custom";
+      const descendant = descendantPart(h.selector, clsSel);
+      const extra = descendant === null && h.selector !== clsSel ? `selector ${h.selector}` : "";
+      const cond = [...h.at, extra].filter(Boolean).join(" ");
+      h.decls.forEach((d, i) =>
+        out.push({ ...d, cond, descendant, layer: h.layer, sub: h.index * 1000 + i }),
+      );
+    }
+    return { kind, rules: out };
+  }
+
+  /** Where the project defines a class: `@utility`, plain CSS (with or without `@apply`), or a plugin. */
+  function definition(cls) {
+    const bare = cls
+      .slice(variantsOf(cls).length ? variantsOf(cls).length + 1 : 0)
+      .replace(/!$/, "");
+    for (const s of sources) {
+      for (const u of s.utilities) {
+        if (u.name === bare || (u.name.endsWith("-*") && bare.startsWith(u.name.slice(0, -1)))) {
+          return { kind: "@utility", file: s.file, line: u.line };
+        }
+      }
+    }
+    for (const s of sources) {
+      const hit = findRule(s.text, bare);
+      if (hit) return { kind: hit.apply ? "@apply" : "css", file: s.file, line: hit.line };
+    }
+    if (custom.has(bare)) return { kind: "css" };
+    const plugins = sources.flatMap((s) => s.plugins.map((p) => ({ ...p, file: s.file })));
+    return { kind: "plugin", plugins };
+  }
+
+  // The theme's colors by value, to name the utility that gives a class's color.
+  let colors;
+  const norm = (v) => v.trim().replace(/\s+/g, " ").toLowerCase();
+  /** The theme color whose value is `value`, by name (`gray-500`). */
+  function colorKey(value) {
+    if (!colors) {
+      colors = new Map();
+      for (const key of ds.theme.keysInNamespaces(["--color"])) {
+        const v = lookup(`--color-${key}`);
+        if (v !== undefined && !colors.has(norm(v))) colors.set(norm(v), key);
+      }
+    }
+    return colors.get(norm(value));
+  }
+  return {
+    ...sharedLoader({
+      classRules,
+      // Utilities sort by Tailwind's own order (property order, then variants); custom rules by place in the build.
+      ruleOrder(classes) {
+        const order = new Map(
+          ds.getClassOrder(classes).map(([c, o]) => [c, o === null ? -1 : Number(o)]),
+        );
+        return (d, c) => (d.layer === "utilities" ? order.get(c) * 1e3 + d.sub : d.sub);
+      },
+      lookup,
+      colorKey,
+      classHits: () => custom,
+    }),
+    version,
+    entry,
+    async prepare() {},
+    /** What a type class is: one of Tailwind's own utilities (`core`), or the project's, and where it's defined. */
+    classInfo(cls) {
+      const bare = cls
+        .slice(variantsOf(cls).length ? variantsOf(cls).length + 1 : 0)
+        .replace(/!$/, "");
+      const { rules } = classRules(cls);
+      const sets = [...new Set(rules.filter((d) => WATCH.has(d.property)).map((d) => d.property))];
+      const theme = new Set();
+      for (const d of rules) {
+        for (const m of d.value.matchAll(/var\((--[\w-]+)/g)) {
+          if (isThemeVar(m[1]) && lookup(m[1]) !== undefined) theme.add(m[1]);
+        }
+      }
+      // A project's @utility can take a name Tailwind's would parse, such as `text-title`.
+      const own = sources.some((s) => s.utilities.some((u) => u.name === bare));
+      const core = !own && stock.parseCandidate(bare).length > 0;
+      return {
+        class: cls,
+        base: bare,
+        core,
+        sets,
+        setsType: sets.some((p) => TYPE.includes(p)),
+        theme: [...theme],
+        ...(core ? {} : { definition: definition(cls), extras: this.extras(cls) }),
+      };
+    },
+    /**
+     * The theme's type tokens, each marked with where it's set: the project's `@theme`, or Tailwind's
+     * default. A token the project sets says whether Tailwind's own theme has the name too (`stock`).
+     */
+    *themeTokens() {
+      const own = new Map();
+      for (const s of sources) for (const v of s.theme) own.set(v.name, { ...v, file: s.file });
+      // A namespace the project resets, as `--text-*: initial` does, holds only the project's values,
+      // whatever their names.
+      const reset = (ns) => [`${ns}-*`, "--*"].some((n) => own.get(n)?.value === "initial");
+      const stockName = (ns, name) => !reset(ns) && inStock(name);
+      const seen = new Set();
+      for (const ns of THEME_NAMESPACES) {
+        for (const key of ds.theme.keysInNamespaces([ns])) {
+          const name = `${ns}-${key}`;
+          // `--font-weight-*` keys also list under `--font`.
+          if (seen.has(name) || (ns === "--font" && key.startsWith("weight-"))) continue;
+          seen.add(name);
+          const set = own.get(name);
+          yield {
+            name,
+            value: lookup(name),
+            source: set ? "project" : "default",
+            ...(set ? { file: set.file, line: set.line, stock: stockName(ns, name) } : {}),
+            ...(reset(ns) ? { reset: true } : {}),
+          };
+          if (ns !== "--text") continue;
+          for (const sub of ["line-height", "letter-spacing", "font-weight"]) {
+            const subName = `${name}--${sub}`;
+            const value = lookup(subName);
+            if (value === undefined) continue;
+            const subSet = own.get(subName);
+            yield {
+              name: subName,
+              value,
+              source: subSet ? "project" : "default",
+              ...(subSet
+                ? { file: subSet.file, line: subSet.line, stock: stockName(ns, subName) }
+                : {}),
+            };
+          }
+        }
+      }
+    },
+    /** The project's own CSS rules for inline tags (`code {…}`, `a:hover {…}`), as written. */
+    tagRules: () => tagRules(sources),
+    /** The theme's breakpoints, `md` and the rest, with their widths in rem. */
+    breakpoints() {
+      return breakpointsIn(
+        ds.theme
+          .keysInNamespaces(["--breakpoint"])
+          .map((name) => ({ name, value: lookup(`--breakpoint-${name}`) })),
+      );
+    },
+    /** `@utility` names in the project's CSS. */
+    utilities: () => sources.flatMap((s) => s.utilities.map((u) => ({ ...u, file: s.file }))),
+    // Tailwind's own scanner, from the project's install, over what the project's Tailwind scans, as its
+    // Vite plugin builds it: auto-detection from the project root unless `source(none)` or `source(…)`
+    // says otherwise, plus every `@source` (negated ones too). Its `files`, and its
+    // `getCandidatesWithPositions({ content, extension })` for the class candidates in a file.
+    scanner(projectRoot) {
+      const oxideDir =
+        findPackage("@tailwindcss/oxide", base) ??
+        ["@tailwindcss/vite", "@tailwindcss/postcss", "@tailwindcss/cli", "@tailwindcss/webpack"]
+          .map((v) => findPackage(v, base))
+          .filter(Boolean)
+          .map((d) => {
+            try {
+              return path.dirname(
+                createRequire(path.join(d, "package.json")).resolve("@tailwindcss/oxide"),
+              );
+            } catch {}
+          })
+          .find(Boolean);
+      if (!oxideDir) throw new Error("no @tailwindcss/oxide in the project's install");
+      const { Scanner } = createRequire(import.meta.url)(path.join(oxideDir, "index.js"));
+      const r = compiler.root;
+      const auto =
+        r === "none"
+          ? []
+          : r === null
+            ? [{ base: projectRoot, pattern: "**/*", negated: false }]
+            : [{ ...r, negated: false }];
+      const scanner = new Scanner({ sources: [...auto, ...compiler.sources] });
+      scanner.scan();
+      return scanner;
+    },
+  };
+}

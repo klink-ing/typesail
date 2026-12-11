@@ -1,6 +1,6 @@
 {
   "name": "typesail",
-  "description": "Set up typesail in a Tailwind CSS v4 project, upgrade it, audit a project's type against it, or add a role to its config",
+  "description": "Agent skills for typesail, a typography system for Tailwind CSS: its README lists them.",
   "author": { "name": "klink-ing", "url": "https://github.com/klink-ing" },
   "homepage": "https://github.com/klink-ing/typesail",
   "repository": "https://github.com/klink-ing/typesail",

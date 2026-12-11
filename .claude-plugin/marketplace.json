@@ -1,12 +1,12 @@
 {
   "name": "typesail",
   "owner": { "name": "klink-ing", "url": "https://github.com/klink-ing" },
-  "description": "typesail's agent skill",
+  "description": "typesail's agent skills",
   "plugins": [
     {
       "name": "typesail",
       "source": "./",
-      "description": "Set up typesail in a Tailwind CSS v4 project, upgrade it, audit a project's type against it, or add a role to its config"
+      "description": "Agent skills for typesail, a typography system for Tailwind CSS: its README lists them."
     }
   ]
 }

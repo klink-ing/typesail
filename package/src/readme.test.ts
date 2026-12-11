@@ -10,7 +10,17 @@
  * built files. The tests build the package first.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { assert, beforeAll, test } from "vitest";
 import { DEFAULT_ATTRIBUTES, DEFAULT_CALLEES, DEFAULT_VARIABLES } from "./lint/state";
@@ -170,6 +180,29 @@ test("the quick start's classes exist once its CSS is imported as shown", () => 
   assert.isNotEmpty(classes);
   for (const c of classes) assert.include(css, `.${c} {`, `${c} has CSS`);
   assert.match(css, /^\s*b,\s*strong \{/m, "<strong> is styled");
+}, 60_000);
+
+test("the quick start's CSS keeps Tailwind from building every class the generated files name", () => {
+  generate();
+  // Outside a git repo, as a project's own files are, so that Tailwind scans everything under it.
+  const scan = mkdtempSync(path.join(tmpdir(), "typesail-readme-"));
+  try {
+    cpSync(path.join(dir, "src"), path.join(scan, "src"), { recursive: true });
+    symlinkSync(path.join(pkg, "node_modules"), path.join(scan, "node_modules"));
+    execFileSync(bin("tailwindcss"), ["-i", "src/app.css", "-o", "out.css"], {
+      cwd: scan,
+      stdio: "pipe",
+    });
+    const css = readFileSync(path.join(scan, "out.css"), "utf8");
+    // The manifest names Tailwind's type utilities, such as text-sm; the markup uses none of them.
+    assert.include(
+      readFileSync(path.join(scan, "src/typography.classes.json"), "utf8"),
+      '"text-sm"',
+    );
+    assert.notInclude(css, ".text-sm {");
+  } finally {
+    rmSync(scan, { recursive: true, force: true });
+  }
 }, 60_000);
 
 test("the generate synopsis has the CLI's flags", () => {
