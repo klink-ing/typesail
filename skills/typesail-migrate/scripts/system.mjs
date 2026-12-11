@@ -1,6 +1,7 @@
 // A project's own type system, from a tally: its scale (the theme's sizes under names Tailwind's theme
-// doesn't have, such as `--text-heading-1`, or `fontSize.heading-1` in a v3 config) and its text
-// components (a component's variant whose every option sets a size of its text, sizesText() below),
+// doesn't have, such as `--text-heading-1`, or `fontSize.heading-1` in a v3 config, or every size when
+// the theme resets Tailwind's with `--text-*: initial`), its type classes (the project's own classes
+// that set a size, through `@utility`, `@apply`, CSS or a plugin) and its text components (a component's variant whose every option sets a size of its text, sizesText() below),
 // with how much of the markup's type goes through them.
 //
 //   node system.mjs tally.json     lists them, so the agent can decide whether the project has a system
@@ -59,8 +60,23 @@ export function findSystem(tally) {
       line: v.line,
       resolved: v.resolved,
       uses: v.uses,
+      ...(v.reset ? { reset: true } : {}),
     }));
   const onScale = new Map(scale.map((s) => [s.utility, s]));
+  // A container class, such as `prose`, styles rich text: a preset takes it, not a style.
+  const containers = new Set(tally.containers ?? []);
+  const classes = (tally.classes ?? [])
+    .filter((c) => sizeOf(c.resolved) !== undefined && !containers.has(c.class))
+    .map((c) => ({
+      utility: c.class,
+      name: c.class,
+      how: c.definition?.kind,
+      file: c.definition?.file,
+      line: c.definition?.line,
+      resolved: c.resolved,
+      uses: c.uses,
+    }));
+  const own = new Set(classes.map((c) => c.utility));
   const components = (tally.variants ?? [])
     .filter(
       (v) =>
@@ -76,9 +92,11 @@ export function findSystem(tally) {
     Object.values(c.resolved ?? {}).some((v) => v["font-size"]),
   );
   const through = (c) =>
-    c.classes.some((cls) => onScale.has(bare(cls))) || c.sites.some(atComponent);
+    c.classes.some((cls) => onScale.has(bare(cls)) || own.has(bare(cls))) ||
+    c.sites.some(atComponent);
   return {
     scale,
+    classes,
     components,
     uses: {
       sized: sized.reduce((n, c) => n + c.uses, 0),
@@ -186,17 +204,21 @@ export function nameStyles(styles) {
  */
 export function defineSystem(tally, picks) {
   const found = findSystem(tally);
+  const kinds = { scale: "scale", classes: "type classes" };
   for (const p of picks) {
-    if (p === "scale" ? !found.scale.length : !found.components.some((c) => c.component === p))
-      throw new Error(
-        `--system ${p}: system.mjs finds no ${p === "scale" ? "scale" : `text component ${p}`}`,
-      );
+    if (kinds[p] ? !found[p].length : !found.components.some((c) => c.component === p))
+      throw new Error(`--system ${p}: system.mjs finds no ${kinds[p] ?? `text component ${p}`}`);
   }
   const styles = [];
   if (picks.includes("scale")) {
     for (const s of found.scale) styles.push({ ...s, kind: "scale", options: [] });
   }
-  for (const c of found.components.filter((c) => picks.includes(c.component))) {
+  if (picks.includes("classes")) {
+    for (const s of found.classes) styles.push({ ...s, kind: "class", options: [] });
+  }
+  for (const c of found.components.filter(
+    (c) => picks.includes(c.component) && !kinds[c.component],
+  )) {
     for (const o of c.options) {
       const option = { component: c.component, key: o.key, file: c.file, line: c.line };
       const combo = tally.combinations.find(
@@ -234,7 +256,7 @@ export function defineSystem(tally, picks) {
   const sites = found.components
     .filter((c) => picks.includes(c.component))
     .map((c) => `${c.file}:${c.line}`);
-  const utilities = new Set(defined.filter((s) => s.kind === "scale").map((s) => s.utility));
+  const utilities = new Set(defined.filter((s) => s.kind !== "component").map((s) => s.utility));
   return { picks, styles: defined, values, utilities, sites };
 }
 
@@ -248,15 +270,28 @@ export function inSystem(system, c) {
 
 /** The report system.mjs prints. */
 export function report(tally) {
-  const { scale, components, uses } = findSystem(tally);
+  const { scale, classes, components, uses } = findSystem(tally);
   const out = [];
   if (scale.length) {
-    out.push("Scale: the theme's sizes under names of the project's own.", "");
+    out.push(
+      scale.some((s) => s.reset)
+        ? "Scale: the theme's sizes, which replace Tailwind's (`--text-*: initial`)."
+        : "Scale: the theme's sizes under names of the project's own.",
+      "",
+    );
     for (const s of scale)
       out.push(
         `- ${code(s.utility)}: ${describe(s.resolved)}, defined at ${s.file}:${s.line}, ${plural(s.uses, "use")}`,
       );
   } else out.push("Scale: none. The theme names no sizes of its own.");
+  out.push("");
+  if (classes.length) {
+    out.push("Type classes: the project's own classes that set a size.", "");
+    for (const c of classes)
+      out.push(
+        `- ${code(c.utility)} (${c.how}${c.file ? `, ${c.file}:${c.line}` : ""}): ${describe(c.resolved)}, ${plural(c.uses, "use")}`,
+      );
+  } else out.push("Type classes: none.");
   out.push("");
   if (components.length) {
     out.push(
@@ -279,7 +314,7 @@ export function report(tally) {
   } else out.push("Text components: none.");
   out.push(
     "",
-    `Uses with a size: ${uses.sized}, ${uses.through} through the scale or a text component, ${uses.sized - uses.through} not:`,
+    `Uses with a size: ${uses.sized}, ${uses.through} through the scale, a type class or a text component, ${uses.sized - uses.through} not:`,
     "",
     ...uses.outside.map((c) => `- ${code(c.classes.join(" "))} (${c.uses})`),
   );

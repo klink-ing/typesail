@@ -145,7 +145,10 @@ function modsSection(tally) {
 function systemSection(tally, system, candidates, outliers) {
   const kept = [
     system.picks.includes("scale") ? "its scale, the theme's sizes under names of its own" : "",
-    ...system.picks.filter((p) => p !== "scale").map((p) => `the variants of ${code(p)}`),
+    system.picks.includes("classes") ? "its type classes" : "",
+    ...system.picks
+      .filter((p) => p !== "scale" && p !== "classes")
+      .map((p) => `the variants of ${code(p)}`),
   ].filter(Boolean);
   const option = (o) => `${o.component} ${code(o.key)}`;
   const same = (a, b) =>
@@ -181,9 +184,10 @@ function systemSection(tally, system, candidates, outliers) {
     tableOf(
       ["Defined style", "Defined in", "Values", "Uses", "Role", "Step", "Style", "Reason"],
       system.styles.map((s) => [
-        s.kind === "scale" ? code(s.utility) : option(s.options[0]),
+        s.kind === "component" ? option(s.options[0]) : code(s.utility),
         [
           ...(s.kind === "scale" ? [`${code(s.token)} (${s.file}:${s.line})`] : []),
+          ...(s.kind === "class" ? [`${s.how}${s.file ? ` (${s.file}:${s.line})` : ""}`] : []),
           ...s.options.map((o) => `${option(o)} (${o.file}:${o.line})`),
         ].join("; "),
         describe(s.resolved),
@@ -594,7 +598,7 @@ if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const picks = s >= 0 ? args.splice(s, 2)[1]?.split(",").filter(Boolean) : undefined;
   if (!args[0] || (picks && !picks.length))
     throw new Error(
-      "usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n] [--system scale,<component>]",
+      "usage: node draft.mjs tally.json [--size n] [--leading n] [--tracking n] [--system scale,classes,<component>]",
     );
   const tally = JSON.parse(readFileSync(args[0], "utf8"));
   process.stdout.write(draft(tally, thresholds, picks && defineSystem(tally, picks)));

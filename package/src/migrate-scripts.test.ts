@@ -818,7 +818,7 @@ describe("a project with a type system of its own", () => {
     // The share of the markup's type that goes through them: every combination but the drift.
     assert.match(
       report,
-      /^Uses with a size: 19, 11 through the scale or a text component, 8 not:/m,
+      /^Uses with a size: 19, 11 through the scale, a type class or a text component, 8 not:/m,
     );
     assert.match(report, /^- `text-sm text-gray-500` \(4\)/m);
   });
@@ -1200,6 +1200,81 @@ describe("a component's options", () => {
       report,
       /^- Text \(src\/Text\.tsx:15, `text\.variant`\): 3 options: `body` → its own style \(3 calls\), `caption` → its own style \(1 call\), `overline` → its own style \(1 call\)\.$/m,
     );
+  });
+});
+
+const classSystemFiles: Record<string, string> = {
+  "src/app.css": `@import "tailwindcss";
+
+@theme {
+  --text-*: initial;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.4;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.3;
+}
+
+@utility text-title {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.body-copy {
+  @apply text-sm leading-relaxed;
+}
+`,
+  "src/Page.tsx": `export function Page() {
+  return (
+    <main>
+      <h1 className="text-title">Title</h1>
+      <p className="body-copy">Body</p>
+      <p className="body-copy">Body</p>
+      <p className="text-sm">Small</p>
+      <p className="text-lg">Large</p>
+    </main>
+  );
+}
+`,
+};
+
+describe("a type system of the project's own classes, or of Tailwind's names", () => {
+  let cls: Fixture;
+  let report: string;
+  beforeAll(() => {
+    cls = fixtureProject(classSystemFiles);
+    report = run("system.mjs", cls.tallyPath);
+  }, 60_000);
+
+  test("a theme that resets Tailwind's sizes makes every size the project's own scale", () => {
+    assert.match(
+      report,
+      /^Scale: the theme's sizes, which replace Tailwind's \(`--text-\*: initial`\)\./m,
+    );
+    assert.match(report, /^- `text-sm`: 14px \/ 1\.4/m);
+    assert.match(report, /^- `text-lg`: 20px \/ 1\.3/m);
+  });
+
+  test("the project's own classes that set a size, through @utility or @apply, are its type classes", () => {
+    const own = Object.fromEntries(cls.tally.classes.map((c) => [c.class, c.definition.kind]));
+    assert.deepEqual(own, { "body-copy": "@apply", "text-title": "@utility" });
+    assert.match(
+      report,
+      /^- `text-title` \(@utility, src\/app\.css:11\): 28px \/ 1\.2, 600, 1 use$/m,
+    );
+    assert.match(report, /^- `body-copy` \(@apply, src\/app\.css:17\): 14px \/ 1\.625, 2 uses$/m);
+    assert.match(report, /^Uses with a size: 5, 5 through/m);
+  });
+
+  test("with --system classes, each class is a defined style", () => {
+    const md = run("draft.mjs", cls.tallyPath, "--system", "scale,classes");
+    const defined = rowsUnder(md, "## System").map((r) => [r[0], r[6]]);
+    assert.deepEqual(defined, [
+      ["`text-sm`", "`type-sm-100`"],
+      ["`text-lg`", "`type-lg-100`"],
+      ["`body-copy`", "`type-body-copy-100`"],
+      ["`text-title`", "`type-text-title-100`"],
+    ]);
   });
 });
 

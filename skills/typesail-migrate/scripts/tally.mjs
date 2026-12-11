@@ -281,7 +281,14 @@ export function tally(records, marks = new Map()) {
     .filter((i) => !i.core && i.setsType && i.class === i.base)
     .map((i) => {
       const { uses, sites } = usedBy((cls) => infos.get(cls)?.base === i.class);
-      return { class: i.class, definition: i.definition, sets: i.sets, uses, sites };
+      return {
+        class: i.class,
+        definition: i.definition,
+        sets: i.sets,
+        ...(i.resolved ? { resolved: i.resolved } : {}),
+        uses,
+        sites,
+      };
     })
     .sort((a, b) => b.uses - a.uses || a.class.localeCompare(b.class));
 

@@ -601,7 +601,8 @@ export function cssSources(entry) {
       const start = block.index + block[0].length;
       const end = matchBrace(text, start - 1);
       const body = text.slice(start, end);
-      for (const m of body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+      // `--text-*: initial` resets a namespace, and `--*: initial` the whole theme.
+      for (const m of body.matchAll(/(--[\w-]*\*?)\s*:\s*([^;]+);/g)) {
         theme.push({ name: m[1], value: m[2].trim(), line: lineAt(start + m.index) });
       }
     }

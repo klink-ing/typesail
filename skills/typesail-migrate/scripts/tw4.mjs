@@ -194,7 +194,9 @@ export async function loadTw4(entryArg) {
           if (isThemeVar(m[1]) && lookup(m[1]) !== undefined) theme.add(m[1]);
         }
       }
-      const core = stock.parseCandidate(bare).length > 0;
+      // A project's @utility can take a name Tailwind's would parse, such as `text-title`.
+      const own = sources.some((s) => s.utilities.some((u) => u.name === bare));
+      const core = !own && stock.parseCandidate(bare).length > 0;
       return {
         class: cls,
         base: bare,
@@ -212,6 +214,10 @@ export async function loadTw4(entryArg) {
     *themeTokens() {
       const own = new Map();
       for (const s of sources) for (const v of s.theme) own.set(v.name, { ...v, file: s.file });
+      // A namespace the project resets, as `--text-*: initial` does, holds only the project's values,
+      // whatever their names.
+      const reset = (ns) => [`${ns}-*`, "--*"].some((n) => own.get(n)?.value === "initial");
+      const stockName = (ns, name) => !reset(ns) && inStock(name);
       const seen = new Set();
       for (const ns of THEME_NAMESPACES) {
         for (const key of ds.theme.keysInNamespaces([ns])) {
@@ -224,7 +230,8 @@ export async function loadTw4(entryArg) {
             name,
             value: lookup(name),
             source: set ? "project" : "default",
-            ...(set ? { file: set.file, line: set.line, stock: inStock(name) } : {}),
+            ...(set ? { file: set.file, line: set.line, stock: stockName(ns, name) } : {}),
+            ...(reset(ns) ? { reset: true } : {}),
           };
           if (ns !== "--text") continue;
           for (const sub of ["line-height", "letter-spacing", "font-weight"]) {
@@ -236,7 +243,9 @@ export async function loadTw4(entryArg) {
               name: subName,
               value,
               source: subSet ? "project" : "default",
-              ...(subSet ? { file: subSet.file, line: subSet.line, stock: inStock(subName) } : {}),
+              ...(subSet
+                ? { file: subSet.file, line: subSet.line, stock: stockName(ns, subName) }
+                : {}),
             };
           }
         }

@@ -267,7 +267,12 @@ for (const i of infos.values()) {
     ...(d.file ? { file: rel(d.file) } : {}),
     ...(d.plugins ? { plugins: d.plugins.map((p) => ({ ...p, file: rel(p.file) })) } : {}),
   };
-  print({ type: "class", ...i, ...(relDef ? { definition: relDef } : {}) });
+  // A project class that sets a size is a style of its own: its values, for a system of classes.
+  const resolved =
+    !i.core && i.class === i.base && i.sets.includes("font-size")
+      ? { resolved: tw.resolveCombo([i.class]).resolved }
+      : {};
+  print({ type: "class", ...i, ...(relDef ? { definition: relDef } : {}), ...resolved });
 }
 
 // ---- JS/TS/JSX: an ESTree walk with parents.
