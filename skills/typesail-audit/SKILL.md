@@ -59,7 +59,7 @@ Done when every item has a value or "none", and the baseline is saved.
 
 ## 2. Check the generated files
 
-Run the check command, or without a generate script, `<package manager> typesail generate --out <out dir> --check`.
+Run the check command, or without a generate script, typesail's own through the package manager, as [Survey](#survey) writes it: `npx typesail generate --out <out dir> --check` with npm.
 
 - Exit 0: the files are current.
 - Exit 1 with "out of date": note the files it names. To see what changed, create an empty folder outside the project, run the same command with `--out <that folder>` instead of `--check`, and diff that folder's `typography.md` and `typography.css` against the out dir's. Leave out that run's warning about the Tailwind entry and its other two files: they differ because of where they were written, not because of the change. The fix is to run the generate script and commit the result. When `typography.classes.json` is among the files named, the lint in step 4 reads a stale manifest: its reports follow the old config.
