@@ -95,8 +95,9 @@ export async function loadTw4(entryArg) {
         : "";
       let i = 0;
       walk(ast, (d, ctx) => {
-        // Nested rules (prose's `:where(p)`) and selectors whose subject isn't the class
-        // (`prose-headings:` → `.x :is(:where(h1, …))`) style descendants, not the element.
+        // Nested rules (prose's `:where(p)`) and selectors whose subject isn't the class, from
+        // Tailwind's `**:` (`:is(.x *)`) or a plugin's variant such as the typography plugin's
+        // `prose-headings:` (`.x :is(:where(h1, …))`), style descendants, not the element.
         const descendant =
           ctx.sel.length > 1
             ? ctx.sel.slice(1).join(" ")
