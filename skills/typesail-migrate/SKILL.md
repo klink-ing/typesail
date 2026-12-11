@@ -128,7 +128,7 @@ The scripts read each file on its own, and a component's calls only where their 
 Then, in the new draft:
 
 - **Not read**: each line under Not read in the draft's inventory is a class site whose classes the scripts couldn't follow, such as a prop or a function's result. Find where its classes come from, such as the places that pass the prop; a string in a prop the lint doesn't read already has a Mapping row, with its site noted. Replace the `?` after the line's `From:` with each place and the classes it passes, `; ` between them (`` From: src/pages/Post.tsx:22 `text-sm font-medium` ``), or with `none:` and why (`From: none: no caller passes it`).
-- **Tags from props**: a `<Tag>` site takes its tag from a prop. After each option that renders, put `as` and the tag it renders in: ``level=2 as `<h2>`, called at src/pages/Post.tsx:23``. A string passed in a prop renders in the component's element: replace the `?` after its `renders in` with that element's tag and site, ``renders in `<aside>` at src/components/Note.tsx:4``.
+- **Tags from props**: a `<Tag>` site takes its tag from a prop. After each option, put `as` and the tag it renders in, or would render in if a call picked it: ``level=2 as `<h2>`, called at src/pages/Post.tsx:23``, ``level=1 as `<h1>`: doesn't render, no call picks it``. A string passed in a prop renders in the component's element: replace the `?` after its `renders in` with that element's tag and site, ``renders in `<aside>` at src/components/Note.tsx:4``.
 
 A combination you find that the Mapping lacks: resolve it with `resolve.mjs` and add its row, with its uses and sites.
 
