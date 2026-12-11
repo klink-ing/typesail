@@ -37,7 +37,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 
@@ -111,7 +111,7 @@ Tell the user, under these headings:
 
 - **Generated files**: the `--check` result, the files out of date and the command that fixes them, the warnings, and the CI step's status.
 - **Lint setup**: the items in place, and each gap from step 3 with the change that closes it.
-- **Lint report**: the step 4 groups, each rule with its total, and under it each file with its count and the classes or tags reported. Mark it as read from a stale manifest when step 2 found one.
+- **Lint report**: the step 4 groups, each rule with its total, and under it each file with its count and the classes or tags reported. Mark it as read from a stale manifest when step 2 found one. The lint reads only JavaScript and TypeScript, and only the places [Where classes are read](https://github.com/klink-ing/typesail#where-classes-are-read) lists, so it misses classes in `index.html` and other markup, in template-literal constants it can't follow, and in strings passed in props such as `textSize="text-[22px]"`: its count understates the work. Step 3's out-of-reach files are part of that.
 - **Legacy classes**: each key with its count and files, zeros included, with the dead CSS for each zero.
 - **Next steps**, in this order: close the setup gaps and regenerate, so the next lint is complete; delete the legacy entries with no occurrences left and their dead CSS; apply the `legacy-class` fixes with the lint script's `--fix`, which needs the rule on in the project's config, then by hand the message entries and the occurrences in files out of the lint's reach; then the raw utilities and unstyled headings, file by file.
 - **Changes**: whether the audit changed anything, from the check above.

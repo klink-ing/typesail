@@ -35,7 +35,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 

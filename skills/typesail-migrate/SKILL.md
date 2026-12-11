@@ -33,7 +33,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 
@@ -97,7 +97,7 @@ The cells:
 [Survey](#survey) the config and the Tailwind entry. With several Tailwind entries, take the one the app's main module or layout imports, or ask the user. Then:
 
 - **Tailwind version**: the `version` in the `tailwindcss/package.json` that the entry resolves (`node_modules/tailwindcss/package.json` beside it or above it). The scripts read Tailwind v3 and v4: on v2 or older, stop and tell the user.
-- **On v3**: the Tailwind entry is the CSS file with the `@tailwind` directives, or with `@import "tailwindcss/base"`. The **Tailwind config** is the `tailwind.config.*` the entry's `@config` names, or else the nearest one above the entry, usually in the project's root; the scripts read the theme and plugins from it. `typesail-init` needs Tailwind v4, so this skill plans the move now and the upgrade comes before `typesail-init`.
+- **On v3**: the **Tailwind config** is the `tailwind.config.*` the entry's `@config` names, or else the nearest one above the entry, usually in the project's root; the scripts read the theme and plugins from it. `typesail-init` needs Tailwind v4, so this skill plans the move now and the upgrade comes before `typesail-init`.
 - **Installed**: the scripts load the project's own Tailwind, so its dependencies must be installed. When they aren't (the version above has no `package.json` to read), ask the user to install them, and wait.
 - **Proposal**: whether `typography.proposal.md` exists. One that does holds earlier work: read it, and go to [step 7](#7-review-it-with-the-user) unless the user asks for a fresh inventory.
 - **Temp folder**: run `mktemp -d` and note the path it prints. It's `$T` below: write the path out in each command, since a shell variable doesn't outlast its command.

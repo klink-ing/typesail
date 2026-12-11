@@ -35,7 +35,7 @@ Each typesail skill starts by finding the items it names from this list, and not
 - **Config**: `typography.config.ts`, or the file the generate script passes to `--config`.
 - **Generate script**: the `package.json` script that runs `typesail generate`, and its **out dir**, where it writes ([Generated files](https://github.com/klink-ing/typesail#generated-files) has `--out`'s default). The **check command** is the same command with `--check` added.
 - **Version**: the installed typesail's, from `node_modules/@klinking/typesail/package.json`.
-- **Tailwind entry**: the CSS file that imports `tailwindcss`.
+- **Tailwind entry**: the CSS file that loads Tailwind: on v4 it imports `tailwindcss`, and on v3 it has the `@tailwind` directives or imports `tailwindcss/base`.
 - **Linter**: ESLint (`eslint.config.*`) or oxlint (`oxlint.config.ts`, `.oxlintrc.json`), its config file, the package script that runs it (the **lint script**), and the paths that script lints.
 - **CI**: the workflow job that runs the project's checks.
 
@@ -96,13 +96,13 @@ Done when generate exits 0 and the check passes.
 - **tailwind-merge**: whether the project merges classes (`twMerge`, `extendTailwindMerge`).
 - **Proposal**: `typography.proposal.md` in the project's root, and its status.
 
-`tailwindcss` must be v4; on v3, stop and tell the user typesail needs v4. The Tailwind entry's folder is the **out dir**, where the generated files will go.
+`tailwindcss` must be v4; on v3, stop and tell the user typesail needs v4. The project has no generate script yet, so pick its **out dir**: the Tailwind entry's folder, which step 3's generate script passes to `--out`.
 
 Then pick the **start**, which step 2 builds from:
 
 - **The proposal**, when it's ready to build from: its status is `approved`, no Decision cell is `pending`, and no placeholder is left (a `?` after a space or at the start of a line). A proposal that isn't ready holds a review in progress: stop, and offer `typesail-migrate` to finish it.
 - **Without a proposal**, look for type of the project's own: **type classes**, the classes its CSS defines that set a [type property](https://github.com/klink-ing/typesail#styles), by plain CSS, `@apply`, `@utility` or a plugin such as the typography plugin's `prose`; and **raw type utilities**, the Tailwind utilities in its markup that set one, such as `text-sm`, `font-semibold`, `leading-6`, `tracking-wide`, `uppercase` or `italic`. A project with either has type the config should come from: offer `typesail-migrate`, which proposes a system from that type for the user to approve, and wait. With its approved proposal, the proposal is the start.
-- **The suggested roles**, for a project with neither, or whose user wants typesail without a proposal.
+- **The suggested roles**, for a project with neither, or whose user declines `typesail-migrate`. A project with type of its own keeps it unmapped then: note its type classes and raw type utilities for step 5.
 
 Then install `@klinking/typesail@alpha` at an exact version, as the [quick start](https://github.com/klink-ing/typesail#quick-start) does, and note the version it pinned.
 
@@ -130,7 +130,7 @@ Start from the [example config](#the-readme-is-the-reference) at the pinned vers
   - the `mark` mod: move its values onto the `mark` element, and delete it from `mods`. The element makes `type-mod-mark` too.
 - `mods`: the example's other mods.
 - `rich`: `default`, and a preset for each area that renders rich text (Markdown, CMS content, chat), each with `blocks` from the example's and `headings` mapped onto the roles' steps ([Rich presets](https://github.com/klink-ing/typesail#rich-presets)).
-- `legacy`: none, since the project has no type classes of its own.
+- `legacy`: none. A project whose user declined `typesail-migrate` keeps its type classes unmapped, and step 5 says so.
 
 Either way:
 
@@ -167,7 +167,8 @@ Tell the user:
 - the files `typesail-init` wrote or changed, and the typesail version pinned;
 - the start: the proposal it built from, or the suggested roles and why;
 - the legacy map in the config;
-- the lint's typesail reports, counted by rule and by file: the migration's to-do list, with the proposal's Mapping giving each combination's new style;
+- the lint's typesail reports, counted by rule and by file: the migration's to-do list, with the proposal's Mapping giving each combination's new style. The lint reads only JavaScript and TypeScript, and only the places [Where classes are read](https://github.com/klink-ing/typesail#where-classes-are-read) lists, so it misses classes in `index.html` and other markup, in template-literal constants it can't follow, and in strings passed in props such as `textSize="text-[22px]"`: its count understates the work. The Mapping lists those sites too;
+- on the suggested roles, in a project with type of its own: that its type classes and raw type utilities aren't mapped, so `legacy-class` flags none of them. `typesail-migrate` stops once a project has typesail, so the legacy map comes by hand: an entry for each type class step 1 noted, as [Legacy classes](https://github.com/klink-ing/typesail#legacy-classes) shows;
 - dead CSS: the classes the proposal's Legacy map lists as unused;
 - any warning left from step 4, and why;
 - next steps: move markup onto the new classes (the [`legacy-class`](https://github.com/klink-ing/typesail#rules) fix applies the replacements), then turn on [`tailwind.reset`](https://github.com/klink-ing/typesail#tailwind) once the raw utilities are gone.
