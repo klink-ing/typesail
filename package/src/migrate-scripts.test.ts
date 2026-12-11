@@ -607,7 +607,7 @@ test("each element whose tags the markup uses lists how the project styles those
   assert.isUndefined(row("mark"));
 });
 
-test("classes on inline tags that set no type property get a Mapping row, so they can map to the element", () => {
+test("classes that set no type property get a Mapping row, so they can map to an element or a mod", () => {
   const mapping = rowsUnder(draft, "## Mapping");
   const link = mapping.find((r) => r[0] === "`text-blue-600 underline`");
   assert.deepEqual(link?.slice(1, 5), [
@@ -617,8 +617,11 @@ test("classes on inline tags that set no type property get a Mapping row, so the
     "1",
   ]);
   assert.match(link![5]!, /^src\/App\.tsx:\d+ `<a>` App$/);
-  // A treatment on other tags, such as the muted `<span>`, stays out: Mods lists it.
-  assert.isUndefined(mapping.find((r) => r[0] === "`text-gray-500`"));
+  // A treatment on other tags, such as the muted `<span>`, has a row too, for a mod or a note.
+  assert.match(
+    mapping.find((r) => r[0] === "`text-gray-500`")![5]!,
+    /^src\/App\.tsx:\d+ `<span>` App/,
+  );
 });
 
 /** The `### ` subsections of a `## ` section: [title, body]. */
@@ -1005,6 +1008,16 @@ export function Text({ variant }: { variant?: "body" | "caption" }) {
   return <p className={text({ variant })}>Text</p>;
 }
 `,
+  "src/Links.tsx": `export function Links() {
+  return (
+    <footer>
+      <p className="text-gray-500">Muted</p>
+      <a className="text-blue-600 underline" href="#">Link</a>
+      <button className="text-blue-600 underline">Act</button>
+    </footer>
+  );
+}
+`,
   "src/Home.tsx": `import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -1139,6 +1152,18 @@ describe("a component's options", () => {
     assert.strictEqual(
       site("text-[12px] uppercase"),
       "src/Badge.tsx:4 `<span>` Badge (size=md: doesn't render, the page's size is always sm)",
+    );
+  });
+
+  test("classes that set only a color or decoration get a Mapping row wherever they're used", () => {
+    const rows = rowsUnder(opt.draft, "## Mapping");
+    const row = (classes: string) => rows.find((r) => r[0] === `\`${classes}\``);
+    assert.match(row("text-gray-500")?.[5] ?? "", /^src\/Links\.tsx:4 `<p>` Links$/);
+    assert.strictEqual(row("text-gray-500")?.[1], "no type property: color");
+    // On an <a>, the link element may give it; on a <button>, a mod or the classes themselves.
+    assert.match(
+      row("text-blue-600 underline")?.[5] ?? "",
+      /^src\/Links\.tsx:5 `<a>` Links<br>src\/Links\.tsx:6 `<button>` Links$/,
     );
   });
 

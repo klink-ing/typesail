@@ -413,7 +413,7 @@ export function draft(tally, thresholds = DEFAULT_THRESHOLDS, system) {
     "",
     "## Mapping",
     "",
-    "Every combination of type classes in the markup, and the classes on inline tags that set only a color or decoration, and the style each becomes.",
+    "Every combination of type classes in the markup, and of classes that set only a color or decoration, and the style each becomes.",
     "",
     tableOf(
       ["Current", "Resolves to", "New style", "Leftover", "Uses", "Sites"],
@@ -430,9 +430,9 @@ export function draft(tally, thresholds = DEFAULT_THRESHOLDS, system) {
               : c.definitions.map((d) => ({ ...d, component: `${d.name}, defined but not used` })),
           ),
         ]),
-        // Classes on inline tags that set only a color or decoration, which an element may now give.
+        // Classes that set only a color or decoration: an element may now give them, or a mod.
         ...(tally.treatments ?? [])
-          .filter((c) => c.uses && c.sites.every((s) => INLINE_TAGS.has(s.tag)))
+          .filter((c) => c.sites.length)
           .map((c) => [
             code(c.classes.join(" ")),
             `no type property: ${[...new Set(c.classes.flatMap((cls) => tally.sets?.[cls] ?? []))].join(", ")}`,
